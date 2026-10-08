@@ -1,0 +1,19 @@
+{
+  "name": "@jh/pipeline",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jh/connectors": "workspace:*",
+    "@jh/core": "workspace:*",
+    "@jh/cv": "workspace:*",
+    "@jh/db": "workspace:*",
+    "@jh/fetcher": "workspace:*",
+    "@jh/llm": "workspace:*",
+    "@jh/tailor": "workspace:*"
+  }
+}

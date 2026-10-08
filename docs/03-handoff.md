@@ -1,0 +1,147 @@
+# Handoff — job-hooker (per 2026-10-07)
+
+Dokumen ini untuk **resume sesi besok**. Isi: apa yang sudah jadi & TERBUKTI jalan,
+apa yang setengah jalan, dan perintah persis untuk melanjutkan.
+
+## Status
+
+Fase roadmap: **6/9** (Discovery, PRD, Tech Spec, Vertical Slice, CV Engine selesai;
+Tailoring hampir selesai).
+
+| Todo | Status |
+|---|---|
+| Brainstorm + probe sumber | ✅ |
+| Keputusan scope v1 | ✅ |
+| PRD | ✅ |
+| Tech spec | ✅ |
+| Monorepo + fetcher curl-impersonate | ✅ |
+| Connector → Postgres | ✅ |
+| Parse CV → master CV + fakta atomik | ✅ |
+| ATS keyword engine + gap + linter | ✅ |
+| **Selector fakta + LLM + verifier** | 🔶 kode+test lulus, **CLI command belum** |
+| Renderer PDF + DOCX + TXT | ⬜ |
+| FTS + rerank LLM + shortlist | ⬜ |
+| Autofill adapter (butuh Chromium) | ⬜ blocked |
+| Tracking CRM | ⬜ |
+| Web UI | ⬜ |
+| Deploy docker-compose | ⬜ |
+| Monitoring + health connector | ⬜ |
+| QA / eval set | ⬜ |
+
+## Cara resume
+
+```bash
+cd /home/arifinoid/Documents/repos/joob-hooker
+omp  # lalu: resume session
+```
+
+Kalau Postgres sudah mati (WSL restart):
+```bash
+bash scripts/pg-dev.sh start        # port 55432, db=jobhooker
+```
+
+Verifikasi cepat bahwa dunia masih utuh:
+```bash
+bunx tsc --noEmit -p tsconfig.json && bun test packages/     # harus 49 pass
+set -a && . ./.env && set +a && bun run cli stats             # harus 1.885 job
+```
+
+## Kondisi runtime (penting)
+
+- **Postgres**: `scripts/pg-dev.sh` (native, TANPA Docker). Data di `var/pg` (gitignored).
+  Port **55432**. Docker/colima tidak dipakai.
+  - Skrip ini memakai toolchain dari `/nix/store/*postgresql-17*/bin` langsung, karena
+    wrapper profil Nix menolak jalan (binary symlink dianggap "dipindahkan").
+- **`packages/cv/fixtures/sample-cv.pdf`** — fixture CV, dibangun manual (valid, hermetic).
+  Ia JUSTRU ikut ter-commit (di `packages/cv/fixtures/`, bukan `/var/` yang gitignored) karena test bergantung padanya.
+- **LLM**: TIDAK ada API key di `.env`. Semua jalur LLM diuji dengan `fetchImpl` palsu.
+  Aplikasi dirancang tetap berguna tanpa LLM (fallback deterministik).
+- `.env` berisi `DATABASE_URL` + `GREENHOUSE_TOKENS`/`ASHBY_ORGS`/`LEVER_SLUGS`/
+  `SMARTRECRUITERS_IDS`/`BAYT_COUNTRIES` + `CURL_IMPERSONATE_DIR`.
+
+## Yang TERBUKTI jalan (bukan sekadar compile)
+
+- 12 connector hidup: `bun run cli ingest --limit 200` → **1.910 record, 1.885 job baru**.
+- **Idempotensi (NFR-6)**: ingest kedua → `1.910 record, 0 baru, 1.910 diperbarui`,
+  total tetap 1.885.
+- **Deteksi degradasi (FR-JOB-2 AC2)**: token SmartRecruiters palsu →
+  `FAILED smartrecruiters ... 0 sumber degraded=1`, **exit code 2**.
+- **CV parse (PDF)**: 2 pengalaman, 3 bullet, 9 skill, 16 fakta atomik, lint bersih,
+  tersimpan sebagai master CV v1.
+- **Gap report**: dicocokkan dengan lowongan asli dari DB, skor + bucket cukup/lemah/kurang.
+- **Verifier anti-fabrikasi**: memblokir `95%`/`$2M` karangan, entitas organisasi palsu
+  (`Google Inc`), dan inflasi senioritas. Hasil LLM yang diblokir → **dibuang total**.
+
+## Bug yang ketemu & dibetulkan hari ini (jangan kambuh)
+
+1. `unpdf extractText(..., { mergePages: true })` **meratakan seluruh halaman jadi 1 baris**
+   → semua heading CV hilang. Diganti rekonstruksi baris dari koordinat Y + `hasEOL`
+   (`extractPdf` di `packages/cv/src/extract.ts`). Ada test penjaga.
+2. Parser CLI hanya dukung `--key value`, bukan `--key=value` → filter `--source=` diam-diam
+   mengabaikan filter dan menjalankan SEMUA connector.
+3. Normalisasi angka verifier tidak konsisten (`65%` vs `65`) → false-positive.
+   Sekarang pakai `canonicalNumber` (satuan dipertahankan, pemisah ribuan dibuang).
+4. Respons LLM tak terparse dianggap **sukses** → sekarang `unparseable_llm_response` = fallback.
+5. `data-aria-level` dari HTML sisa bocor jadi "keyword" → `sanitizeDescription`.
+6. `@jh/db` tidak mengekspor `repo.ts`; tipe transaksi salah (`Sql` vs `TransactionSql`);
+   `jsonb` perlu `::jsonb` eksplisit. Semua sudah dibetulkan.
+
+## Langkah berikutnya (urutan yang gw sarankan)
+
+### 1. Selesaikan todo "Selector fakta + LLM + verifier" 🔶
+Yang kurang cuma **CLI command** (paket `@jh/tailor` sudah lulus 15 test):
+
+- `packages/pipeline/src/index.ts` perlu fungsi `tailorForJob(sql, userId, jobId, deps)`
+  yang: ambil master CV aktif + fakta dari DB → `extractKeywords(job.description)` →
+  `buildCoverageReport` → `tailorCv` → simpan `cv_variant` + `cv_variant_bullet`.
+- Cek dulu tabelnya ada: `cv_variant` (lihat `packages/db/migrations/0001_core.sql`).
+- Tambah CLI: `bun run cli tailor <jobId>` yang mencetak diff + violations.
+- Sesudah itu: panggil `complete()` dengan `deps.sql` supaya `llm_cache` benar-benar dipakai.
+
+Verifikasi yang diharapkan: `bun run cli tailor <jobId>` mencetak skor, bullet terpilih,
+dan `violations: 0` saat tanpa API key (fallback deterministik).
+
+### 2. Renderer PDF + DOCX + TXT ⬜
+- Tabel tujuan: `cv_variant` (punya kolom file PDF/DOCX/TXT?)
+- PDF: **jangan** pakai Chromium (belum bisa jalan). Opsi ringan & deterministik:
+  `pdf-lib` atau PDF generator manual seperti fixture (sudah terbukti bekerja).
+- DOCX: `docx` npm, TXT: trivial.
+- Wajib: renderer harus menghasilkan teks yang **lolos `lintCv`** dan tetap mengandung
+  semua angka yang diverifikasi (round-trip test: render → extract → parse → bandingkan angka).
+
+### 3. FTS + rerank + shortlist ⬜
+- Postgres FTS sudah ada di migrasi (`search_vector`?). Cek `0001_core.sql`.
+- `bun run cli search "<query>"` → shortlist + feedback loop.
+
+### 4. Autofill ⬜ BLOCKED
+Diblokir Chromium/Playwright. Jangan mulai sebelum itu jalan. Alternatif yang lebih
+murah: adapter setengah-otomatis (generate jawaban form dari fakta, user copy-paste).
+
+### 5. Ship: docker-compose, monitoring, QA set
+- Monitoring: `connector_run` sudah menyimpan run + status; tinggal `sourceHealth` (sudah ada)
+  dijadikan endpoint/metric.
+- docker-compose harus menyalakan Postgres container → ganti `DATABASE_URL` (bukan 55432).
+
+## Peta kode
+
+```
+packages/core      types domain (MasterCv, CvFact, TailorResult, Violation) + normalize
+packages/fetcher   curl-impersonate client + assertImpersonateAvailable
+packages/connectors 12 connector (greenhouse, ashby, lever, smartrecruiters, bayt, ...)
+packages/db        migrations/0001_core.sql, index.ts (connect/migrate), repo.ts (upsert/save)
+packages/cv        extract.ts (PDF/DOCX→teks+rekonstruksi baris), parse.ts, keywords.ts
+packages/llm       complete() + llm_cache (Postgres), parseJsonResponse
+packages/tailor    selectFacts, rebuildCv, tailorCv, verifyTailoredCv
+packages/pipeline  runIngest (concurrency, status, dry-run)
+apps/cli           migrate | ingest | list | sources | stats | cv parse | cv gap
+```
+
+Test: `bun test packages/` → **49 pass, 0 fail**.
+
+## Jebakan yang perlu diingat
+
+- `import { X } from "@jh/<pkg>"` dari dalam package yang sama = sirkular. Ambil tipe
+  langsung dari `postgres` (lihat `repo.ts`).
+- Bun pakai isolated linker; workspace di `packages/*/node_modules/@jh/`, bukan root.
+- `readonly T[]` tidak assignable ke `T[]` — pakai `readonly` di signature.
+- Setiap kali menambah dependency workspace, jalankan `bun install` dari root.

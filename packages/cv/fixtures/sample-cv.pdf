@@ -1,0 +1,94 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 902 >>
+stream
+BT
+/F1 10 Tf
+14 TL
+40 800 Td
+(Jane Doe) Tj
+T*
+() Tj
+T*
+(jane.doe@example.com | +971 50 123 4567 | Dubai, UAE) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(SUMMARY) Tj
+T*
+(Backend engineer with 8 years building distributed systems.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(EXPERIENCE) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Acme Corp | Senior Backend Engineer | Dubai, UAE | 2021 - Present) Tj
+T*
+(- Led migration of 40 services to Kubernetes, cutting deploy time 65 percent.) Tj
+T*
+(- Built event pipeline processing 2M events per day on Kafka and Postgres.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Globex | Backend Engineer | Berlin, Germany | 2018 - 2021) Tj
+T*
+(- Reduced API p95 latency from 800ms to 120ms using Redis caching.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(EDUCATION) Tj
+T*
+() Tj
+T*
+(TU Berlin | MSc Computer Science | 2016 - 2018) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(SKILLS) Tj
+T*
+() Tj
+T*
+(Python, TypeScript, Go, Kubernetes, Kafka, Postgres, Redis, AWS, Terraform) Tj
+T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001194 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1264
+%%EOF

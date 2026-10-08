@@ -1,0 +1,174 @@
+import { describe, expect, test } from "bun:test";
+import { extractDocument } from "./extract.ts";
+import { extractFacts, parseCv } from "./parse.ts";
+import { buildCoverageReport, extractKeywords, lintCv, sanitizeDescription } from "./keywords.ts";
+import type { CoverageBucket, CoverageReport, Keyword, MasterCv } from "@jh/core";
+
+const PARSER_PROBE = "test";
+
+const FIXTURE = "packages/cv/fixtures/sample-cv.pdf";
+
+function emptyCv(summary?: string): MasterCv {
+  return {
+    contact: { name: "A", links: [] },
+    summary,
+    experience: [], education: [], skills: [], projects: [], certifications: [],
+    meta: { parsedAt: new Date(0).toISOString(), parserVersion: PARSER_PROBE, sourceKind: "pdf" },
+  };
+}
+
+function bucket(report: CoverageReport, kws: Keyword[], term: string): CoverageBucket {
+  const kw = kws.find((k) => k.termNorm === term);
+  if (!kw) throw new Error(`keyword ${term} tidak ada di hasil ekstraksi`);
+  const item = report.items.find((i) => i.term === kw.term);
+  if (!item) throw new Error(`keyword ${term} tidak ada di gap report`);
+  return item.bucket;
+}
+
+async function sampleCv() {
+  const bytes = new Uint8Array(await Bun.file(FIXTURE).arrayBuffer());
+  const doc = await extractDocument(bytes, "sample-cv.pdf");
+  return { doc, result: parseCv(doc.text, doc.kind) };
+}
+
+describe("ekstraksi PDF", () => {
+  test("mempertahankan batas baris, bukan meratakan jadi satu baris", async () => {
+    const { doc } = await sampleCv();
+    const lines = doc.text.split("\n").filter((l) => l.trim());
+    // Bug nyata: { mergePages: true } membuat ini 1 baris dan section hilang.
+    expect(lines.length).toBeGreaterThan(10);
+    expect(lines[0]!.trim()).toBe("Jane Doe");
+    expect(lines).toContain("SUMMARY");
+  });
+
+  test("menolak format tak dikenal dengan pesan yang menyebut format didukung", async () => {
+    await expect(extractDocument(new Uint8Array([1, 2, 3]), "cv.rtf")).rejects.toThrow(/tidak didukung/);
+  });
+});
+
+describe("parser CV", () => {
+  test("memisahkan kontak, pengalaman, pendidikan, dan skill", async () => {
+    const { result } = await sampleCv();
+    expect(result.parseable).toBe(true);
+    expect(result.masterCv.contact.name).toBe("Jane Doe");
+    expect(result.masterCv.contact.email).toBe("jane.doe@example.com");
+    expect(result.masterCv.contact.phone).toContain("+971");
+    expect(result.masterCv.experience).toHaveLength(2);
+    expect(result.masterCv.education[0]!.institution).toBe("TU Berlin");
+    expect(result.masterCv.skills).toContain("Kubernetes");
+  });
+
+  test("mengubah rentang tanggal menjadi ISO bulan; 'Present' jadi null", async () => {
+    const { result } = await sampleCv();
+    const [acme, globex] = result.masterCv.experience;
+    expect(acme!.start).toBe("2021-01");
+    expect(acme!.end).toBeNull();
+    expect(globex!.start).toBe("2018-01");
+    expect(globex!.end).toBe("2021-01");
+  });
+
+  test("menautkan bullet ke pengalaman pemiliknya, bukan menumpuknya", async () => {
+    const { result } = await sampleCv();
+    const [acme, globex] = result.masterCv.experience;
+    expect(acme!.bullets).toHaveLength(2);
+    expect(globex!.bullets).toHaveLength(1);
+    expect(acme!.bullets[0]).toContain("Kubernetes");
+  });
+
+  test("parseable=false bila dokumen tak terbaca — lebih baik menolak daripada menebak", () => {
+    const result = parseCv("gambar hasil scan tanpa teks", "pdf");
+    expect(result.parseable).toBe(false);
+    expect(result.warnings.length).toBeGreaterThan(0);
+    expect(result.masterCv.experience).toHaveLength(0);
+  });
+
+  test("JSON Resume dipakai apa adanya tanpa menebak", () => {
+    const json = JSON.stringify({
+      basics: { name: "Budi", email: "b@x.id", profiles: [{ url: "https://github.com/budi" }] },
+      work: [{ name: "Tokopedia", position: "SWE", startDate: "2020-02", highlights: ["Skala 1M rpm"] }],
+      skills: [{ name: "Go", keywords: ["Go", "gRPC"] }],
+    });
+    const result = parseCv(json, "json_resume");
+    expect(result.parseable).toBe(true);
+    expect(result.masterCv.contact.name).toBe("Budi");
+    expect(result.masterCv.experience[0]!.company).toBe("Tokopedia");
+    expect(result.masterCv.skills).toEqual(["Go", "gRPC"]);
+  });
+
+  test("JSON rusak → tidak parseable, bukan lempar", () => {
+    const result = parseCv("{bukan json", "json_resume");
+    expect(result.parseable).toBe(false);
+  });
+});
+
+describe("fakta atomik", () => {
+  test("setiap bullet jadi satu fakta dengan angka & entitas terekstrak", async () => {
+    const { result } = await sampleCv();
+    const facts = extractFacts(result.masterCv, "pdf");
+    const bullets = facts.filter((f) => f.kind === "bullet" && f.text.includes("Kubernetes"));
+    expect(bullets).toHaveLength(1);
+    expect(bullets[0]!.numbers).toContain("40");
+    expect(bullets[0]!.numbers.some((n) => n.includes("65"))).toBe(true);
+    expect(bullets[0]!.provenance.section).toContain("experience");
+  });
+});
+
+describe("keyword engine", () => {
+  test("membuang sisa markup agar tidak jadi keyword palsu", () => {
+    const dirty = '<div data-aria-level="2" class="x">We need <b>Kubernetes</b> and <b>Kubernetes</b> and <b>Kubernetes</b></div>';
+    const kws = extractKeywords(dirty, { title: "Platform Engineer" });
+    const terms = kws.map((k) => k.termNorm);
+    expect(terms).toContain("kubernetes");
+    expect(terms.some((t) => t.includes("aria") || t.includes("=") || t.startsWith("data-"))).toBe(false);
+  });
+
+  test("kata di judul lowongan masuk bucket must meski hanya muncul sekali", () => {
+    const kws = extractKeywords("Kami mencari orang untuk mengurus platform.", { title: "Platform Engineer" });
+    const platform = kws.find((k) => k.termNorm === "platform");
+    expect(platform?.kind).toBe("must");
+    expect(platform?.weight).toBe(3);
+  });
+
+  test("menyaring stopword", () => {
+    const kws = extractKeywords("the and for with you our dan yang untuk", {});
+    expect(kws).toHaveLength(0);
+  });
+
+  test("sanitizeDescription membersihkan atribut", () => {
+    expect(sanitizeDescription('<a href="x" data-y="1">Halo</a>')).toBe("Halo");
+  });
+});
+
+describe("gap report", () => {
+  test("liter selalu menang atas akar kata; akar kata jadi 'lemah'", () => {
+    const cv = emptyCv("Caching layer");
+    const kws = extractKeywords("kubernetes caching", {});
+    const report = buildCoverageReport(cv, kws);
+    expect(bucket(report, kws, "caching")).toBe("cukup");
+    expect(bucket(report, kws, "kubernetes")).toBe("kurang");
+  });
+
+  test("skor 0 bila semua kurang, dan tidak error saat daftar keyword kosong", () => {
+    const empty = emptyCv();
+    const report = buildCoverageReport(empty, extractKeywords("kubernetes", {}));
+    expect(report.score).toBe(0);
+    expect(report.mustHaveScore).toBe(0);
+    expect(buildCoverageReport(empty, []).score).toBe(0);
+  });
+});
+
+describe("linter parseability", () => {
+  test("menandai error bila email/nama tidak ada", async () => {
+    const { result } = await sampleCv();
+    const broken = { ...result.masterCv, contact: { name: "", links: [] } };
+    const findings = lintCv(broken, "teks biasa");
+    expect(findings.map((f) => f.code)).toContain("NO_NAME");
+    expect(findings.map((f) => f.code)).toContain("NO_EMAIL");
+  });
+
+  test("CV sampel lolos tanpa error", async () => {
+    const { result, doc } = await sampleCv();
+    const errors = lintCv(result.masterCv, doc.text).filter((f) => f.severity === "error");
+    expect(errors).toHaveLength(0);
+  });
+});

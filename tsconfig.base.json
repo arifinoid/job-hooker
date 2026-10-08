@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["bun"],
+    "baseUrl": ".",
+    "paths": {
+      "@jh/core": ["packages/core/src/index.ts"],
+      "@jh/core/*": ["packages/core/src/*"],
+      "@jh/fetcher": ["packages/fetcher/src/index.ts"],
+      "@jh/db": ["packages/db/src/index.ts"],
+      "@jh/connectors": ["packages/connectors/src/index.ts"]
+    }
+  },
+  "include": ["packages/**/*.ts", "apps/**/*.ts"],
+  "exclude": ["node_modules", "var"]
+}

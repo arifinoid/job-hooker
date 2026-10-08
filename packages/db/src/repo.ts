@@ -1,0 +1,320 @@
+/**
+ * Repository ingest: satu-satunya jalur penulisan job. Semua operasi idempotent.
+ * Aturan penting: SATU baris job = satu lowongan nyata (dedupe_key unik),
+ * dengan banyak baris job_source yang menunjuk listing di tiap board.
+ */
+import type { ConnectorRunSummary, ConnectorStatus, NormalizedJob } from "@jh/core";
+import type { Sql, TransactionSql } from "postgres";
+
+export interface IngestStats {
+  seen: number;
+  inserted: number;
+  mergedSource: number;
+  updated: number;
+}
+
+export interface PersistOptions {
+  /** user_id untuk jejak audit; lowongan sendiri global (bukan per-user). */
+  userId?: string;
+}
+
+/**
+ * Menyimpan satu lowongan secara idempotent:
+ * - bila dedupe_key sudah ada → pakai job yang ada (dedupe lintas sumber, FR-JOB-3)
+ * - bila (source, source_job_id) sudah ada → perbarui last_seen_at/url
+ * - bila baru → insert job + job_source dalam satu transaksi
+ */
+export async function persistJob(sql: Sql, job: NormalizedJob): Promise<"inserted" | "merged" | "updated"> {
+  const result = await sql.begin(async (tx) => {
+    const existing = await tx`
+      SELECT id FROM job WHERE dedupe_key = ${job.dedupeKey} LIMIT 1`;
+    let jobId: string;
+
+    if (existing.length > 0) {
+      jobId = existing[0]!.id as string;
+      await tx`UPDATE job SET last_seen_at = now(), is_active = true WHERE id = ${jobId}`;
+    } else {
+      const companyId = job.company
+        ? await upsertCompany(tx, job.company, job.companyNorm)
+        : null;
+      const inserted = await tx`
+        INSERT INTO job (
+          company_id, title, title_norm, location, location_norm, remote, seniority,
+          salary_min, salary_max, currency, description, description_hash, dedupe_key, posted_at
+        ) VALUES (
+          ${companyId}, ${job.title}, ${job.titleNorm}, ${job.location ?? null}, ${job.locationNorm},
+          ${job.remote ?? null}, ${job.seniority ?? null},
+          ${job.salary?.min ?? null}, ${job.salary?.max ?? null}, ${job.salary?.currency ?? null},
+          ${job.description ?? null}, ${job.descriptionHash}, ${job.dedupeKey},
+          ${job.postedAt ? new Date(job.postedAt) : null}
+        )
+        RETURNING id`;
+      jobId = inserted[0]!.id as string;
+    }
+
+    const src = await tx`
+      INSERT INTO job_source (job_id, source, source_job_id, url, raw)
+      VALUES (${jobId}, ${job.source}, ${job.sourceJobId}, ${job.url},
+              ${job.raw === undefined ? null : JSON.stringify(job.raw)}::jsonb)
+      ON CONFLICT (source, source_job_id) DO UPDATE
+        SET url = EXCLUDED.url, job_id = EXCLUDED.job_id
+      RETURNING (xmax = 0) AS was_insert`;
+
+    const wasInsert = src[0]?.was_insert as boolean | undefined;
+    if (existing.length > 0) return "merged";
+    return wasInsert === false ? "updated" : "inserted";
+  });
+
+  return result as "inserted" | "merged" | "updated";
+}
+
+async function upsertCompany(
+  tx: TransactionSql,
+  name: string,
+  nameNorm: string,
+): Promise<string> {
+  const rows = await tx`
+    INSERT INTO company (name, name_norm) VALUES (${name}, ${nameNorm})
+    ON CONFLICT (name_norm) DO UPDATE SET name = EXCLUDED.name
+    RETURNING id`;
+  return rows[0]!.id as string;
+}
+
+export async function startConnectorRun(sql: Sql, source: string): Promise<string> {
+  const rows = await sql`
+    INSERT INTO connector_run (source, status) VALUES (${source}, 'running') RETURNING id`;
+  return String(rows[0]!.id);
+}
+
+export async function finishConnectorRun(
+  sql: Sql,
+  id: string,
+  summary: ConnectorRunSummary,
+): Promise<void> {
+  await sql`
+    UPDATE connector_run SET
+      finished_at = now(), records = ${summary.records}, inserted = ${summary.inserted},
+      updated = ${summary.updated}, status = ${summary.status},
+      error = ${summary.error ?? null}, duration_ms = ${summary.durationMs}
+    WHERE id = ${id}`;
+}
+
+/**
+ * Aturan status (FR-JOB-2 AC2): "200 tapi kosong" adalah DEGRADED, bukan ok.
+ * Ini mencegah kegagalan diam-diam seperti SmartRecruiters (tech spec §6.3).
+ */
+export function classifyConnectorStatus(
+  records: number,
+  expectedMinRecords: number,
+  error?: string,
+): ConnectorStatus {
+  if (error) return "failed";
+  if (records === 0) return "degraded";
+  if (expectedMinRecords > 0 && records < expectedMinRecords) return "degraded";
+  return "ok";
+}
+
+export interface SourceHealth {
+  source: string;
+  lastStatus: ConnectorStatus;
+  lastRunAt: string;
+  records: number;
+  runs7d: number;
+  failures7d: number;
+}
+
+export async function sourceHealth(sql: Sql): Promise<SourceHealth[]> {
+  const rows = await sql`
+    WITH latest AS (
+      SELECT DISTINCT ON (source) source, status, started_at, records
+      FROM connector_run ORDER BY source, started_at DESC
+    ), agg AS (
+      SELECT source,
+             count(*) FILTER (WHERE started_at > now() - interval '7 days') AS runs7d,
+             count(*) FILTER (WHERE started_at > now() - interval '7 days'
+                              AND status IN ('failed','degraded')) AS failures7d
+      FROM connector_run GROUP BY source
+    )
+    SELECT l.source, l.status, l.started_at, l.records,
+           COALESCE(a.runs7d, 0) AS runs7d, COALESCE(a.failures7d, 0) AS failures7d
+    FROM latest l LEFT JOIN agg a ON a.source = l.source
+    ORDER BY l.source`;
+  return rows.map((r) => ({
+    source: r.source as string,
+    lastStatus: r.status as ConnectorStatus,
+    lastRunAt: (r.started_at as Date).toISOString(),
+    records: Number(r.records),
+    runs7d: Number(r.runs7d),
+    failures7d: Number(r.failures7d),
+  }));
+}
+
+export async function countJobs(sql: Sql): Promise<number> {
+  const rows = await sql`SELECT count(*)::int AS n FROM job`;
+  return Number(rows[0]!.n);
+}
+
+export async function countSources(sql: Sql): Promise<number> {
+  const rows = await sql`SELECT count(DISTINCT source)::int AS n FROM job_source`;
+  return Number(rows[0]!.n);
+}
+
+// ============ MASTER CV ============
+
+export interface SavedMasterCv {
+  id: string;
+  version: number;
+  factsCount: number;
+}
+
+/**
+ * Menyimpan master CV sebagai versi baru dan menonaktifkan versi sebelumnya.
+ * Fakta atomik ikut disimpan karena verifier anti-fabrikasi bergantung padanya.
+ */
+export async function saveMasterCv(
+  sql: Sql,
+  userId: string,
+  data: unknown,
+  sourceKind: string,
+  options: { sourcePath?: string; facts?: CvFactInput[] } = {},
+): Promise<SavedMasterCv> {
+  return sql.begin(async (tx) => {
+    const prev = await tx`
+      SELECT COALESCE(MAX(version), 0) AS v FROM master_cv WHERE user_id = ${userId}`;
+    const version = Number(prev[0]!.v) + 1;
+    await tx`UPDATE master_cv SET is_current = false WHERE user_id = ${userId} AND is_current`;
+    const inserted = await tx`
+      INSERT INTO master_cv (user_id, version, is_current, source_path, source_kind, data)
+      VALUES (${userId}, ${version}, true, ${options.sourcePath ?? null}, ${sourceKind},
+              ${JSON.stringify(data)}::jsonb)
+      RETURNING id`;
+    const masterId = inserted[0]!.id as string;
+
+    const facts = options.facts ?? [];
+    for (const fact of facts) {
+      await tx`
+        INSERT INTO cv_fact (master_cv_id, kind, text, entities, numbers, provenance)
+        VALUES (${masterId}, ${fact.kind}, ${fact.text},
+                ${fact.entities}, ${fact.numbers}, ${JSON.stringify(fact.provenance)}::jsonb)`;
+    }
+    return { id: masterId, version, factsCount: facts.length };
+  });
+}
+
+export interface CvFactInput {
+  kind: string;
+  text: string;
+  entities: string[];
+  numbers: string[];
+  provenance: Record<string, unknown>;
+}
+
+/** Membuat/menemukan user dev tanpa login. */
+export async function ensureDefaultUser(sql: Sql, email = "dev@local"): Promise<string> {
+  const rows = await sql`
+    INSERT INTO app_user (email) VALUES (${email})
+    ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+    RETURNING id`;
+  return rows[0]!.id as string;
+}
+
+export async function currentMasterCv(sql: Sql, userId: string): Promise<{
+  id: string; version: number; data: MasterCvJson; sourceKind: string;
+} | null> {
+  const rows = await sql`
+    SELECT id, version, data, source_kind FROM master_cv
+    WHERE user_id = ${userId} AND is_current LIMIT 1`;
+  if (rows.length === 0) return null;
+  const row = rows[0]!;
+  return {
+    id: row.id as string,
+    version: Number(row.version),
+    data: row.data as MasterCvJson,
+    sourceKind: row.source_kind as string,
+  };
+}
+
+/** Bentuk minimal yang selalu ada di kolom `master_cv.data`. */
+export interface MasterCvJson {
+  contact: { name: string; email?: string; phone?: string; links: string[] };
+  summary?: string;
+  experience: { company: string; title: string; bullets: string[] }[];
+  education: { institution: string }[];
+  skills: string[];
+}
+
+// ============ CV VARIANT (hasil tailoring) ============
+
+export interface SaveVariantInput {
+  masterCvId: string;
+  jobId: string | null;
+  template?: string;
+  data: unknown;
+  factMap: Record<string, string>;
+  diffSummary: unknown;
+  violationLog: unknown[];
+}
+
+export async function saveCvVariant(sql: Sql, input: SaveVariantInput): Promise<string> {
+  const rows = await sql`
+    INSERT INTO cv_variant (master_cv_id, job_id, template, data, fact_map, diff_summary, violation_log)
+    VALUES (${input.masterCvId}, ${input.jobId}, ${input.template ?? "ats-classic"},
+            ${JSON.stringify(input.data)}::jsonb, ${JSON.stringify(input.factMap)}::jsonb,
+            ${JSON.stringify(input.diffSummary)}::jsonb, ${JSON.stringify(input.violationLog)}::jsonb)
+    RETURNING id`;
+  return rows[0]!.id as string;
+}
+
+export interface JobRow {
+  id: string;
+  title: string;
+  description: string | null;
+  company: string | null;
+  url: string | null;
+  sources: string | null;
+}
+
+/**
+ * Cari lowongan untuk tailoring: lewat UUID lengkap, atau pencocokan judul.
+ * Sengaja tidak memakai LIKE pada deskripsi: terlalu lambat dan tidak deterministik.
+ */
+export async function findJobForTailoring(sql: Sql, ref: string): Promise<JobRow | null> {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
+  const rows = isUuid
+    ? await sql`
+        SELECT j.id, j.title, j.description, c.name AS company,
+               (SELECT string_agg(DISTINCT source, ',') FROM job_source js WHERE js.job_id = j.id) AS sources,
+               (SELECT url FROM job_source js WHERE js.job_id = j.id ORDER BY first_seen_at LIMIT 1) AS url
+        FROM job j LEFT JOIN company c ON c.id = j.company_id WHERE j.id = ${ref} LIMIT 1`
+    : await sql`
+        SELECT j.id, j.title, j.description, c.name AS company,
+               (SELECT string_agg(DISTINCT source, ',') FROM job_source js WHERE js.job_id = j.id) AS sources,
+               (SELECT url FROM job_source js WHERE js.job_id = j.id ORDER BY first_seen_at LIMIT 1) AS url
+        FROM job j LEFT JOIN company c ON c.id = j.company_id
+        WHERE j.title ILIKE ${"%" + ref + "%"} AND j.description IS NOT NULL
+        ORDER BY j.first_seen_at DESC LIMIT 1`;
+  if (rows.length === 0) return null;
+  const row = rows[0]!;
+  return {
+    id: row.id as string,
+    title: row.title as string,
+    description: (row.description as string | null) ?? null,
+    company: (row.company as string | null) ?? null,
+    url: (row.url as string | null) ?? null,
+    sources: (row.sources as string | null) ?? null,
+  };
+}
+
+/** Fakta atomik milik master CV aktif. */
+export async function factsForMasterCv(sql: Sql, masterCvId: string): Promise<CvFactInput[]> {
+  const rows = await sql`
+    SELECT kind, text, entities, numbers, provenance FROM cv_fact
+    WHERE master_cv_id = ${masterCvId} ORDER BY id`;
+  return rows.map((r) => ({
+    kind: r.kind as string,
+    text: r.text as string,
+    entities: (r.entities as string[]) ?? [],
+    numbers: (r.numbers as string[]) ?? [],
+    provenance: (r.provenance as Record<string, unknown>) ?? {},
+  }));
+}

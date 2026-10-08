@@ -1,0 +1,16 @@
+{
+  "name": "@jh/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "main": "src/index.ts",
+  "dependencies": {
+    "@jh/connectors": "workspace:*",
+    "@jh/core": "workspace:*",
+    "@jh/cv": "workspace:*",
+    "@jh/db": "workspace:*",
+    "@jh/llm": "workspace:*",
+    "@jh/pipeline": "workspace:*",
+    "@jh/tailor": "workspace:*"
+  }
+}
