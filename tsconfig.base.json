@@ -21,7 +21,15 @@
       "@jh/core/*": ["packages/core/src/*"],
       "@jh/fetcher": ["packages/fetcher/src/index.ts"],
       "@jh/db": ["packages/db/src/index.ts"],
-      "@jh/connectors": ["packages/connectors/src/index.ts"]
+      "@jh/connectors": ["packages/connectors/src/index.ts"],
+      "@jh/renderer": ["packages/renderer/src/index.ts"],
+      "@jh/renderer/*": ["packages/renderer/src/*"],
+      "@jh/matching": ["packages/matching/src/index.ts"],
+      "@jh/matching/*": ["packages/matching/src/*"],
+      "@jh/cv": ["packages/cv/src/index.ts"],
+      "@jh/cv/*": ["packages/cv/src/*"],
+      "@jh/tracking": ["packages/tracking/src/index.ts"],
+      "@jh/tracking/*": ["packages/tracking/src/*"]
     }
   },
   "include": ["packages/**/*.ts", "apps/**/*.ts"],

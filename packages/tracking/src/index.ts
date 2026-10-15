@@ -1,0 +1,258 @@
+/**
+ * Tracking CRM: application lifecycle + outcome events.
+ * Tables: application, outcome_event (from migration 0001_core.sql)
+ */
+import type { Sql } from "@jh/db";
+
+export interface ApplicationStatus {
+  applicationId: string;
+  jobId: string;
+  cvVariantId: string | null;
+  status: string;
+  appliedAt: string | null;
+  channel: string | null;
+  answers: Record<string, unknown>;
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface CreateApplicationInput {
+  jobId: string;
+  cvVariantId?: string;
+  matchId?: string;
+  channel?: string;
+  answers?: Record<string, unknown>;
+  notes?: string;
+}
+
+export interface UpdateApplicationInput {
+  status?: string;
+  appliedAt?: string | null;
+  channel?: string | null;
+  answers?: Record<string, unknown>;
+  notes?: string | null;
+}
+
+export interface OutcomeEventInput {
+  applicationId: string;
+  kind: "applied" | "replied" | "interview" | "offer" | "rejected" | "ghosted";
+  raw?: Record<string, unknown>;
+}
+
+/**
+ * Create or get existing application for a job (idempotent via UNIQUE job_id).
+ * Returns the application row.
+ */
+export async function createApplication(
+  sql: Sql,
+  input: CreateApplicationInput,
+): Promise<ApplicationStatus> {
+  const rows = await sql`
+    INSERT INTO application (job_id, match_id, cv_variant_id, channel, answers, notes)
+    VALUES (${input.jobId}, ${input.matchId ?? null}, ${input.cvVariantId ?? null},
+            ${input.channel ?? null}, ${JSON.stringify(input.answers ?? {})}::jsonb,
+            ${input.notes ?? null})
+    ON CONFLICT (job_id) DO UPDATE SET
+      match_id = EXCLUDED.match_id,
+      cv_variant_id = EXCLUDED.cv_variant_id,
+      channel = EXCLUDED.channel,
+      answers = EXCLUDED.answers,
+      notes = EXCLUDED.notes,
+      updated_at = now()
+    RETURNING id, job_id, match_id, cv_variant_id, status, applied_at, channel, answers, notes, updated_at
+  `;
+  return mapApplication(rows[0]!);
+}
+
+/**
+ * Update application status and fields.
+ */
+export async function updateApplication(
+  sql: Sql,
+  applicationId: string,
+  input: UpdateApplicationInput,
+): Promise<ApplicationStatus | null> {
+  const sets: string[] = ["updated_at = now()"];
+  const params: (string | number | null)[] = [];
+
+  if (input.status !== undefined) {
+    sets.push(`status = $${sets.length}`);
+    params.push(input.status);
+  }
+  if (input.appliedAt !== undefined) {
+    sets.push(`applied_at = $${sets.length}`);
+    params.push(input.appliedAt);
+  }
+  if (input.channel !== undefined) {
+    sets.push(`channel = $${sets.length}`);
+    params.push(input.channel);
+  }
+  if (input.answers !== undefined) {
+    sets.push(`answers = $${sets.length}`);
+    params.push(JSON.stringify(input.answers));
+  }
+  if (input.notes !== undefined) {
+    sets.push(`notes = $${sets.length}`);
+    params.push(input.notes);
+  }
+
+  if (sets.length === 1) return getApplication(sql, applicationId);
+
+  params.push(applicationId);
+  const rows = await sql.unsafe(
+    `UPDATE application SET ${sets.join(", ")} WHERE id = $${params.length} RETURNING id, job_id, match_id, cv_variant_id, status, applied_at, channel, answers, notes, updated_at`,
+    params,
+  );
+  return rows.length > 0 ? mapApplication(rows[0]!) : null;
+}
+
+/**
+ * Get application by ID.
+ */
+export async function getApplication(
+  sql: Sql,
+  applicationId: string,
+): Promise<ApplicationStatus | null> {
+  const rows = await sql`
+    SELECT id, job_id, match_id, cv_variant_id, status, applied_at, channel, answers, notes, updated_at
+    FROM application WHERE id = ${applicationId}
+  `;
+  return rows.length > 0 ? mapApplication(rows[0]!) : null;
+}
+
+/**
+ * Get application by job ID.
+ */
+export async function getApplicationByJob(
+  sql: Sql,
+  jobId: string,
+): Promise<ApplicationStatus | null> {
+  const rows = await sql`
+    SELECT id, job_id, match_id, cv_variant_id, status, applied_at, channel, answers, notes, updated_at
+    FROM application WHERE job_id = ${jobId}
+  `;
+  return rows.length > 0 ? mapApplication(rows[0]!) : null;
+}
+
+/**
+ * List applications with filters.
+ */
+export async function listApplications(
+  sql: Sql,
+  options: {
+    status?: string[];
+    userId?: string;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<ApplicationStatus[]> {
+  const conditions: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (options.status?.length) {
+    conditions.push(`a.status = ANY($${conditions.length + 1})`);
+    params.push(options.status);
+  }
+
+  if (options.userId) {
+    // Join through cv_variant -> master_cv -> app_user
+    conditions.push(`cv.user_id = $${conditions.length + 1}`);
+    params.push(options.userId);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const limit = options.limit ?? 50;
+  const offset = options.offset ?? 0;
+
+  const sqlQuery = `
+    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at, a.channel, a.answers, a.notes, a.updated_at
+    FROM application a
+    LEFT JOIN cv_variant cv ON cv.id = a.cv_variant_id
+    ${whereClause}
+    ORDER BY a.updated_at DESC
+    LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+  `;
+  params.push(limit, offset);
+
+  const rows = await sql.unsafe(sqlQuery, params);
+  return rows.map(mapApplication);
+}
+
+/**
+ * Add outcome event (applied, replied, interview, offer, rejected, ghosted).
+ */
+export async function addOutcomeEvent(
+  sql: Sql,
+  input: OutcomeEventInput,
+): Promise<{ id: string; kind: string; at: string }> {
+  const rows = await sql`
+    INSERT INTO outcome_event (application_id, kind, raw)
+    VALUES (${input.applicationId}, ${input.kind}, ${JSON.stringify(input.raw ?? {})}::jsonb)
+    RETURNING id, kind, at
+  `;
+  return { id: rows[0]!.id as string, kind: rows[0]!.kind as string, at: (rows[0]!.at as Date).toISOString() };
+}
+
+/**
+ * Get outcome events for an application.
+ */
+export async function getOutcomeEvents(
+  sql: Sql,
+  applicationId: string,
+): Promise<{ id: string; kind: string; at: string; raw: Record<string, unknown> }[]> {
+  const rows = await sql`
+    SELECT id, kind, at, raw FROM outcome_event
+    WHERE application_id = ${applicationId}
+    ORDER BY at DESC
+  `;
+  return rows.map((r) => ({
+    id: r.id as string,
+    kind: r.kind as string,
+    at: (r.at as Date).toISOString(),
+    raw: r.raw as Record<string, unknown>,
+  }));
+}
+
+/**
+ * Get applications needing follow-up (applied > 7 days ago, no status change).
+ */
+export async function getStaleApplications(
+  sql: Sql,
+  days = 7,
+): Promise<ApplicationStatus[]> {
+  const rows = await sql`
+    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at, a.channel, a.answers, a.notes, a.updated_at
+    FROM application a
+    WHERE a.status = 'applied'
+      AND a.applied_at IS NOT NULL
+      AND a.applied_at < now() - ${days} * interval '1 day'
+    ORDER BY a.applied_at ASC
+  `;
+  return rows.map(mapApplication);
+}
+
+/**
+ * Count applications by status.
+ */
+export async function countApplicationsByStatus(
+  sql: Sql,
+): Promise<Record<string, number>> {
+  const rows = await sql`
+    SELECT status, count(*)::int AS n FROM application GROUP BY status
+  `;
+  return Object.fromEntries(rows.map((r) => [r.status as string, Number(r.n)]));
+}
+
+function mapApplication(r: any): ApplicationStatus {
+  return {
+    applicationId: r.id as string,
+    jobId: r.job_id as string,
+    cvVariantId: r.cv_variant_id as string | null,
+    status: r.status as string,
+    appliedAt: r.applied_at ? (r.applied_at as Date).toISOString() : null,
+    channel: r.channel as string | null,
+    answers: r.answers as Record<string, unknown>,
+    notes: r.notes as string | null,
+    updatedAt: (r.updated_at as Date).toISOString(),
+  };
+}
