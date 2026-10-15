@@ -1,0 +1,359 @@
+# Job Hooker
+
+Automated job search, CV tailoring, and application tracking for technical roles.
+
+## Overview
+
+Job Hooker aggregates job postings from multiple sources (Greenhouse, Lever, Ashby, SmartRecruiters, remote job boards, Bayt), matches them against your CV using keyword coverage analysis, generates tailored CV variants (PDF/DOCX/TXT) with anti-fabrication verification, and tracks applications through a CRM pipeline.
+
+**Stack:** Bun + TypeScript monorepo, PostgreSQL + pgvector, Redis + BullMQ, Playwright (Chromium), Docker Compose.
+
+---
+
+## Quick Start (Docker)
+
+```bash
+git clone https://github.com/arifinoid/job-hooker.git
+cd job-hooker
+
+# Set Postgres password
+export POSTGRES_PASSWORD=your_secure_password
+
+# Start all services
+docker compose up -d --build
+
+# Verify health
+docker compose ps
+# All services should show "healthy"
+
+# Run ingest to populate jobs
+docker compose exec app bun run cli ingest --limit 100
+```
+
+---
+
+## Local Development (without Docker)
+
+### Prerequisites
+- Bun 1.4+
+- PostgreSQL 17 with pgvector extension
+- Redis 7
+- curl-impersonate (for Bayt/Indeed connectors)
+
+```bash
+# Install curl-impersonate (NixOS)
+nix build --no-link --print-out-paths nixpkgs#curl-impersonate
+export CURL_IMPERSONATE_DIR=/nix/store/.../bin
+
+# Or manual install
+# Download from https://github.com/lwthiker/curl-impersonate/releases
+
+# Start Postgres + Redis locally
+bash scripts/pg-dev.sh start  # port 55432
+
+# Install deps
+bun install
+
+# Run migrations
+bun run migrate
+
+# Ingest jobs
+bun run cli ingest --limit 200
+```
+
+---
+
+## Configuration (.env)
+
+```env
+# Database
+DATABASE_URL=postgres://postgres:password@localhost:5432/jobhooker
+REDIS_URL=redis://localhost:6379
+
+# curl-impersonate (REQUIRED for Bayt/Indeed)
+CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
+
+# Job board tokens (optional - connector skipped if empty)
+GREENHOUSE_TOKENS=figma,stripe
+ASHBY_ORGS=ramp
+LEVER_SLUGS=outreach,matchgroup
+SMARTRECRUITERS_IDS=BoschGroup
+BAYT_COUNTRIES=uae
+
+# LLM (for tailoring/rerank - optional, fallback deterministic)
+LLM_PROVIDER=openrouter
+LLM_API_KEY=
+OLLAMA_HOST=http://localhost:11434
+```
+
+---
+
+## CLI Commands
+
+### Database
+```bash
+bun run cli migrate          # Run migrations
+bun run cli stats            # DB summary (jobs, sources, seniority)
+```
+
+### Job Ingestion
+```bash
+bun run cli ingest [options]
+  --source=<id>              # Comma-separated connector IDs (greenhouse, bayt, etc.)
+  --keyword=<text>           # Search keyword
+  --location=<text>          # Location filter
+  --limit=<n>                # Max per connector (default 100)
+  --concurrency=<n>          # Parallel connectors (default 3)
+  --dry-run                  # No DB writes
+
+# Example
+bun run cli ingest --keyword="backend engineer" --location="remote" --limit 50
+```
+
+### Job Search (FTS)
+```bash
+bun run cli search <query> [options]
+  --limit=<n>                # Results (default 20)
+  --seniority=senior,lead    # Filter seniority
+  --remote                   # Remote only
+  --location=<text>          # Location filter
+
+# Example
+bun run cli search "backend engineer" --seniority=senior,lead --remote --limit 10
+```
+
+### CV Management
+```bash
+# Parse CV → master CV + atomic facts
+bun run cli cv parse <file.pdf|docx|json>
+
+# Gap report: CV vs job keywords
+bun run cli cv gap <file.pdf> [--job=<job_id|title>]
+```
+
+### Tailoring (CV → Job)
+```bash
+bun run cli tailor <job_id|title_fragment> [options]
+  --no-llm                   # Deterministic only (no LLM)
+  --bullets=<n>              # Max bullets per role
+
+# Output: coverage score, buckets (cukup/lemah/kurang), violations, cv_variant UUID
+```
+
+### Rendering
+```bash
+bun run cli render <variant_uuid> [options]
+  --format=pdf|docx|txt|all  # Default: all
+  --output=<dir>             # Default: ./var/artifacts
+
+# Output: PDF (32KB), DOCX (8KB), TXT (216B) with lint check
+```
+
+### Shortlist (Search + Coverage)
+```bash
+bun run cli shortlist <query> [--limit=20]
+# Returns FTS-ranked jobs + keyword coverage vs your master CV
+```
+
+### Application Tracking (CRM)
+```bash
+# Create application record
+bun run cli apply <job_id|title> --variant=<cv_variant_uuid> [--channel=url|email]
+
+# View single application
+bun run cli track <job_id|title>
+
+# List applications
+bun run cli track list [--status=applied,interview] [--limit=20]
+
+# Follow-up check (>7 days applied, no status change)
+bun run cli followup
+
+# Record outcome
+bun run cli outcome <job_id|title> <kind>
+# kind: applied|replied|interview|offer|rejected|ghosted
+```
+
+### Connector Health
+```bash
+bun run cli sources
+# Shows per-source: status, records, runs (7d), failures (7d), last run
+```
+
+---
+
+## Architecture
+
+```
+packages/
+  core/          Domain types, normalization
+  fetcher/       HTTP layer: plain | impersonate | browser
+  connectors/    12 connectors (Greenhouse, Lever, Ashby, SmartRecruiters, Bayt, remote boards)
+  db/            Drizzle ORM, migrations, repositories
+  cv/            PDF/DOCX parsing, keyword extraction, linting
+  tailor/        Fact selection, LLM rewrite, deterministic verifier
+  renderer/      PDF (Playwright), DOCX (docx lib), TXT + round-trip lint
+  matching/      Postgres FTS search + coverage shortlist
+  tracking/      Application lifecycle + outcome events
+  pipeline/      Ingest orchestration, tailoring orchestration
+  llm/           Provider abstraction, caching
+
+apps/
+  cli/           All CLI commands
+  worker/        BullMQ workers (ingest, enrich, tailor, healthcheck)
+```
+
+### Key Tables
+- `job` + `job_source` — deduplicated postings
+- `master_cv` + `cv_fact` — versioned CV + atomic facts
+- `cv_variant` — tailored CV per job (data, fact_map, diff, violations, renders)
+- `application` — status pipeline (found → shortlisted → tailored → applied → replied → interview → offer → rejected|ghosted)
+- `outcome_event` — audit trail per application
+- `connector_run` — observability per ingest run
+
+---
+
+## Anti-Fabrication Verifier
+
+The tailoring pipeline guarantees **zero hallucination**:
+
+1. **Entity check** — Every tool/tech in tailored CV must exist in source facts
+2. **Number check** — Every metric (% , $, k, M) must exist in source facts
+3. **Seniority check** — Verb escalation flagged (warning only in v1)
+4. **Retry + fallback** — LLM retries 2× with stricter prompt, then falls back to verbatim fact text
+
+Test: `bun test packages/tailor` — includes negative fixture (CV without "Kubernetes" + JD requiring Kubernetes → output must NOT contain "Kubernetes").
+
+---
+
+## Docker Services
+
+| Service | Port | Description |
+|---------|------|-------------|
+| db | 5433→5432 | pgvector/pgvector:pg17 |
+| redis | 6379 | redis:7-alpine |
+| app | 8080→3000 | CLI + API (future) |
+| worker | — | BullMQ consumers |
+
+### Docker Commands
+```bash
+# Start/stop
+docker compose up -d --build
+docker compose down -v  # -v removes pgdata volume
+
+# Logs
+docker compose logs -f app
+docker compose logs -f worker
+
+# Exec into container
+docker compose exec app bun run cli stats
+docker compose exec app bun run cli ingest --limit 50
+
+# Health check
+docker compose exec db pg_isready -U postgres
+docker compose exec redis redis-cli ping
+```
+
+---
+
+## Supported Job Sources (12)
+
+| Source | Type | Auth | Notes |
+|--------|------|------|-------|
+| Greenhouse | ATS API | Board token | `GREENHOUSE_TOKENS` |
+| Ashby | ATS API | Org slug | `ASHBY_ORGS` |
+| Lever | ATS API | Company slug | `LEVER_SLUGS` |
+| SmartRecruiters | ATS API | Company ID | `SMARTRECRUITERS_IDS` |
+| Bayt | HTML (impersonate) | None | `BAYT_COUNTRIES`, requires curl-impersonate |
+| RemoteOK | Aggregator | None | Public RSS |
+| Remotive | Aggregator | None | Public API |
+| Arbeitnow | Aggregator | None | Public API |
+| Himalayas | Aggregator | None | Public API |
+| Jobicy | Aggregator | None | Public API |
+| WeWorkRemotely | Aggregator | None | Public RSS |
+| HN Hiring | Aggregator | None | Hacker News "Who's Hiring" |
+
+---
+
+## Testing
+
+```bash
+# All tests
+bun test packages/
+
+# Specific package
+bun test packages/tailor
+bun test packages/renderer
+bun test packages/matching
+bun test packages/tracking
+
+# Type check
+bun run typecheck
+```
+
+Current: **56 tests passing** (core, cv, tailor, renderer, matching, tracking).
+
+---
+
+## Roadmap Status
+
+| Phase | Feature | Status |
+|-------|---------|--------|
+| v0.1 | Ingest 4+ sources → Postgres | ✅ |
+| v0.2 | CV parse, facts, gap, lint | ✅ |
+| v0.3 | Tailoring + verifier + PDF/DOCX/TXT | ✅ |
+| v0.4 | FTS search + shortlist + coverage | ✅ |
+| v0.5 | Apply + tracking CRM | ✅ |
+| v1.0 | Autofill (Chromium), Web UI, monitoring, eval set | 🔄 |
+
+---
+
+## Troubleshooting
+
+### "CURL_IMPERSONATE_DIR tidak diset"
+```bash
+export CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
+# Verify:
+ls $CURL_IMPERSONATE_DIR/curl_chrome116
+```
+
+### "HTTP 403 (Cloudflare)"
+- Source requires `mode: "impersonate"` in connector config
+- Ensure `curl-impersonate` binary matches verified profile (chrome116, ff117, safari15_5)
+
+### "could not determine data type of parameter $1"
+- Postgres interval interpolation issue — use `now() - ${days} * interval '1 day'` not `interval '${days} days'`
+
+### Docker port conflicts
+- Change host ports in `docker-compose.yml`:
+  - Postgres: `5433:5432` (if local Postgres on 5432)
+  - App: `8080:3000` (if local dev server on 3000)
+
+### "Cannot find package '@jh/...' "
+- Run `bun install` from repo root
+- Ensure `tsconfig.base.json` has all `@jh/*` paths
+
+---
+
+## Extending
+
+### Add New Connector
+1. Create `packages/connectors/src/<name>.ts` implementing `Connector` interface
+2. Add to `packages/connectors/src/registry.ts`
+3. Add env vars to `.env.example` if needs auth
+4. Test: `bun run cli ingest --source=<name> --dry-run`
+
+### Add LLM Provider
+1. Implement `LlmProvider` interface in `packages/llm/src/`
+2. Add to routing table in `packages/llm/src/index.ts`
+
+### Custom Renderer Template
+- Modify `packages/renderer/src/renderer-pdf.ts` HTML template
+- Or `renderer-docx.ts` docx structure
+- Run round-trip test: `bun test packages/renderer`
+
+---
+
+## License
+
+MIT — see LICENSE file.
