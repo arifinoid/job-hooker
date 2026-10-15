@@ -69,5 +69,16 @@ services:
       REDIS_URL: redis://redis:6379
       CURL_IMPERSONATE_DIR: /opt/curl-impersonate/bin
 
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+    environment:
+      VITE_API_URL: http://localhost:3000
+
 volumes:
   pgdata:

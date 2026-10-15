@@ -1,0 +1,102 @@
+export interface Job {
+  jobId: string
+  title: string
+  company: string | null
+  location: string | null
+  seniority: string | null
+  remote: boolean | null
+  description: string | null
+  rank: number
+  source: string | null
+}
+
+export interface SearchJobsParams {
+  query: string
+  limit?: number
+  seniority?: string
+  remote?: boolean
+  location?: string
+}
+
+export interface ShortlistJob extends Job {
+  coverage?: {
+    score: number
+    mustHaveScore: number
+    items: { term: string; bucket: string; weight: number }[]
+  }
+}
+
+export interface TailorRequest {
+  jobId: string
+  deterministicOnly?: boolean
+  maxBulletsPerRole?: number
+}
+
+export interface TailorResponse {
+  job: {
+    id: string
+    title: string
+    company: string | null
+    sources: string | null
+  }
+  masterCvVersion: number
+  coverage: {
+    score: number
+    mustHaveScore: number
+    items: { term: string; bucket: string; weight: number }[]
+  }
+  violations: { kind: string; detail: string; blocking: boolean }[]
+  variantId: string
+  llmUsed: boolean
+}
+
+export interface RenderRequest {
+  variantId: string
+  format: 'pdf' | 'docx' | 'txt' | 'all'
+}
+
+export interface RenderResponse {
+  format: string
+  path: string
+  size: number
+  violations: string[]
+}
+
+export interface Application {
+  applicationId: string
+  jobId: string
+  status: string
+  appliedAt: string | null
+  channel: string | null
+  cvVariantId: string | null
+  updatedAt: string
+}
+
+export interface CreateApplicationRequest {
+  jobId: string
+  variantId?: string
+  channel?: 'url' | 'email' | 'manual'
+}
+
+export interface OutcomeRequest {
+  applicationId: string
+  kind: 'applied' | 'replied' | 'interview' | 'offer' | 'rejected' | 'ghosted'
+  raw?: Record<string, unknown>
+}
+
+export interface IngestRequest {
+  keywords?: string[]
+  location?: string
+  limit?: number
+  concurrency?: number
+  dryRun?: boolean
+}
+
+export interface SourceHealth {
+  source: string
+  lastStatus: string
+  lastRunAt: string
+  records: number
+  runs7d: number
+  failures7d: number
+}
