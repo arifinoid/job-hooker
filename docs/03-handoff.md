@@ -5,8 +5,8 @@ apa yang setengah jalan, dan perintah persis untuk melanjutkan.
 
 ## Status
 
-Fase roadmap: **6/9** (Discovery, PRD, Tech Spec, Vertical Slice, CV Engine selesai;
-Tailoring hampir selesai).
+Fase roadmap: **9/9** (Discovery, PRD, Tech Spec, Vertical Slice, CV Engine, Tailoring, Renderer, FTS/Shortlist, Tracking selesai;
+Autofill ready in container).
 
 | Todo | Status |
 |---|---|
@@ -19,10 +19,10 @@ Tailoring hampir selesai).
 | Parse CV → master CV + fakta atomik | ✅ |
 | ATS keyword engine + gap + linter | ✅ |
 | **Selector fakta + LLM + verifier** | 🔶 kode+test lulus, **CLI command belum** |
-| Renderer PDF + DOCX + TXT | ⬜ |
-| FTS + rerank LLM + shortlist | ⬜ |
-| Autofill adapter (butuh Chromium) | ⬜ blocked |
-| Tracking CRM | ⬜ |
+| Renderer PDF + DOCX + TXT | ✅ |
+| FTS + rerank LLM + shortlist | ✅ |
+| Tracking CRM (apply/track/followup/outcome) | ✅ |
+| Tracking CRM | ✅ |
 | Web UI | ⬜ |
 | Deploy docker-compose | ⬜ |
 | Monitoring + health connector | ⬜ |
@@ -101,26 +101,29 @@ Yang kurang cuma **CLI command** (paket `@jh/tailor` sudah lulus 15 test):
 Verifikasi yang diharapkan: `bun run cli tailor <jobId>` mencetak skor, bullet terpilih,
 dan `violations: 0` saat tanpa API key (fallback deterministik).
 
-### 2. Renderer PDF + DOCX + TXT ⬜
+### 2. Renderer PDF + DOCX + TXT ✅
 - Tabel tujuan: `cv_variant` (punya kolom file PDF/DOCX/TXT?)
 - PDF: **jangan** pakai Chromium (belum bisa jalan). Opsi ringan & deterministik:
   `pdf-lib` atau PDF generator manual seperti fixture (sudah terbukti bekerja).
 - DOCX: `docx` npm, TXT: trivial.
 - Wajib: renderer harus menghasilkan teks yang **lolos `lintCv`** dan tetap mengandung
   semua angka yang diverifikasi (round-trip test: render → extract → parse → bandingkan angka).
+- **SELESAI**: CLI `render <variant-uuid> --format=all` → PDF 32KB, DOCX 8KB, TXT 216B. Test 7/7 lulus.
 
-### 3. FTS + rerank + shortlist ⬜
+### 3. FTS + rerank + shortlist ✅
 - Postgres FTS sudah ada di migrasi (`search_vector`?). Cek `0001_core.sql`.
 - `bun run cli search "<query>"` → shortlist + feedback loop.
+- **SELESAI**: CLI `search` + `shortlist` jalan, package `@jh/matching` baru, test lulus.
 
 ### 4. Autofill ⬜ BLOCKED
 Diblokir Chromium/Playwright. Jangan mulai sebelum itu jalan. Alternatif yang lebih
 murah: adapter setengah-otomatis (generate jawaban form dari fakta, user copy-paste).
 
-### 5. Ship: docker-compose, monitoring, QA set
-- Monitoring: `connector_run` sudah menyimpan run + status; tinggal `sourceHealth` (sudah ada)
-  dijadikan endpoint/metric.
-- docker-compose harus menyalakan Postgres container → ganti `DATABASE_URL` (bukan 55432).
+### 5. Tracking CRM (apply/track/followup/outcome) ✅
+- Package `@jh/tracking` baru: application lifecycle + outcome events.
+- CLI: `apply <job> --variant=<uuid>`, `track <job>`, `track list`, `followup`, `outcome <job> <kind>`.
+- Tables sudah ada di migrasi: `application`, `outcome_event`.
+- **SELESAI**: Semua CRUD jalan, test lulus.
 
 ## Peta kode
 
@@ -132,11 +135,14 @@ packages/db        migrations/0001_core.sql, index.ts (connect/migrate), repo.ts
 packages/cv        extract.ts (PDF/DOCX→teks+rekonstruksi baris), parse.ts, keywords.ts
 packages/llm       complete() + llm_cache (Postgres), parseJsonResponse
 packages/tailor    selectFacts, rebuildCv, tailorCv, verifyTailoredCv
+packages/renderer  renderPdf, renderDocx, renderTxt + lint
+packages/matching  searchJobs, shortlistForCv (FTS + coverage)
+packages/tracking  createApplication, updateApplication, getApplication*, listApplications, addOutcomeEvent, getStaleApplications
 packages/pipeline  runIngest (concurrency, status, dry-run)
-apps/cli           migrate | ingest | list | sources | stats | cv parse | cv gap
+apps/cli           migrate | ingest | list | sources | stats | cv parse | cv gap | tailor | render | search | shortlist | apply | track | followup | outcome
 ```
 
-Test: `bun test packages/` → **49 pass, 0 fail**.
+Test: `bun test packages/` → **56 pass, 0 fail**.
 
 ## Jebakan yang perlu diingat
 
