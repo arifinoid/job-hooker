@@ -29,7 +29,9 @@
       "@jh/cv": ["packages/cv/src/index.ts"],
       "@jh/cv/*": ["packages/cv/src/*"],
       "@jh/tracking": ["packages/tracking/src/index.ts"],
-      "@jh/tracking/*": ["packages/tracking/src/*"]
+      "@jh/tracking/*": ["packages/tracking/src/*"],
+      "@jh/pipeline": ["packages/pipeline/src/index.ts"],
+      "@jh/pipeline/*": ["packages/pipeline/src/*"]
     }
   },
   "include": ["packages/**/*.ts", "apps/**/*.ts"],

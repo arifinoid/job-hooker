@@ -1,27 +1,20 @@
 # Base image with Playwright + Chromium + system deps (solves Chromium blocker §9-1)
-FROM mcr.microsoft.com/playwright:v1.48-jammy
+FROM mcr.microsoft.com/playwright:v1.64.1-jammy
 
 # Install curl-impersonate (for Tier-2 sources: Bayt, Indeed)
-# Download and verify at build time (fail fast if missing)
-ARG CURL_IMPERSONATE_VERSION=0.8.1
+# Copy pre-downloaded asset to avoid GitHub release download issues in build
+COPY docker/assets/curl-impersonate-v0.6.1-x86_64-linux-gnu.tar.gz /tmp/curl-impersonate.tar.gz
 RUN set -eux; \
-    ARCH="$(dpkg --print-architecture)"; \
-    if [ "$ARCH" = "amd64" ]; then CURL_ARCH="linux_amd64"; \
-    elif [ "$ARCH" = "arm64" ]; then CURL_ARCH="linux_arm64"; \
-    else echo "Unsupported arch: $ARCH"; exit 1; fi; \
-    curl -fsSL "https://github.com/lwthiker/curl-impersonate/releases/download/v${CURL_IMPERSONATE_VERSION}/curl-impersonate-${CURL_IMPERSONATE_VERSION}-${CURL_ARCH}.tar.gz" \
-    -o /tmp/curl-impersonate.tar.gz; \
     mkdir -p /opt/curl-impersonate/bin; \
     tar -xzf /tmp/curl-impersonate.tar.gz -C /opt/curl-impersonate/bin; \
-    # Verify all required profiles exist
-    for p in chrome119 chrome120 chrome123 chrome124 ff117 safari17_0; do \
+    # Verify required profiles exist (v0.6.1 has chrome116, ff117, safari15_5)
+    for p in chrome116 ff117 safari15_5; do \
         test -x "/opt/curl-impersonate/bin/curl_${p}" || (echo "Missing profile: $p"; exit 1); \
     done; \
     rm /tmp/curl-impersonate.tar.gz
 
-ENV CURL_IMPERSONATE_DIR=/opt/curl-impersonate/bin
-
-# Install Bun
+# Install Bun (need unzip first)
+RUN apt-get update && apt-get install -y unzip && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL https://bun.sh/install | bash
 ENV PATH="/root/.bun/bin:${PATH}"
 

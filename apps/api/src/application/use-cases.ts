@@ -1,0 +1,286 @@
+/**
+ * Application layer — use cases orchestrating domain logic.
+ * Each use case is a pure function taking dependencies as parameters.
+ */
+import type { Sql } from "@jh/db";
+import {
+  runIngest,
+  tailorForJob,
+} from "@jh/pipeline";
+import {
+  searchJobs,
+  shortlistForCv,
+} from "@jh/matching";
+import {
+  renderPdf,
+  renderDocx,
+  renderTxt,
+} from "@jh/renderer";
+import {
+  createApplication,
+  getApplicationByJob,
+  listApplications,
+  getStaleApplications,
+  addOutcomeEvent,
+  updateApplication,
+  countApplicationsByStatus,
+} from "@jh/tracking";
+import { findJobForTailoring, ensureDefaultUser } from "@jh/db";
+import { sourceHealth } from "@jh/db";
+import type {
+  SearchJobsInput,
+  SearchJobsOutput,
+  TailorJobInput,
+  TailorJobOutput,
+  RenderVariantInput,
+  RenderVariantOutput,
+  CreateApplicationInput,
+  ApplicationOutput,
+  OutcomeInput,
+  IngestJobsInput,
+  IngestJobsOutput,
+  SourceHealthOutput,
+} from "./types";
+
+/** Search jobs via FTS */
+export async function searchJobsUseCase(
+  sql: Sql,
+  input: SearchJobsInput
+): Promise<SearchJobsOutput[]> {
+  return searchJobs(sql, input);
+}
+
+/** Shortlist jobs with coverage against user's master CV */
+export async function shortlistJobsUseCase(
+  sql: Sql,
+  userId: string,
+  input: SearchJobsInput
+): Promise<SearchJobsOutput[]> {
+  const results = await shortlistForCv(sql, userId, {
+    query: input.query,
+    limit: input.limit,
+    seniority: input.seniority,
+    remote: input.remote,
+  });
+  return results.map((r) => ({
+    jobId: r.jobId,
+    title: r.title,
+    company: r.company,
+    location: r.location,
+    seniority: r.seniority,
+    remote: r.remote,
+    description: r.description,
+    rank: r.rank,
+    source: r.source,
+  }));
+}
+
+/** Tailor CV for a specific job */
+export async function tailorJobUseCase(
+  sql: Sql,
+  userId: string,
+  input: TailorJobInput
+): Promise<TailorJobOutput> {
+  const result = await tailorForJob(sql, {
+    userId,
+    jobRef: input.jobId,
+    deterministicOnly: input.deterministicOnly,
+    maxBulletsPerRole: input.maxBulletsPerRole,
+    deps: { sql },
+  });
+
+  return {
+    job: {
+      id: result.job.id,
+      title: result.job.title,
+      company: result.job.company,
+      sources: result.job.sources,
+    },
+    masterCvVersion: result.masterCvVersion,
+    coverage: {
+      score: result.coverage.score,
+      mustHaveScore: result.coverage.mustHaveScore,
+      items: result.coverage.items,
+    },
+    violations: result.violations.map((v) => ({
+      kind: v.kind,
+      detail: v.detail,
+      blocking: v.blocking,
+    })),
+    variantId: result.variantId,
+    llmUsed: result.llmUsed,
+  };
+}
+
+/** Render a cv_variant to PDF/DOCX/TXT */
+export async function renderVariantUseCase(
+  sql: Sql,
+  input: RenderVariantInput
+): Promise<RenderVariantOutput[]> {
+  const { renderPdf, renderDocx, renderTxt } = await import("@jh/renderer");
+
+  const rows = await sql`
+    SELECT cv.id, cv.data
+    FROM cv_variant cv
+    WHERE cv.id = ${input.variantId}
+    LIMIT 1
+  `;
+  if (rows.length === 0) throw new Error(`cv_variant not found: ${input.variantId}`);
+  const cv = typeof rows[0].data === "string" ? JSON.parse(rows[0].data) : rows[0].data;
+
+  const formats = input.format === "all" ? ["pdf", "docx", "txt"] : [input.format];
+  const outputs: RenderVariantOutput[] = [];
+
+  for (const fmt of formats) {
+    let result: Uint8Array;
+    let violations: string[] = [];
+
+    if (fmt === "txt") {
+      const txt = renderTxt(cv);
+      result = new TextEncoder().encode(txt);
+    } else if (fmt === "docx") {
+      const out = await renderDocx(cv);
+      result = out;
+    } else if (fmt === "pdf") {
+      const out = await renderPdf(cv);
+      result = out;
+    } else {
+      throw new Error(`Unknown format: ${fmt}`);
+    }
+
+    const filename = `./var/artifacts/${input.variantId}.${fmt}`;
+    await Bun.write(filename, result);
+    outputs.push({ format: fmt, path: filename, size: result.length, violations });
+  }
+
+  return outputs;
+}
+
+/** Create application record */
+export async function createApplicationUseCase(
+  sql: Sql,
+  userId: string,
+  input: CreateApplicationInput
+): Promise<ApplicationOutput> {
+  const { createApplication } = await import("@jh/tracking");
+  const app = await createApplication(sql, { ...input, matchId: undefined });
+  return {
+    applicationId: app.applicationId,
+    jobId: app.jobId,
+    status: app.status,
+    appliedAt: app.appliedAt,
+    channel: app.channel,
+    cvVariantId: app.cvVariantId,
+    updatedAt: app.updatedAt,
+  };
+}
+
+/** Get application by job ID */
+export async function getApplicationUseCase(
+  sql: Sql,
+  jobId: string
+): Promise<ApplicationOutput | null> {
+  const { getApplicationByJob } = await import("@jh/tracking");
+  const app = await getApplicationByJob(sql, jobId);
+  if (!app) return null;
+  return {
+    applicationId: app.applicationId,
+    jobId: app.jobId,
+    status: app.status,
+    appliedAt: app.appliedAt,
+    channel: app.channel,
+    cvVariantId: app.cvVariantId,
+    updatedAt: app.updatedAt,
+  };
+}
+
+/** List applications with filters */
+export async function listApplicationsUseCase(
+  sql: Sql,
+  userId: string,
+  options: { status?: string[]; limit?: number; offset?: number } = {}
+): Promise<ApplicationOutput[]> {
+  const { listApplications } = await import("@jh/tracking");
+  const apps = await listApplications(sql, { status: options.status, limit: options.limit, offset: options.offset });
+  return apps.map((a) => ({
+    applicationId: a.applicationId,
+    jobId: a.jobId,
+    status: a.status,
+    appliedAt: a.appliedAt,
+    channel: a.channel,
+    cvVariantId: a.cvVariantId,
+    updatedAt: a.updatedAt,
+  }));
+}
+
+/** Get stale applications needing follow-up */
+export async function getStaleApplicationsUseCase(
+  sql: Sql,
+  days = 7
+): Promise<ApplicationOutput[]> {
+  const { getStaleApplications } = await import("@jh/tracking");
+  const apps = await getStaleApplications(sql, days);
+  return apps.map((a) => ({
+    applicationId: a.applicationId,
+    jobId: a.jobId,
+    status: a.status,
+    appliedAt: a.appliedAt,
+    channel: a.channel,
+    cvVariantId: a.cvVariantId,
+    updatedAt: a.updatedAt,
+  }));
+}
+
+/** Record outcome event */
+export async function recordOutcomeUseCase(
+  sql: Sql,
+  input: OutcomeInput
+): Promise<{ id: string; kind: string; at: string }> {
+  const { addOutcomeEvent, updateApplication } = await import("@jh/tracking");
+  const event = await addOutcomeEvent(sql, input);
+  if (input.kind !== "ghosted") {
+    await updateApplication(sql, input.applicationId, { status: input.kind });
+  }
+  return { id: event.id, kind: event.kind, at: event.at };
+}
+
+/** Ingest jobs from all connectors */
+export async function ingestJobsUseCase(
+  sql: Sql,
+  input: IngestJobsInput
+): Promise<IngestJobsOutput> {
+  const { registryFromEnv } = await import("@jh/connectors");
+  const connectors = registryFromEnv();
+  const report = await runIngest(sql, connectors, {
+    query: { keywords: input.keywords, location: input.location, limit: input.limit },
+    concurrency: input.concurrency ?? 3,
+    dryRun: input.dryRun ?? false,
+  });
+  return {
+    records: report.totals.records,
+    inserted: report.totals.inserted,
+    updated: report.totals.updated,
+    degraded: report.totals.degraded,
+    sources: report.summaries.map((s) => ({
+      source: s.source,
+      status: s.status,
+      records: s.records,
+      durationMs: s.durationMs,
+    })),
+  };
+}
+
+/** Get source health */
+export async function getSourceHealthUseCase(
+  sql: Sql
+): Promise<SourceHealthOutput[]> {
+  return sourceHealth(sql);
+}
+
+/** Get application counts by status */
+export async function getApplicationStatsUseCase(
+  sql: Sql
+): Promise<Record<string, number>> {
+  const { countApplicationsByStatus } = await import("@jh/tracking");
+  return countApplicationsByStatus(sql);
+}

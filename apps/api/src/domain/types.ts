@@ -1,0 +1,113 @@
+/**
+ * Domain layer — pure types and interfaces, zero dependencies.
+ * Mirrors @jh/core but API-specific.
+ */
+
+// Job search
+export interface SearchJobsInput {
+  query: string;
+  limit?: number;
+  seniority?: string[];
+  remote?: boolean;
+  location?: string;
+}
+
+export interface SearchJobsOutput {
+  jobId: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  seniority: string | null;
+  remote: boolean | null;
+  description: string | null;
+  rank: number;
+  source: string | null;
+}
+
+// Tailoring
+export interface TailorJobInput {
+  jobId: string;
+  deterministicOnly?: boolean;
+  maxBulletsPerRole?: number;
+}
+
+export interface TailorJobOutput {
+  job: {
+    id: string;
+    title: string;
+    company: string | null;
+    sources: string | null;
+  };
+  masterCvVersion: number;
+  coverage: {
+    score: number;
+    mustHaveScore: number;
+    items: { term: string; bucket: string; weight: number }[];
+  };
+  violations: { kind: string; detail: string; blocking: boolean }[];
+  variantId: string;
+  llmUsed: boolean;
+}
+
+// Rendering
+export interface RenderVariantInput {
+  variantId: string;
+  format: "pdf" | "docx" | "txt" | "all";
+}
+
+export interface RenderVariantOutput {
+  format: string;
+  path: string;
+  size: number;
+  violations: string[];
+}
+
+// Application tracking
+export interface CreateApplicationInput {
+  jobId: string;
+  variantId?: string;
+  channel?: string;
+}
+
+export interface ApplicationOutput {
+  applicationId: string;
+  jobId: string;
+  status: string;
+  appliedAt: string | null;
+  channel: string | null;
+  cvVariantId: string | null;
+  updatedAt: string;
+}
+
+export interface OutcomeInput {
+  applicationId: string;
+  kind: "applied" | "replied" | "interview" | "offer" | "rejected" | "ghosted";
+  raw?: Record<string, unknown>;
+}
+
+// Ingest
+export interface IngestJobsInput {
+  keywords?: string[];
+  location?: string;
+  limit?: number;
+  concurrency?: number;
+  dryRun?: boolean;
+}
+
+export interface IngestJobsOutput {
+  records: number;
+  inserted: number;
+  updated: number;
+  degraded: number;
+  sources: { source: string; status: string; records: number; durationMs: number }[];
+}
+
+// Health
+export interface SourceHealthOutput {
+  source: string;
+  lastStatus: string;
+  lastRunAt: string;
+  records: number;
+  runs7d: number;
+  failures7d: number;
+}
