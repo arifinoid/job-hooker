@@ -11,7 +11,7 @@ services:
       interval: 5s
       retries: 10
     ports:
-      - "5432:5432"
+      - "5433:5432"
 
   redis:
     image: redis:7-alpine
@@ -31,14 +31,31 @@ services:
       redis:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/jobhooker
+      DATABASE_URL: postgres://postgres:***@db:5432/jobhooker
       REDIS_URL: redis://redis:6379
       CURL_IMPERSONATE_DIR: /opt/curl-impersonate/bin
     volumes:
       - ./var/artifacts:/app/var/artifacts
     ports:
-      - "3000:3000"
+      - "8080:3000"
     command: bun run apps/cli/src/index.ts
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:***@db:5432/jobhooker
+      REDIS_URL: redis://redis:6379
+      CURL_IMPERSONATE_DIR: /opt/curl-impersonate/bin
+    ports:
+      - "3000:3000"
+    command: bun run apps/api/src/index.ts
 
   worker:
     build:
@@ -48,7 +65,7 @@ services:
     depends_on:
       - app
     environment:
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/jobhooker
+      DATABASE_URL: postgres://postgres:***@db:5432/jobhooker
       REDIS_URL: redis://redis:6379
       CURL_IMPERSONATE_DIR: /opt/curl-impersonate/bin
 

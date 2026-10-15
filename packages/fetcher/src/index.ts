@@ -14,22 +14,17 @@ export type FetchMode = "plain" | "impersonate" | "browser";
 /**
  * HANYA profil yang sudah diverifikasi lolos Cloudflare (probe 2026-10-07).
  * JANGAN tambahkan chrome99..chrome116 atau edge99/101: semuanya 403.
+ * v0.6.1 hanya punya: chrome116, ff117, safari15_5
  */
 export type ImpersonateProfile =
-  | "chrome119"
-  | "chrome120"
-  | "chrome123"
-  | "chrome124"
+  | "chrome116"
   | "ff117"
-  | "safari17_0";
+  | "safari15_5";
 
 export const VERIFIED_PROFILES: readonly ImpersonateProfile[] = [
-  "chrome119",
-  "chrome120",
-  "chrome123",
-  "chrome124",
+  "chrome116",
   "ff117",
-  "safari17_0",
+  "safari15_5",
 ];
 
 export interface FetchRequest {
@@ -154,7 +149,7 @@ async function impersonateFetch(req: FetchRequest, profile: ImpersonateProfile, 
   return { status, url: req.url, body, mode: "impersonate", elapsedMs: Math.round(performance.now() - t0) };
 }
 
-export function createFetcher(profile: ImpersonateProfile = "chrome124"): Fetcher {
+export function createFetcher(profile: ImpersonateProfile = "chrome116"): Fetcher {
   return {
     async fetch(req: FetchRequest): Promise<FetchResponse> {
       const mode = req.mode ?? "plain";

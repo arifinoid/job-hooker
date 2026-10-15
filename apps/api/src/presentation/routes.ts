@@ -1,0 +1,220 @@
+/**
+ * Presentation layer — HTTP routes with Zod validation.
+ */
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { z } from "zod";
+import { getSql } from "../infrastructure/db";
+import {
+  searchJobsUseCase,
+  shortlistJobsUseCase,
+  tailorJobUseCase,
+  renderVariantUseCase,
+  createApplicationUseCase,
+  getApplicationUseCase,
+  listApplicationsUseCase,
+  getStaleApplicationsUseCase,
+  recordOutcomeUseCase,
+  ingestJobsUseCase,
+  getSourceHealthUseCase,
+  getApplicationStatsUseCase,
+} from "../application/use-cases";
+import { ensureDefaultUser } from "@jh/db";
+
+// Validation schemas
+const searchSchema = z.object({
+  query: z.string().min(1),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  seniority: z.string().optional().transform((s) => s?.split(",").map((x) => x.trim())),
+  remote: z.coerce.boolean().optional(),
+  location: z.string().optional(),
+});
+
+const tailorSchema = z.object({
+  jobId: z.string().uuid(),
+  deterministicOnly: z.coerce.boolean().optional(),
+  maxBulletsPerRole: z.coerce.number().int().positive().optional(),
+});
+
+const renderSchema = z.object({
+  variantId: z.string().uuid(),
+  format: z.enum(["pdf", "docx", "txt", "all"]).default("all"),
+});
+
+const applySchema = z.object({
+  jobId: z.string().uuid(),
+  variantId: z.string().uuid().optional(),
+  channel: z.enum(["url", "email", "manual"]).optional(),
+});
+
+const outcomeSchema = z.object({
+  applicationId: z.string().uuid(),
+  kind: z.enum(["applied", "replied", "interview", "offer", "rejected", "ghosted"]),
+  raw: z.record(z.unknown()).optional(),
+});
+
+const ingestSchema = z.object({
+  keywords: z.array(z.string()).optional(),
+  location: z.string().optional(),
+  limit: z.coerce.number().int().positive().max(500).optional(),
+  concurrency: z.coerce.number().int().positive().max(10).optional(),
+  dryRun: z.coerce.boolean().optional(),
+});
+
+const trackListSchema = z.object({
+  status: z.string().optional().transform((s) => s?.split(",").map((x) => x.trim())),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
+});
+
+const followupSchema = z.object({
+  days: z.coerce.number().int().positive().default(7),
+});
+
+const app = new Hono();
+app.use("*", cors());
+
+// Health
+app.get("/health", (c) => c.json({ ok: true, service: "job-hooker-api", version: "0.1.0" }));
+
+// Job search (FTS)
+app.get("/api/jobs/search", async (c) => {
+  const query = searchSchema.parse(c.req.query());
+  const sql = getSql();
+  try {
+    const results = await searchJobsUseCase(sql, query);
+    return c.json({ data: results, count: results.length });
+  } finally {
+    // sql is singleton, don't close
+  }
+});
+
+// Shortlist with coverage
+app.get("/api/jobs/shortlist", async (c) => {
+  const query = searchSchema.parse(c.req.query());
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const results = await shortlistJobsUseCase(sql, userId, query);
+    return c.json({ data: results, count: results.length });
+  } finally {
+  }
+});
+
+// Tailor CV for job
+app.post("/api/tailor", async (c) => {
+  const body = tailorSchema.parse(await c.req.json());
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const result = await tailorJobUseCase(sql, userId, body);
+    return c.json({ data: result });
+  } finally {
+  }
+});
+
+// Render cv_variant
+app.post("/api/render", async (c) => {
+  const body = renderSchema.parse(await c.req.json());
+  const sql = getSql();
+  try {
+    const outputs = await renderVariantUseCase(sql, body);
+    return c.json({ data: outputs });
+  } finally {
+  }
+});
+
+// Create application
+app.post("/api/applications", async (c) => {
+  const body = applySchema.parse(await c.req.json());
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const app = await createApplicationUseCase(sql, userId, body);
+    return c.json({ data: app }, 201);
+  } finally {
+  }
+});
+
+// Get application by job ID
+app.get("/api/applications/job/:jobId", async (c) => {
+  const jobId = c.req.param("jobId");
+  const sql = getSql();
+  try {
+    const app = await getApplicationUseCase(sql, jobId);
+    if (!app) return c.json({ error: "Not found" }, 404);
+    return c.json({ data: app });
+  } finally {
+  }
+});
+
+// List applications
+app.get("/api/applications", async (c) => {
+  const query = trackListSchema.parse(c.req.query());
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const apps = await listApplicationsUseCase(sql, userId, query);
+    return c.json({ data: apps, count: apps.length });
+  } finally {
+  }
+});
+
+// Follow-up check
+app.get("/api/applications/followup", async (c) => {
+  const query = followupSchema.parse(c.req.query());
+  const sql = getSql();
+  try {
+    const apps = await getStaleApplicationsUseCase(sql, query.days);
+    return c.json({ data: apps, count: apps.length });
+  } finally {
+  }
+});
+
+// Record outcome
+app.post("/api/applications/:id/outcome", async (c) => {
+  const applicationId = c.req.param("id");
+  const body = outcomeSchema.parse(await c.req.json());
+  if (body.applicationId !== applicationId) {
+    return c.json({ error: "applicationId mismatch" }, 400);
+  }
+  const sql = getSql();
+  try {
+    const event = await recordOutcomeUseCase(sql, body);
+    return c.json({ data: event });
+  } finally {
+  }
+});
+
+// Ingest jobs
+app.post("/api/ingest", async (c) => {
+  const body = ingestSchema.parse(await c.req.json());
+  const sql = getSql();
+  try {
+    const report = await ingestJobsUseCase(sql, body);
+    return c.json({ data: report });
+  } finally {
+  }
+});
+
+// Source health
+app.get("/api/sources/health", async (c) => {
+  const sql = getSql();
+  try {
+    const health = await getSourceHealthUseCase(sql);
+    return c.json({ data: health });
+  } finally {
+  }
+});
+
+// Application stats
+app.get("/api/applications/stats", async (c) => {
+  const sql = getSql();
+  try {
+    const stats = await getApplicationStatsUseCase(sql);
+    return c.json({ data: stats });
+  } finally {
+  }
+});
+
+export default app;
