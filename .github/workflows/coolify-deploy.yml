@@ -1,0 +1,104 @@
+name: Deploy to Coolify
+
+on:
+  push:
+    branches: [main, feat/**]
+  pull_request:
+    branches: [main]
+
+env:
+  COOLIFY_URL: https://coolify.yourdomain.com  # CHANGE THIS
+  APP_NAME: job-hooker
+
+jobs:
+  deploy:
+    name: Deploy to Coolify
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feat/')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Container Registry
+        if: env.REGISTRY_URL != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY_URL }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Deploy to Coolify
+        uses: coollabsio/coolify-action@v1
+        with:
+          api-token: ${{ secrets.COOLIFY_API_TOKEN }}
+          coolify-url: ${{ env.COOLIFY_URL }}
+          application: ${{ env.APP_NAME }}
+          branch: ${{ github.ref_name }}
+          force: false
+
+      - name: Wait for Deployment
+        if: always()
+        run: |
+          echo "Deployment triggered. Check Coolify dashboard for status."
+          echo "URL: ${{ env.COOLIFY_URL }}/applications/${{ env.APP_NAME }}"
+
+  preview-deploy:
+    name: Deploy Preview (PR)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy Preview to Coolify
+        uses: coollabsio/coolify-action@v1
+        with:
+          api-token: ${{ secrets.COOLIFY_API_TOKEN }}
+          coolify-url: ${{ env.COOLIFY_URL }}
+          application: ${{ env.APP_NAME }}-pr-${{ github.event.number }}
+          branch: ${{ github.head_ref }}
+          force: true
+          preview: true
+
+      - name: Comment PR with Preview URL
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number
+            })
+            const botComment = comments.find(c => c.user.type === 'Bot' && c.body.includes('Preview Deployment'))
+            const previewUrl = `https://${{ env.APP_NAME }}-pr-${{ github.event.number }}.yourdomain.com`
+            const body = `## 🚀 Preview Deployment Ready\n\n**Preview URL:** ${previewUrl}\n\n*Auto-deployed from PR #${{ github.event.number }}*`
+            
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body
+              })
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body
+              })
+            }
+
+  notify-failure:
+    name: Notify on Failure
+    runs-on: ubuntu-latest
+    needs: [deploy, preview-deploy]
+    if: failure()
+    steps:
+      - name: Send failure notification
+        run: |
+          echo "Deployment failed. Check GitHub Actions for details."
+          echo "Run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
