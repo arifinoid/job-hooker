@@ -15,6 +15,9 @@ jobs:
     name: Deploy to Coolify
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feat/')
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,38 +33,59 @@ jobs:
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
 
-      - name: Deploy to Coolify
-        uses: coollabsio/coolify-action@v1
-        with:
-          api-token: ${{ secrets.COOLIFY_API_TOKEN }}
-          coolify-url: ${{ env.COOLIFY_URL }}
-          application: ${{ env.APP_NAME }}
-          branch: ${{ github.ref_name }}
-          force: false
-
-      - name: Wait for Deployment
-        if: always()
+      - name: Build and push Docker images
+        if: env.REGISTRY_URL != ''
         run: |
-          echo "Deployment triggered. Check Coolify dashboard for status."
-          echo "URL: ${{ env.COOLIFY_URL }}/applications/${{ env.APP_NAME }}"
+          echo "Building and pushing images for multi-service Docker Compose..."
+          # Build each service
+          docker compose -f docker-compose.yml build
+          # Tag and push each service
+          for service in app api worker web; do
+            docker tag job-hooker-${service}:latest ${{ env.REGISTRY_URL }}/${{ github.repository_owner }}/job-hooker-${service}:${{ github.sha }}
+            docker push ${{ env.REGISTRY_URL }}/${{ github.repository_owner }}/job-hooker-${service}:${{ github.sha }}
+          done
+
+      - name: Deploy to Coolify via Webhook
+        run: |
+          curl --fail --request GET '${{ secrets.COOLIFY_WEBHOOK }}' \
+            --header 'Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}'
 
   preview-deploy:
     name: Deploy Preview (PR)
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Deploy Preview to Coolify
-        uses: coollabsio/coolify-action@v1
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Container Registry
+        if: env.REGISTRY_URL != ''
+        uses: docker/login-action@v3
         with:
-          api-token: ${{ secrets.COOLIFY_API_TOKEN }}
-          coolify-url: ${{ env.COOLIFY_URL }}
-          application: ${{ env.APP_NAME }}-pr-${{ github.event.number }}
-          branch: ${{ github.head_ref }}
-          force: true
-          preview: true
+          registry: ${{ env.REGISTRY_URL }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Build and push PR images
+        if: env.REGISTRY_URL != ''
+        run: |
+          echo "Building and pushing PR images..."
+          docker compose -f docker-compose.yml build
+          for service in app api worker web; do
+            docker tag job-hooker-${service}:latest ${{ env.REGISTRY_URL }}/${{ github.repository_owner }}/job-hooker-${service}:pr-${{ github.event.number }}
+            docker push ${{ env.REGISTRY_URL }}/${{ github.repository_owner }}/job-hooker-${service}:pr-${{ github.event.number }}
+          done
+
+      - name: Deploy Preview to Coolify
+        run: |
+          curl --fail --request GET '${{ secrets.COOLIFY_PREVIEW_WEBHOOK }}' \
+            --header 'Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}'
 
       - name: Comment PR with Preview URL
         uses: actions/github-script@v7
