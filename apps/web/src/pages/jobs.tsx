@@ -5,10 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
 import { jobsApi, applicationsApi } from '@/api'
-import { cn } from '@/lib/utils'
-import { formatDistanceToNow } from 'date-fns'
+import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 
 export function Jobs() {
@@ -16,13 +14,15 @@ export function Jobs() {
   const [seniority, setSeniority] = useState('')
   const [remote, setRemote] = useState(false)
   const [location, setLocation] = useState('')
-  const [limit, setLimit] = useState(20)
+  const [limit] = useState(20)
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const shouldFetch = !!query || !!seniority || !!remote || !!location
+
+  const { data: jobsData, isLoading, error, refetch } = useQuery({
     queryKey: ['jobs', 'search', { query, seniority, remote, location, limit }],
     queryFn: () => jobsApi.search({ query, seniority: seniority || undefined, remote: remote || undefined, location: location || undefined, limit }),
-    enabled: !!query || seniority || remote || location,
+    enabled: shouldFetch,
   })
 
   const handleSearch = (e: React.FormEvent) => {
@@ -37,7 +37,7 @@ export function Jobs() {
   const handleTailor = async (jobId: string) => {
     try {
       const result = await jobsApi.tailor({ jobId, deterministicOnly: true })
-      toast({ title: 'CV tailored', description: `Variant ${result.variantId.slice(0, 8)}... created` })
+      toast({ title: 'CV tailored', description: `Variant ${result.data.variantId.slice(0, 8)}... created` })
     } catch (err) {
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to tailor', variant: 'destructive' })
     }
@@ -133,9 +133,9 @@ export function Jobs() {
         </div>
       )}
 
-      {data && data.data.length > 0 && (
+      {jobsData && jobsData.data && jobsData.data.length > 0 && (
         <div className="space-y-4">
-          {data.data.map((job) => {
+          {jobsData.data.map((job) => {
             const isExpanded = expandedJobs[job.jobId]
             return (
               <Card key={job.jobId} className="overflow-hidden">
@@ -217,7 +217,7 @@ export function Jobs() {
         </div>
       )}
 
-      {!query && !seniority && !remote && !location && !isLoading && (
+      {!shouldFetch && !isLoading && (
         <div className="text-center py-12">
           <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
           <h3 className="mt-4 text-lg font-medium">Start your job search</h3>

@@ -103,6 +103,44 @@ function createHealthcheckWorker() {
         const unhealthy = health.filter((h) => h.lastStatus !== "ok");
         if (unhealthy.length > 0) {
           console.error(`HEALTHCHECK: ${unhealthy.length} sumber tidak sehat`);
+          
+          // Send webhook alert if configured
+          const webhookUrl = process.env.SLACK_WEBHOOK || process.env.GENERIC_WEBHOOK;
+          if (webhookUrl) {
+            const payload = {
+              text: `🚨 Job Hooker Health Alert: ${unhealthy.length} source(s) unhealthy`,
+              blocks: [
+                {
+                  type: "section",
+                  text: {
+                    type: "mrkdwn",
+                    text: `*Job Hooker Health Alert* — ${unhealthy.length} connector(s) unhealthy`,
+                  },
+                },
+                {
+                  type: "section",
+                  fields: unhealthy.map((h) => ({
+                    type: "mrkdwn",
+                    text: `*${h.source}*: ${h.lastStatus} (${h.failures7d} failures in 7d, last run: ${h.lastRunAt})`,
+                  })),
+                },
+              ],
+            };
+            
+            try {
+              const response = await fetch(webhookUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+              if (!response.ok) {
+                console.error(`Webhook failed: ${response.status} ${response.statusText}`);
+              }
+            } catch (err) {
+              console.error("Webhook send error:", err);
+            }
+          }
+          
           process.exitCode = 2;
         }
         return { checked: health.length, unhealthy: unhealthy.length };

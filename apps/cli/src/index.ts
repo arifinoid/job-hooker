@@ -566,14 +566,42 @@ async function cmdOutcome(flags: Flags, positional: string[]): Promise<void> {
   });
 }
 
-async function cmdSources(): Promise<void> {
+async function cmdSourcesHealth(): Promise<void> {
   await withDb(async (sql) => {
     const health = await sourceHealth(sql);
     if (health.length === 0) {
       console.log("belum ada riwayat ingest. Jalankan: bun run cli ingest");
       return;
     }
-    console.log("SUMBER           STATUS     RECORD   RUN(7h)  GAGAL  TERAKHIR");
+    console.log("SUMBER           STATUS     RECORD   RUN(7d)  GAGAL  TERAKHIR");
+    for (const h of health) {
+      console.log(
+        `${h.source.padEnd(16)} ${h.lastStatus.padEnd(10)} ${String(h.records).padStart(6)}   ` +
+          `${String(h.runs7d).padStart(6)}  ${String(h.failures7d).padStart(5)}  ${h.lastRunAt.slice(0, 16).replace("T", " ")}`,
+      );
+    }
+    const unhealthy = health.filter((h) => h.lastStatus !== "ok");
+    if (unhealthy.length > 0) {
+      console.log(`\n⚠ ${unhealthy.length} sumber tidak sehat: ${unhealthy.map((h) => h.source).join(", ")}`);
+      process.exitCode = 2;
+    }
+  });
+}
+
+async function cmdSources(positional: string[]): Promise<void> {
+  const sub = positional[0];
+  if (sub === "health") {
+    await cmdSourcesHealth();
+    return;
+  }
+  // Default: show current sources config
+  await withDb(async (sql) => {
+    const health = await sourceHealth(sql);
+    if (health.length === 0) {
+      console.log("belum ada riwayat ingest. Jalankan: bun run cli ingest");
+      return;
+    }
+    console.log("SUMBER           STATUS     RECORD   RUN(7d)  GAGAL  TERAKHIR");
     for (const h of health) {
       console.log(
         `${h.source.padEnd(16)} ${h.lastStatus.padEnd(10)} ${String(h.records).padStart(6)}   ` +
@@ -621,7 +649,7 @@ try {
     case "outcome": await cmdOutcome(flags, positional); break;
     case "ingest": await cmdIngest(flags); break;
     case "list": await cmdList(flags); break;
-    case "sources": await cmdSources(); break;
+    case "sources": await cmdSources(positional); break;
     case "stats": await cmdStats(); break;
     default: console.log(USAGE); break;
   }

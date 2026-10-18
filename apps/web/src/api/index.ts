@@ -23,7 +23,7 @@ const api = axios.create({
 api.interceptors.response.use(
   (response) => response.data,
   (error: AxiosError) => {
-    const message = error.response?.data?.error || error.message
+    const message = (error.response?.data as any)?.error || error.message
     return Promise.reject(new Error(message))
   }
 )
@@ -56,20 +56,20 @@ export const applicationsApi = {
     api.get<{ data: Application[]; count: number }>('/applications/followup', { params: { days } }),
 
   stats: () =>
-    api.get<{ data: Record<string, number> }>('/applications/stats'),
+    api.get<Record<string, number>>('/applications/stats'),
 
   outcome: (applicationId: string, data: Omit<OutcomeRequest, 'applicationId'>) =>
-    api.post<{ data: { id: string; kind: string; at: string } }>(`/applications/${applicationId}/outcome`, data),
+    api.post<{ id: string; kind: string; at: string }>(`/applications/${applicationId}/outcome`, data),
 }
 
 export const ingestApi = {
   run: (data: IngestRequest) =>
-    api.post<{ data: { records: number; inserted: number; updated: number; degraded: number; sources: { source: string; status: string; records: number; durationMs: number }[] } }>('/ingest', data),
+    api.post<{ records: number; inserted: number; updated: number; degraded: number; sources: { source: string; status: string; records: number; durationMs: number }[] }>('/ingest', data),
 }
 
 export const sourcesApi = {
   health: () =>
-    api.get<{ data: SourceHealth[] }>('/sources/health'),
+    api.get<SourceHealth[]>('/sources/health'),
 }
 
 export const healthApi = {

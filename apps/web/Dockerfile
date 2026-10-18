@@ -12,11 +12,11 @@ COPY apps/web/postcss.config.js ./
 COPY apps/web/index.html ./
 
 # Install dependencies
-RUN npm ci
+RUN npm install
 
 # Copy source
 COPY apps/web/src ./src
-COPY apps/web/public ./public
+RUN mkdir -p public
 
 # Build
 RUN npm run build

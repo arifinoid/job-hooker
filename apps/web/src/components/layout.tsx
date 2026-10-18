@@ -1,7 +1,5 @@
-import { ReactNode } from 'react'
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import {
   LayoutDashboard,
   Briefcase,
@@ -9,7 +7,6 @@ import {
   Settings,
   Menu,
   X,
-  ChevronDown,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useToast } from '@/hooks/use-toast'
@@ -95,15 +92,6 @@ export function Layout() {
         <main className="p-4 lg:p-6">
           <Outlet />
         </main>
-      </div>
-
-      <div
-        className={cn(
-          'fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2',
-          sidebarOpen ? 'lg:hidden' : ''
-        )}
-      >
-        {toast() && <div>{toast().description}</div>}
       </div>
     </div>
   )

@@ -4,6 +4,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
+import client, { Registry, collectDefaultMetrics, Counter, Histogram } from "prom-client";
 import { getSql } from "../infrastructure/db";
 import {
   searchJobsUseCase,
@@ -74,8 +75,41 @@ const followupSchema = z.object({
 const app = new Hono();
 app.use("*", cors());
 
+// Prometheus metrics
+const registry = new Registry();
+collectDefaultMetrics({ register: registry, prefix: "jobhooker_" });
+
+const httpRequestsTotal = new Counter({
+  name: "jobhooker_http_requests_total",
+  help: "Total HTTP requests",
+  labelNames: ["method", "path", "status"],
+  registers: [registry],
+});
+
+const httpRequestDuration = new Histogram({
+  name: "jobhooker_http_request_duration_seconds",
+  help: "HTTP request latency in seconds",
+  labelNames: ["method", "path"],
+  buckets: [0.01, 0.05, 0.1, 0.5, 1, 2, 5],
+  registers: [registry],
+});
+
+app.use("*", async (c, next) => {
+  const start = Date.now();
+  await next();
+  const duration = (Date.now() - start) / 1000;
+  httpRequestsTotal.inc({ method: c.req.method, path: c.req.path, status: String(c.res.status) });
+  httpRequestDuration.observe({ method: c.req.method, path: c.req.path }, duration);
+});
+
 // Health
 app.get("/health", (c) => c.json({ ok: true, service: "job-hooker-api", version: "0.1.0" }));
+
+// Prometheus metrics endpoint
+app.get("/metrics", async (c) => {
+  c.header("Content-Type", registry.contentType);
+  return c.body(await registry.metrics());
+});
 
 // Job search (FTS)
 app.get("/api/jobs/search", async (c) => {

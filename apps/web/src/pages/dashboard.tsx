@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Briefcase, FileText, TrendingUp, Loader2, Plus } from 'lucide-react'
+import { Briefcase, FileText, TrendingUp, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { applicationsApi, healthApi } from '@/api'
 import { cn } from '@/lib/utils'
@@ -36,10 +36,10 @@ export function Dashboard() {
     },
     {
       name: 'API Status',
-      value: health?.ok ? 'Healthy' : 'Down',
+      value: health?.data?.ok ? 'Healthy' : 'Down',
       icon: TrendingUp,
-      color: health?.ok ? 'text-green-500' : 'text-red-500',
-      bg: health?.ok ? 'bg-green-100 dark:bg-green-900/30' : 'bg-red-100 dark:bg-red-900/30',
+      color: health?.data?.ok ? 'text-green-500' : 'text-red-500',
+      bg: health?.data?.ok ? 'bg-green-100 dark:bg-green-900/30' : 'bg-red-100 dark:bg-red-900/30',
       href: '/settings',
     },
   ]
