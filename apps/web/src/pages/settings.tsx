@@ -1,0 +1,338 @@
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { healthApi, ingestApi, sourcesApi } from '@/api'
+import { cn } from '@/lib/utils'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
+import { toast } from '@/hooks/use-toast'
+import { formatDistanceToNow } from 'date-fns'
+
+export function Settings() {
+  const queryClient = useQueryClient()
+  const [ingestKeywords, setIngestKeywords] = useState('')
+  const [ingestLocation, setIngestLocation] = useState('')
+  const [ingestLimit, setIngestLimit] = useState(100)
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    health: true,
+    sources: true,
+    ingest: true,
+    database: true,
+  })
+
+  const { data: health, isLoading: healthLoading, refetch: refetchHealth } = useQuery({
+    queryKey: ['health'],
+    queryFn: healthApi.check,
+    refetchInterval: 30000,
+  })
+
+  const { data: sources, isLoading: sourcesLoading, refetch: refetchSources } = useQuery({
+    queryKey: ['sources', 'health'],
+    queryFn: sourcesApi.health,
+    refetchInterval: 60000,
+  })
+
+  const ingestMutation = useMutation({
+    mutationFn: (data: { keywords?: string[]; location?: string; limit?: number; concurrency?: number; dryRun?: boolean }) =>
+      ingestApi.run(data),
+    onSuccess: (result) => {
+      toast({ title: 'Ingest completed', description: `Inserted: ${result.data.inserted}, Updated: ${result.data.updated}, Records: ${result.data.records}` })
+      queryClient.invalidateQueries({ queryKey: ['sources'] })
+    },
+    onError: (err) => {
+      toast({ title: 'Ingest failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' })
+    },
+  })
+
+  const toggleSection = (section: string) => {
+    setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }))
+  }
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
+      </div>
+
+      {/* Health Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className={cn(
+              'flex h-8 w-8 items-center justify-center rounded-md bg-green-100 dark:bg-green-900/30',
+              health?.ok ? '' : 'bg-red-100 dark:bg-red-900/30'
+            )}>
+              {health?.data?.ok ? <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" /> : <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />}
+            </div>
+            <div>
+              <CardTitle>System Health</CardTitle>
+              <CardDescription>API service status and version</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('health')} className="h-8 w-8">
+            {expandedSections.health ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.health && (
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="p-4 rounded-lg border">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Server className="h-4 w-4" />
+                  <span>Service</span>
+                </div>
+                <div className={cn('text-2xl font-bold mt-1', health?.data?.ok ? 'text-green-600' : 'text-red-600')}>
+                  {health?.data?.ok ? 'Healthy' : 'Down'}
+                </div>
+              </div>
+              <div className="p-4 rounded-lg border">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Database className="h-4 w-4" />
+                  <span>Version</span>
+                </div>
+                <div className="text-2xl font-bold mt-1 font-mono text-sm">{health?.data?.version || '—'}</div>
+              </div>
+              <div className="p-4 rounded-lg border">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <RefreshCw className="h-4 w-4" />
+                  <span>Last Check</span>
+                </div>
+                <div className="text-2xl font-bold mt-1 text-sm">Just now</div>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => refetchHealth()} disabled={healthLoading} className="mt-4">
+              <RefreshCw className={cn('mr-2 h-4 w-4', healthLoading && 'animate-spin')} />
+              Refresh
+            </Button>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Sources Health Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-900/30">
+              <Cpu className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div>
+              <CardTitle>Job Sources</CardTitle>
+              <CardDescription>Connector health and last run status</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('sources')} className="h-8 w-8">
+            {expandedSections.sources ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.sources && (
+          <CardContent>
+            {sourcesLoading ? (
+              <div className="space-y-3">
+                {[1, 2, 3, 4, 5].map(i => (
+                  <div key={i} className="flex items-center justify-between p-3 animate-pulse">
+                    <div className="h-5 bg-muted w-32 rounded" />
+                    <div className="h-5 bg-muted w-24 rounded" />
+                    <div className="h-5 bg-muted w-20 rounded" />
+                  </div>
+                ))}
+              </div>
+            ) : sources && sources.data && sources.data.length > 0 ? (
+              <div className="space-y-2">
+                {sources.data.map((source) => (
+                  <div key={source.source} className="flex items-center justify-between p-3 rounded-lg border">
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        'h-2.5 w-2.5 rounded-full',
+                        source.lastStatus === 'success' ? 'bg-green-500' :
+                        source.lastStatus === 'degraded' ? 'bg-yellow-500' :
+                        source.lastStatus === 'failed' ? 'bg-red-500' : 'bg-gray-400'
+                      )} />
+                      <span className="font-medium capitalize">{source.source}</span>
+                    </div>
+                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                      <span className={cn('capitalize', 
+                        source.lastStatus === 'success' ? 'text-green-600' :
+                        source.lastStatus === 'degraded' ? 'text-yellow-600' :
+                        source.lastStatus === 'failed' ? 'text-red-600' : 'text-gray-600'
+                      )}>
+                        {source.lastStatus}
+                      </span>
+                      <span>Records: {source.records}</span>
+                      <span>Runs 7d: {source.runs7d}</span>
+                      <span>Failures 7d: {source.failures7d}</span>
+                      <span>{source.lastRunAt ? formatDistanceToNow(new Date(source.lastRunAt), { addSuffix: true }) : 'Never'}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-muted-foreground">No source data available</p>
+            )}
+            <Button variant="outline" size="sm" onClick={() => refetchSources()} disabled={sourcesLoading} className="mt-4">
+              <RefreshCw className={cn('mr-2 h-4 w-4', sourcesLoading && 'animate-spin')} />
+              Refresh
+            </Button>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Ingest Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-purple-100 dark:bg-purple-900/30">
+              <TestTube className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div>
+              <CardTitle>Job Ingestion</CardTitle>
+              <CardDescription>Trigger manual job ingestion from all sources</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('ingest')} className="h-8 w-8">
+            {expandedSections.ingest ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.ingest && (
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="keywords">Keywords (comma-separated)</Label>
+                <Input
+                  id="keywords"
+                  placeholder="backend engineer, remote, senior"
+                  value={ingestKeywords}
+                  onChange={(e) => setIngestKeywords(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="location">Location</Label>
+                <Input
+                  id="location"
+                  placeholder="san francisco, remote, etc."
+                  value={ingestLocation}
+                  onChange={(e) => setIngestLocation(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="limit">Limit per source</Label>
+                <Input
+                  id="limit"
+                  type="number"
+                  min="1"
+                  max="500"
+                  value={ingestLimit}
+                  onChange={(e) => setIngestLimit(Number(e.target.value))}
+                />
+              </div>
+            </div>
+            <Button
+              onClick={() => ingestMutation.mutate({
+                keywords: ingestKeywords.split(',').map(k => k.trim()).filter(Boolean),
+                location: ingestLocation || undefined,
+                limit: ingestLimit,
+                concurrency: 3,
+                dryRun: false,
+              })}
+              disabled={ingestMutation.isPending}
+            >
+              {ingestMutation.isPending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Ingesting...
+                </>
+              ) : (
+                <>
+                  <Save className="mr-2 h-4 w-4" />
+                  Run Ingestion
+                </>
+              )}
+            </Button>
+            {ingestMutation.isSuccess && (
+              <div className="text-sm text-green-600 dark:text-green-400">
+                ✓ Completed: {ingestMutation.data?.data?.inserted} inserted, {ingestMutation.data?.data?.updated} updated, {ingestMutation.data?.data?.records} total records
+              </div>
+            )}
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Database Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-orange-100 dark:bg-orange-900/30">
+              <HardDrive className="h-5 w-5 text-orange-600 dark:text-orange-400" />
+            </div>
+            <div>
+              <CardTitle>Database</CardTitle>
+              <CardDescription>PostgreSQL + pgvector connection info</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('database')} className="h-8 w-8">
+            {expandedSections.database ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.database && (
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-2 text-sm">
+              <div className="p-3 rounded-lg border bg-muted/50">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Database className="h-4 w-4" />
+                  <span>PostgreSQL + pgvector</span>
+                </div>
+                <div className="mt-1 font-mono">pgvector/pgvector:pg17</div>
+                <div className="mt-1 text-xs text-muted-foreground">Port: 5432 (internal), 5433 (host)</div>
+              </div>
+              <div className="p-3 rounded-lg border bg-muted/50">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Server className="h-4 w-4" />
+                  <span>Redis</span>
+                </div>
+                <div className="mt-1 font-mono">redis:7-alpine</div>
+                <div className="mt-1 text-xs text-muted-foreground">Port: 6379</div>
+              </div>
+              <div className="p-3 rounded-lg border bg-muted/50">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <HardDrive className="h-4 w-4" />
+                  <span>Volume</span>
+                </div>
+                <div className="mt-1 font-mono">pgdata (persistent)</div>
+                <div className="mt-1 text-xs text-muted-foreground">Docker volume</div>
+              </div>
+            </div>
+            <Separator className="my-4" />
+            <div className="text-sm text-muted-foreground space-y-1">
+              <p><strong>DATABASE_URL</strong> (from env): <code className="font-mono">postgres://postgres:***@db:5432/jobhooker</code></p>
+              <p><strong>REDIS_URL</strong> (from env): <code className="font-mono">redis://redis:6379</code></p>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Quick Actions */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Quick Actions</CardTitle>
+          <CardDescription>Common administrative tasks</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-4">
+          <Button variant="outline" onClick={() => refetchHealth()} disabled={healthLoading}>
+            <RefreshCw className={cn('mr-2 h-4 w-4', healthLoading && 'animate-spin')} />
+            Refresh Health
+          </Button>
+          <Button variant="outline" onClick={() => refetchSources()} disabled={sourcesLoading}>
+            <RefreshCw className={cn('mr-2 h-4 w-4', sourcesLoading && 'animate-spin')} />
+            Refresh Sources
+          </Button>
+          <Button variant="outline" onClick={() => queryClient.invalidateQueries()}>
+            <RefreshCw className="mr-2 h-4 w-4" />
+            Invalidate All Cache
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

@@ -10,7 +10,8 @@
   "dependencies": {
     "hono": "^4.6.0",
     "zod": "^3.23.0",
-    "postgres": "^3.4.0"
+    "postgres": "^3.4.0",
+    "prom-client": "^15.1.0"
   },
   "devDependencies": {
     "@types/bun": "^1.1.0",
