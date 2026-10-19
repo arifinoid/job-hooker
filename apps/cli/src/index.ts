@@ -68,6 +68,7 @@ const USAGE = `Job Hooker CLI
         --concurrency=<n>       Connector paralel (default 3)
         --dry-run               Tanpa tulis DB
   list [--limit=20]           Tampilkan lowongan terbaru
+  enrich [--limit=100]        Ekstrak keyword lowongan → job_keyword
   cv parse <berkas>           Parse CV → master CV + fakta atomik (PDF/DOCX/JSON)
   cv gap <berkas> [--job=<n>] Cocokkan CV dengan lowongan: gap report + lint
   tailor <job>                Sesuaikan CV ke lowongan → simpan cv_variant
@@ -137,11 +138,34 @@ async function cmdIngest(flags: Flags): Promise<void> {
       `\nTOTAL: ${fmtNum(report.totals.records)} record, ${fmtNum(report.totals.inserted)} baru, ` +
         `${fmtNum(report.totals.updated)} diperbarui, ${report.totals.degraded} sumber degraded`,
     );
+
+    if (!dryRun && sql) {
+      const { enrichJobs } = await import("@jh/pipeline");
+      const enriched = await enrichJobs(sql, { limit: limit ?? 200 });
+      console.log(
+        `Enrich: ${fmtNum(enriched.jobsProcessed)} job, ` +
+          `${fmtNum(enriched.keywordsWritten)} keyword, ${fmtNum(enriched.jobsSkipped)} dilewati.`,
+      );
+    }
+
     // Exit code non-nol bila ada sumber rusak → bisa dipakai cron/alert (NFR-4).
     if (report.totals.degraded > 0) process.exitCode = 2;
   } finally {
     if (sql) await sql.end({ timeout: 5 });
   }
+}
+
+async function cmdEnrich(flags: Flags): Promise<void> {
+  const limit = typeof flags.limit === "string" ? Number(flags.limit) : 100;
+  await withDb(async (sql) => {
+    const { enrichJobs } = await import("@jh/pipeline");
+    const result = await enrichJobs(sql, { limit });
+    console.log(
+      `${fmtNum(result.jobsProcessed)} job diproses, ` +
+        `${fmtNum(result.keywordsWritten)} keyword ditulis, ` +
+        `${fmtNum(result.jobsSkipped)} dilewati.`,
+    );
+  });
 }
 
 async function cmdCv(sub: string, flags: Flags, positional: string[]): Promise<void> {
@@ -533,11 +557,13 @@ async function cmdOutcome(flags: Flags, positional: string[]): Promise<void> {
     console.error("Usage: bun run cli outcome <job> <kind>  — kind: applied|replied|interview|offer|rejected|ghosted");
     process.exit(1);
   }
-  const validKinds = ["applied", "replied", "interview", "offer", "rejected", "ghosted"];
-  if (!validKinds.includes(kind)) {
+  const validKinds = ["applied", "replied", "interview", "offer", "rejected", "ghosted"] as const;
+  type OutcomeKind = (typeof validKinds)[number];
+  if (!validKinds.includes(kind as OutcomeKind)) {
     console.error(`Kind tidak valid: ${kind}. Pilih: ${validKinds.join(", ")}`);
     process.exit(1);
   }
+  const outcomeKind = kind as OutcomeKind;
 
   await withDb(async (sql) => {
     const { findJobForTailoring } = await import("@jh/db");
@@ -554,14 +580,14 @@ async function cmdOutcome(flags: Flags, positional: string[]): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    const event = await addOutcomeEvent(sql, { applicationId: app.applicationId, kind });
+    const event = await addOutcomeEvent(sql, { applicationId: app.applicationId, kind: outcomeKind });
     console.log(`✔ Outcome dicatat: ${event.kind.toUpperCase()} @ ${event.at.slice(0, 16).replace("T", " ")}`);
 
     // Update application status if applied/replied/interview/offer/rejected
-    if (kind !== "ghosted") {
+    if (outcomeKind !== "ghosted") {
       const { updateApplication } = await import("@jh/tracking");
-      await updateApplication(sql, app.applicationId, { status: kind });
-      console.log(`  Status aplikasi → ${kind}`);
+      await updateApplication(sql, app.applicationId, { status: outcomeKind });
+      console.log(`  Status aplikasi → ${outcomeKind}`);
     }
   });
 }
@@ -648,6 +674,7 @@ try {
     case "followup": await cmdFollowup(); break;
     case "outcome": await cmdOutcome(flags, positional); break;
     case "ingest": await cmdIngest(flags); break;
+    case "enrich": await cmdEnrich(flags); break;
     case "list": await cmdList(flags); break;
     case "sources": await cmdSources(positional); break;
     case "stats": await cmdStats(); break;

@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { jobsApi, applicationsApi } from '@/api'
 import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
+import type { TailorResponse } from '@/types/api'
 
 export function Jobs() {
   const [query, setQuery] = useState('')
@@ -16,6 +17,7 @@ export function Jobs() {
   const [location, setLocation] = useState('')
   const [limit] = useState(20)
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
+  const [tailorResults, setTailorResults] = useState<Record<string, TailorResponse>>({})
 
   const shouldFetch = !!query || !!seniority || !!remote || !!location
 
@@ -37,14 +39,20 @@ export function Jobs() {
   const handleTailor = async (jobId: string) => {
     try {
       const result = await jobsApi.tailor({ jobId, deterministicOnly: true })
-      toast({ title: 'CV tailored', description: `Variant ${result.data.variantId.slice(0, 8)}... created` })
+      if ('queued' in result.data) {
+        toast({ title: 'Tailoring queued', description: `Job ${result.data.jobId} masuk antrean worker` })
+      } else {
+        setTailorResults((prev) => ({ ...prev, [jobId]: result.data as TailorResponse }))
+        toast({ title: 'CV tailored', description: `Variant ${result.data.variantId.slice(0, 8)}... created` })
+      }
     } catch (err) {
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to tailor', variant: 'destructive' })
     }
   }
 
-  const handleApply = async (jobId: string) => {
+  const handleApply = async (jobId: string, url?: string | null) => {
     try {
+      if (url) window.open(url, '_blank', 'noopener,noreferrer')
       await applicationsApi.create({ jobId, channel: 'url' })
       toast({ title: 'Applied', description: 'Application created' })
     } catch (err) {
@@ -187,23 +195,52 @@ export function Jobs() {
                       >
                         Tailor CV
                       </Button>
-                      <Button size="sm" onClick={() => handleApply(job.jobId)} disabled={isLoading}>
+                      <Button size="sm" onClick={() => handleApply(job.jobId, job.url)} disabled={isLoading}>
                         Apply
                       </Button>
-                      {job.description && (
-                        <a
-                          href={`https://google.com/search?q=${encodeURIComponent(job.title + ' ' + (job.company || ''))}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <Button variant="ghost" size="icon">
-                            <ExternalLink className="h-4 w-4" />
-                          </Button>
-                        </a>
-                      )}
+                      <a
+                        href={
+                          job.url ||
+                          `https://google.com/search?q=${encodeURIComponent(job.title + ' ' + (job.company || ''))}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={job.url ? 'Buka lowongan asli' : 'Cari lowongan di web'}
+                      >
+                        <Button variant="ghost" size="icon">
+                          <ExternalLink className="h-4 w-4" />
+                        </Button>
+                      </a>
                     </div>
                   </div>
                 </CardHeader>
+                {tailorResults[job.jobId] && (
+                  <CardContent className="pt-0">
+                    <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">
+                          Coverage: {tailorResults[job.jobId]!.coverage.score}%
+                        </span>
+                        <span className="text-muted-foreground">
+                          Must-have: {tailorResults[job.jobId]!.coverage.mustHaveScore}%
+                        </span>
+                        <span className="text-muted-foreground">
+                          Violations: {tailorResults[job.jobId]!.violations.length}
+                        </span>
+                        <span className="text-muted-foreground">
+                          Variant: {tailorResults[job.jobId]!.variantId.slice(0, 8)}...
+                        </span>
+                      </div>
+                      {tailorResults[job.jobId]!.violations.length > 0 && (
+                        <ul className="mt-2 list-inside list-disc text-xs text-destructive">
+                          {tailorResults[job.jobId]!.violations.slice(0, 3).map((v, i) => (
+                            <li key={i}>{v.detail}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </CardContent>
+                )}
                 {isExpanded && job.description && (
                   <CardContent className="pt-0">
                     <div className="prose prose-sm max-w-none text-sm text-muted-foreground whitespace-pre-wrap">
@@ -225,7 +262,7 @@ export function Jobs() {
         </div>
       )}
 
-      {isLoading && !data && (
+      {isLoading && !jobsData && (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <Card key={i} className="animate-pulse">

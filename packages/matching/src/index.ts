@@ -15,6 +15,7 @@ export interface SearchResult {
   description: string | null;
   rank: number;
   source: string | null;
+  url: string | null;
 }
 
 export interface SearchOptions {
@@ -28,7 +29,7 @@ export interface SearchOptions {
 export async function searchJobs(sql: Sql, options: SearchOptions): Promise<SearchResult[]> {
   const limit = options.limit ?? 20;
   const conditions: string[] = ["j.is_active"];
-  const params: (string | number | boolean)[] = [];
+  const params: (string | number | boolean | string[])[] = [];
 
   // Full-text search on title + description
   conditions.push(`j.search @@ plainto_tsquery('english', $${params.length + 1})`);
@@ -52,6 +53,7 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
     SELECT j.id, j.title, j.description, j.seniority, j.remote, j.location,
            c.name AS company,
            (SELECT string_agg(DISTINCT source, ',') FROM job_source js WHERE js.job_id = j.id) AS source,
+           (SELECT url FROM job_source js WHERE js.job_id = j.id ORDER BY first_seen_at LIMIT 1) AS url,
            ts_rank_cd(j.search, plainto_tsquery('english', $1)) AS rank
     FROM job j
     LEFT JOIN company c ON c.id = j.company_id
@@ -72,6 +74,7 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
     description: r.description as string | null,
     rank: Number(r.rank),
     source: r.source as string | null,
+    url: r.url as string | null,
   }));
 }
 

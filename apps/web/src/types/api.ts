@@ -8,6 +8,7 @@ export interface Job {
   description: string | null
   rank: number
   source: string | null
+  url: string | null
 }
 
 export interface SearchJobsParams {
@@ -50,6 +51,11 @@ export interface TailorResponse {
   llmUsed: boolean
 }
 
+export interface QueuedJob {
+  queued: true
+  jobId: string
+}
+
 export interface RenderRequest {
   variantId: string
   format: 'pdf' | 'docx' | 'txt' | 'all'
@@ -65,6 +71,9 @@ export interface RenderResponse {
 export interface Application {
   applicationId: string
   jobId: string
+  jobTitle: string | null
+  jobCompany: string | null
+  jobUrl: string | null
   status: string
   appliedAt: string | null
   channel: string | null
@@ -84,12 +93,27 @@ export interface OutcomeRequest {
   raw?: Record<string, unknown>
 }
 
+export interface IngestResult {
+  records: number
+  inserted: number
+  updated: number
+  degraded: number
+  sources: { source: string; status: string; records: number; durationMs: number }[]
+}
+
 export interface IngestRequest {
   keywords?: string[]
   location?: string
   limit?: number
   concurrency?: number
   dryRun?: boolean
+}
+
+export interface DashboardStats {
+  jobs: number
+  applications: Record<string, number>
+  sources: { total: number; healthy: number; unhealthy: number }
+  variants: number
 }
 
 export interface SourceHealth {

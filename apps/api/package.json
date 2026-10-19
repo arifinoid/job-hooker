@@ -8,6 +8,17 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@jh/connectors": "workspace:*",
+    "@jh/core": "workspace:*",
+    "@jh/cv": "workspace:*",
+    "@jh/db": "workspace:*",
+    "@jh/llm": "workspace:*",
+    "@jh/matching": "workspace:*",
+    "@jh/pipeline": "workspace:*",
+    "@jh/queue": "workspace:*",
+    "@jh/renderer": "workspace:*",
+    "@jh/tailor": "workspace:*",
+    "@jh/tracking": "workspace:*",
     "hono": "^4.6.0",
     "zod": "^3.23.0",
     "postgres": "^3.4.0",

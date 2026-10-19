@@ -9,7 +9,6 @@ import {
   X,
 } from 'lucide-react'
 import { useState } from 'react'
-import { useToast } from '@/hooks/use-toast'
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -21,7 +20,6 @@ const navigation = [
 export function Layout() {
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const { toast } = useToast()
 
   return (
     <div className="min-h-screen bg-background">

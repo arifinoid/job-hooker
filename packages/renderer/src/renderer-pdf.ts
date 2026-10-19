@@ -4,6 +4,7 @@
  */
 import type { MasterCv } from '@jh/core';
 import puppeteer from 'puppeteer';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { lintCv } from './linter.ts';
 
 function esc(s: string): string {
@@ -57,7 +58,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
   // Experience
   parts.push('<div class="section"><div class="section-title">Experience</div>');
   for (const e of cv.experience ?? []) {
-    const dates = `${esc(e.start)} – ${esc(e.end ?? 'Present')}`;
+    const dates = `${esc(e.start ?? '')} – ${esc(e.end ?? 'Present')}`;
     const loc = e.location ? `${esc(e.location)} • ` : '';
     parts.push('<div class="experience-item"><div class="exp-header"><div>');
     parts.push(`<div class="exp-title">${esc(e.title)}</div>`);
@@ -75,9 +76,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
   // Education
   parts.push('<div class="section"><div class="section-title">Education</div>');
   for (const e of cv.education ?? []) {
-    const dates = [e.start, e.end].filter(Boolean).map(esc).join(' – ');
+    const dates = [e.start, e.end].filter((v): v is string => Boolean(v)).map(esc).join(' – ');
     parts.push('<div class="education-item"><div class="edu-header"><div>');
-    parts.push(`<div class="edu-degree">${esc(e.degree)}</div>`);
+    parts.push(`<div class="edu-degree">${esc(e.degree ?? '')}</div>`);
     parts.push(`<div class="edu-institution">${esc(e.institution)}</div>`);
     parts.push(`</div><div class="edu-dates">${dates}</div></div>`);
     if (e.field) parts.push(`<div>${esc(e.field)}</div>`);
@@ -123,25 +124,174 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
   return parts.join('\n');
 }
 
+/**
+ * Fallback deterministik saat Chromium tidak tersedia (mis. host tanpa libglib).
+ * Bukan pengganti layout HTML, tetapi tetap menghasilkan PDF ATS-friendly dengan
+ * teks yang bisa diekstrak.
+ */
+async function renderPdfWithPdfLib(cv: MasterCv): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const margin = 48;
+  const maxWidth = pageWidth - margin * 2;
+  let page = doc.addPage([pageWidth, pageHeight]);
+  let y = pageHeight - margin;
+
+  const ascii = (value: string) =>
+    value
+      .replace(/[–—]/g, '-')
+      .replace(/[•·]/g, '*')
+      .replace(/[^\x20-\x7E]/g, ' ');
+
+  const wrap = (text: string, size: number, useBold = false): string[] => {
+    const selected = useBold ? bold : font;
+    const lines: string[] = [];
+    for (const paragraph of ascii(text).split('\n')) {
+      const words = paragraph.split(/\s+/).filter(Boolean);
+      let current = '';
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (selected.widthOfTextAtSize(candidate, size) <= maxWidth) {
+          current = candidate;
+        } else {
+          if (current) lines.push(current);
+          current = word;
+        }
+      }
+      lines.push(current);
+    }
+    return lines.length > 0 ? lines : [''];
+  };
+
+  const ensureSpace = (height: number) => {
+    if (y - height < margin) {
+      page = doc.addPage([pageWidth, pageHeight]);
+      y = pageHeight - margin;
+    }
+  };
+
+  const write = (text: string, size = 10, options: { bold?: boolean; gap?: number } = {}) => {
+    const lineHeight = size * 1.35;
+    for (const line of wrap(text, size, options.bold)) {
+      ensureSpace(lineHeight);
+      page.drawText(line, {
+        x: margin,
+        y: y - size,
+        size,
+        font: options.bold ? bold : font,
+        color: rgb(0.07, 0.07, 0.07),
+      });
+      y -= lineHeight;
+    }
+    y -= options.gap ?? 0;
+  };
+
+  const heading = (text: string) => {
+    ensureSpace(24);
+    y -= 8;
+    write(text.toUpperCase(), 11, { bold: true, gap: 2 });
+    page.drawLine({
+      start: { x: margin, y },
+      end: { x: pageWidth - margin, y },
+      thickness: 0.7,
+      color: rgb(0.75, 0.75, 0.75),
+    });
+    y -= 6;
+  };
+
+  write(cv.contact.name, 18, { bold: true, gap: 2 });
+  const contact = [cv.contact.email, cv.contact.phone, cv.contact.location, ...(cv.contact.links ?? [])]
+    .filter((value): value is string => Boolean(value))
+    .join(' | ');
+  if (contact) write(contact, 9, { gap: 4 });
+
+  if (cv.summary) {
+    heading('Summary');
+    write(cv.summary, 10, { gap: 4 });
+  }
+
+  if ((cv.experience ?? []).length > 0) {
+    heading('Experience');
+    for (const exp of cv.experience) {
+      const dates = [exp.start, exp.end ?? 'Present'].filter(Boolean).join(' - ');
+      write(`${exp.title} | ${exp.company}${exp.location ? ` | ${exp.location}` : ''} | ${dates}`, 10, {
+        bold: true,
+        gap: 1,
+      });
+      for (const bullet of exp.bullets ?? []) write(`- ${bullet}`, 10);
+      y -= 4;
+    }
+  }
+
+  if ((cv.education ?? []).length > 0) {
+    heading('Education');
+    for (const edu of cv.education) {
+      const dates = [edu.start, edu.end].filter(Boolean).join(' - ');
+      const degree = [edu.degree, edu.field].filter(Boolean).join(', ');
+      write(`${degree || edu.institution}${degree ? ` | ${edu.institution}` : ''}${dates ? ` | ${dates}` : ''}`, 10, {
+        bold: true,
+        gap: 1,
+      });
+    }
+  }
+
+  if ((cv.skills ?? []).length > 0) {
+    heading('Skills');
+    write(cv.skills.join(', '), 10);
+  }
+
+  if ((cv.projects ?? []).length > 0) {
+    heading('Projects');
+    for (const project of cv.projects) {
+      write(project.name, 10, { bold: true, gap: 1 });
+      write(project.description, 10);
+      for (const link of project.links ?? []) write(link, 9);
+      y -= 3;
+    }
+  }
+
+  if ((cv.certifications ?? []).length > 0) {
+    heading('Certifications');
+    for (const cert of cv.certifications) {
+      const detail = [cert.issuer, cert.date].filter(Boolean).join(' | ');
+      write(`${cert.name}${detail ? ` | ${detail}` : ''}`, 10);
+    }
+  }
+
+  return doc.save();
+}
+
 export async function renderPdf(cv: MasterCv): Promise<Uint8Array> {
   const html = buildHtml(cv);
 
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
   try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      margin: { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' },
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
-    return pdf;
-  } finally {
-    await browser.close();
+
+    try {
+      const page = await browser.newPage();
+      await page.setContent(html, { waitUntil: 'load' });
+      return await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        margin: { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' },
+      });
+    } finally {
+      await browser.close();
+    }
+  } catch (err) {
+    console.warn(
+      `[renderer] Chromium tidak tersedia, memakai fallback pdf-lib: ${
+        err instanceof Error ? err.message.split('\n')[0] : String(err)
+      }`,
+    );
+    return renderPdfWithPdfLib(cv);
   }
 }
 

@@ -1,4 +1,4 @@
-import axios, { AxiosError } from 'axios'
+import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 import type {
   Job,
   SearchJobsParams,
@@ -11,22 +11,32 @@ import type {
   CreateApplicationRequest,
   OutcomeRequest,
   IngestRequest,
+  IngestResult,
+  QueuedJob,
   SourceHealth,
+  DashboardStats,
 } from '@/types/api'
 
-const api = axios.create({
+const instance = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
   timeout: 30000,
 })
 
-api.interceptors.response.use(
+instance.interceptors.response.use(
   (response) => response.data,
   (error: AxiosError) => {
     const message = (error.response?.data as any)?.error || error.message
     return Promise.reject(new Error(message))
   }
 )
+
+type ApiClient = {
+  get<T>(url: string, config?: AxiosRequestConfig): Promise<T>
+  post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+}
+
+const api = instance as unknown as ApiClient
 
 export const jobsApi = {
   search: (params: SearchJobsParams) =>
@@ -36,14 +46,14 @@ export const jobsApi = {
     api.get<{ data: ShortlistJob[]; count: number }>('/jobs/shortlist', { params }),
 
   tailor: (data: TailorRequest) =>
-    api.post<TailorResponse>('/tailor', data),
+    api.post<{ data: TailorResponse | QueuedJob }>('/tailor', data),
 
   render: (data: RenderRequest) =>
     api.post<{ data: RenderResponse[] }>('/render', data),
 }
 
 export const applicationsApi = {
-  list: (params?: { status?: string; limit?: number; offset?: number }) =>
+  list: (params?: { status?: string; search?: string; limit?: number; offset?: number }) =>
     api.get<{ data: Application[]; count: number }>('/applications', { params }),
 
   getByJob: (jobId: string) =>
@@ -56,20 +66,28 @@ export const applicationsApi = {
     api.get<{ data: Application[]; count: number }>('/applications/followup', { params: { days } }),
 
   stats: () =>
-    api.get<Record<string, number>>('/applications/stats'),
+    api.get<{ data: Record<string, number> }>('/applications/stats'),
 
   outcome: (applicationId: string, data: Omit<OutcomeRequest, 'applicationId'>) =>
-    api.post<{ id: string; kind: string; at: string }>(`/applications/${applicationId}/outcome`, data),
+    api.post<{ data: { id: string; kind: string; at: string } }>(
+      `/applications/${applicationId}/outcome`,
+      data
+    ),
 }
 
 export const ingestApi = {
   run: (data: IngestRequest) =>
-    api.post<{ records: number; inserted: number; updated: number; degraded: number; sources: { source: string; status: string; records: number; durationMs: number }[] }>('/ingest', data),
+    api.post<{ data: IngestResult | QueuedJob }>('/ingest', data),
+}
+
+export const statsApi = {
+  dashboard: () =>
+    api.get<{ data: DashboardStats }>('/stats'),
 }
 
 export const sourcesApi = {
   health: () =>
-    api.get<SourceHealth[]>('/sources/health'),
+    api.get<{ data: SourceHealth[] }>('/sources/health'),
 }
 
 export const healthApi = {

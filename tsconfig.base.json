@@ -31,9 +31,15 @@
       "@jh/tracking": ["packages/tracking/src/index.ts"],
       "@jh/tracking/*": ["packages/tracking/src/*"],
       "@jh/pipeline": ["packages/pipeline/src/index.ts"],
-      "@jh/pipeline/*": ["packages/pipeline/src/*"]
+      "@jh/pipeline/*": ["packages/pipeline/src/*"],
+      "@jh/llm": ["packages/llm/src/index.ts"],
+      "@jh/llm/*": ["packages/llm/src/*"],
+      "@jh/tailor": ["packages/tailor/src/index.ts"],
+      "@jh/tailor/*": ["packages/tailor/src/*"],
+      "@jh/queue": ["packages/queue/src/index.ts"],
+      "@jh/queue/*": ["packages/queue/src/*"]
     }
   },
-  "include": ["packages/**/*.ts", "apps/**/*.ts"],
-  "exclude": ["node_modules", "var"]
+  "include": ["packages/**/*.ts", "apps/api/**/*.ts", "apps/cli/**/*.ts", "apps/worker/**/*.ts"],
+  "exclude": ["node_modules", "var", "apps/web"]
 }

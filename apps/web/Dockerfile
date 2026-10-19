@@ -1,30 +1,27 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM oven/bun:1-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
-COPY apps/web/package*.json ./
-COPY apps/web/vite.config.ts ./
-COPY apps/web/tsconfig*.json ./
-COPY apps/web/tailwind.config.js ./
-COPY apps/web/postcss.config.js ./
-COPY apps/web/index.html ./
+# Copy workspace manifests first for better layer caching
+COPY package.json bun.lock ./
+COPY packages/*/package.json ./packages/
+COPY apps/*/package.json ./apps/
 
-# Install dependencies
-RUN npm install
+# Install only what the web app needs
+RUN bun install --frozen-lockfile --filter '@jh/web'
 
-# Copy source
-COPY apps/web/src ./src
-RUN mkdir -p public
+# Copy web source
+COPY apps/web/ ./apps/web/
+RUN mkdir -p apps/web/public
 
 # Build
-RUN npm run build
+RUN cd apps/web && bun run build
 
 # Production stage
 FROM nginx:alpine
 
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
