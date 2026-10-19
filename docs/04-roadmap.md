@@ -43,24 +43,24 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 
 | ID | Task | Prioritas | Status | Depends on |
 |---|---|---|---|---|
-| JH-001 | Baseline install + verifikasi test | P0 | `DOING` | — |
-| JH-002 | Perbaiki typecheck & dependency workspace | P0 | `READY` | JH-001 |
-| JH-003 | Producer + scheduler BullMQ | P0 | `READY` | JH-002 |
-| JH-004 | CI dengan Postgres/Redis + migration | P0 | `READY` | JH-002 |
-| JH-010 | Enrich job keyword → `job_keyword` | P1 | `TODO` | JH-002 |
+| JH-001 | Baseline install + verifikasi test | P0 | `DONE` | — |
+| JH-002 | Perbaiki typecheck & dependency workspace | P0 | `DONE` | JH-001 |
+| JH-003 | Producer + scheduler BullMQ | P0 | `DONE` | JH-002 |
+| JH-004 | CI dengan Postgres/Redis + migration | P0 | `DONE` | JH-002 |
+| JH-010 | Enrich job keyword → `job_keyword` | P1 | `DONE` | JH-002 |
 | JH-011 | Embedding + hybrid search (pgvector) | P1 | `TODO` | JH-002, JH-010 |
 | JH-012 | Match scoring + persist + feedback/dismiss | P1 | `TODO` | JH-010, JH-011 |
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
-| JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `TODO` | JH-001 |
+| JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
 | JH-020 | Endpoint CV + halaman upload/parse | P1 | `TODO` | JH-014 |
 | JH-021 | Wiring render/download + simpan `renders` | P1 | `TODO` | JH-015, JH-020 |
-| JH-022 | Perbaiki UX/data Applications | P2 | `TODO` | JH-012 |
-| JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `TODO` | JH-002 |
-| JH-024 | Jobs page: URL asli, coverage, detail tailor | P2 | `TODO` | JH-012, JH-021 |
+| JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
+| JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `DONE` | JH-002 |
+| JH-024 | Jobs page: URL asli, coverage, detail tailor | P2 | `DONE` | JH-012, JH-021 |
 | JH-025 | Settings yang benar-benar menyimpan konfigurasi | P3 | `TODO` | JH-023 |
 | JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `TODO` | JH-002 |
-| JH-027 | Sinkronkan README/compose/.env.example | P2 | `TODO` | — |
+| JH-027 | Sinkronkan README/compose/.env.example | P2 | `DONE` | — |
 | JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `READY` | JH-001 |
 | JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `BLOCKED` | JH-030, JH-014 |
 | JH-032 | `answers.json` + editor jawaban form | P3 | `TODO` | JH-031 |
@@ -736,3 +736,13 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 |---|---|---|---|
 | 2026-10-19 | JH-001 | `bun install` dimulai | — |
 | 2026-10-19 | — | Roadmap dibuat dari audit repo | dokumen ini |
+| 2026-10-19 | JH-001 | Baseline: `bun install`, typecheck lulus, 58 test packages lulus | `bun run typecheck`; `bun test packages/` |
+| 2026-10-19 | JH-002 | Typecheck nyata utk backend+web; alias & dependency workspace diperbaiki | `bun run typecheck` |
+| 2026-10-19 | JH-003 | Paket `@jh/queue`; worker scheduler; API enqueue + `/api/queue/stats` | `bun run typecheck` |
+| 2026-10-19 | JH-004 | CI unit + integrasi Postgres/Redis + smoke API | `.github/workflows/ci.yml` |
+| 2026-10-19 | JH-010 | `enrichJobs`, CLI `enrich`, worker enrich, enrich otomatis setelah ingest | `packages/pipeline/src/enrich.test.ts` |
+| 2026-10-19 | JH-015 | Puppeteer primary + fallback `pdf-lib` deterministik | `packages/renderer` test |
+| 2026-10-19 | JH-022 | Applications: search judul/perusahaan, URL lowongan, tombol buka lowongan | typecheck + review UI |
+| 2026-10-19 | JH-023 | Endpoint `/api/stats`; dashboard memakai angka nyata | `apps/api/src/presentation/routes.ts` |
+| 2026-10-19 | JH-024 | Hasil search membawa URL asli; coverage/violations tailor tampil di Jobs | typecheck + review UI |
+| 2026-10-19 | JH-027 | README diselaraskan dengan service `api`/`web` dan Docker Bun | `README.md` |

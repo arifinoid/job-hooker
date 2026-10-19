@@ -1,9 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Entrypoint migrasi database untuk CLI root `bun run migrate`.
- * Memuat .env, connect ke DB, jalankan migrasi dari packages/db/migrations/.
+ * Bun memuat .env otomatis; connect ke DB lalu jalankan migrasi.
  */
-import "dotenv/config";
 import { connectDb, migrate } from "./index.ts";
 
 async function main(): Promise<void> {

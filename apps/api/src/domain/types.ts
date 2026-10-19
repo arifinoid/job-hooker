@@ -22,6 +22,7 @@ export interface SearchJobsOutput {
   description: string | null;
   rank: number;
   source: string | null;
+  url: string | null;
 }
 
 // Tailoring
@@ -72,11 +73,21 @@ export interface CreateApplicationInput {
 export interface ApplicationOutput {
   applicationId: string;
   jobId: string;
+  jobTitle: string | null;
+  jobCompany: string | null;
+  jobUrl: string | null;
   status: string;
   appliedAt: string | null;
   channel: string | null;
   cvVariantId: string | null;
   updatedAt: string;
+}
+
+export interface DashboardStatsOutput {
+  jobs: number;
+  applications: Record<string, number>;
+  sources: { total: number; healthy: number; unhealthy: number };
+  variants: number;
 }
 
 export interface OutcomeInput {

@@ -40,7 +40,8 @@ import type {
   IngestJobsInput,
   IngestJobsOutput,
   SourceHealthOutput,
-} from "./types";
+  DashboardStatsOutput,
+} from "../domain/types";
 
 /** Search jobs via FTS */
 export async function searchJobsUseCase(
@@ -72,6 +73,7 @@ export async function shortlistJobsUseCase(
     description: r.description,
     rank: r.rank,
     source: r.source,
+    url: r.url,
   }));
 }
 
@@ -125,8 +127,9 @@ export async function renderVariantUseCase(
     WHERE cv.id = ${input.variantId}
     LIMIT 1
   `;
-  if (rows.length === 0) throw new Error(`cv_variant not found: ${input.variantId}`);
-  const cv = typeof rows[0].data === "string" ? JSON.parse(rows[0].data) : rows[0].data;
+  const row = rows[0];
+  if (!row) throw new Error(`cv_variant not found: ${input.variantId}`);
+  const cv = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
 
   const formats = input.format === "all" ? ["pdf", "docx", "txt"] : [input.format];
   const outputs: RenderVariantOutput[] = [];
@@ -162,11 +165,15 @@ export async function createApplicationUseCase(
   userId: string,
   input: CreateApplicationInput
 ): Promise<ApplicationOutput> {
-  const { createApplication } = await import("@jh/tracking");
-  const app = await createApplication(sql, { ...input, matchId: undefined });
+  const { createApplication, getApplication } = await import("@jh/tracking");
+  const created = await createApplication(sql, { ...input, matchId: undefined });
+  const app = (await getApplication(sql, created.applicationId)) ?? created;
   return {
     applicationId: app.applicationId,
     jobId: app.jobId,
+    jobTitle: app.jobTitle ?? null,
+    jobCompany: app.jobCompany ?? null,
+    jobUrl: app.jobUrl ?? null,
     status: app.status,
     appliedAt: app.appliedAt,
     channel: app.channel,
@@ -186,6 +193,9 @@ export async function getApplicationUseCase(
   return {
     applicationId: app.applicationId,
     jobId: app.jobId,
+    jobTitle: app.jobTitle ?? null,
+    jobCompany: app.jobCompany ?? null,
+    jobUrl: app.jobUrl ?? null,
     status: app.status,
     appliedAt: app.appliedAt,
     channel: app.channel,
@@ -198,13 +208,21 @@ export async function getApplicationUseCase(
 export async function listApplicationsUseCase(
   sql: Sql,
   userId: string,
-  options: { status?: string[]; limit?: number; offset?: number } = {}
+  options: { status?: string[]; search?: string; limit?: number; offset?: number } = {}
 ): Promise<ApplicationOutput[]> {
   const { listApplications } = await import("@jh/tracking");
-  const apps = await listApplications(sql, { status: options.status, limit: options.limit, offset: options.offset });
+  const apps = await listApplications(sql, {
+    status: options.status,
+    search: options.search,
+    limit: options.limit,
+    offset: options.offset,
+  });
   return apps.map((a) => ({
     applicationId: a.applicationId,
     jobId: a.jobId,
+    jobTitle: a.jobTitle ?? null,
+    jobCompany: a.jobCompany ?? null,
+    jobUrl: a.jobUrl ?? null,
     status: a.status,
     appliedAt: a.appliedAt,
     channel: a.channel,
@@ -223,6 +241,9 @@ export async function getStaleApplicationsUseCase(
   return apps.map((a) => ({
     applicationId: a.applicationId,
     jobId: a.jobId,
+    jobTitle: a.jobTitle ?? null,
+    jobCompany: a.jobCompany ?? null,
+    jobUrl: a.jobUrl ?? null,
     status: a.status,
     appliedAt: a.appliedAt,
     channel: a.channel,
@@ -283,4 +304,27 @@ export async function getApplicationStatsUseCase(
 ): Promise<Record<string, number>> {
   const { countApplicationsByStatus } = await import("@jh/tracking");
   return countApplicationsByStatus(sql);
+}
+
+/** Aggregated numbers for the dashboard. */
+export async function getDashboardStatsUseCase(sql: Sql): Promise<DashboardStatsOutput> {
+  const [jobRows, health, applications, variantRows] = await Promise.all([
+    sql`SELECT count(*)::int AS n FROM job WHERE is_active`,
+    sourceHealth(sql),
+    getApplicationStatsUseCase(sql),
+    sql`SELECT count(*)::int AS n FROM cv_variant`,
+  ]);
+
+  const healthy = health.filter((h) => h.lastStatus === "ok").length;
+
+  return {
+    jobs: Number(jobRows[0]?.n ?? 0),
+    applications,
+    sources: {
+      total: health.length,
+      healthy,
+      unhealthy: health.length - healthy,
+    },
+    variants: Number(variantRows[0]?.n ?? 0),
+  };
 }

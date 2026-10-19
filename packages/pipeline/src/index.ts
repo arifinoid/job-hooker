@@ -57,7 +57,7 @@ async function runOneConnector(
   options: RunIngestOptions,
 ): Promise<ConnectorRunSummary> {
   const log = options.log ?? (() => {});
-  const fetcher = createFetcher(options.profile ?? "chrome124");
+  const fetcher = createFetcher(options.profile ?? "chrome116");
   const startedAt = performance.now();
   const runId = sql && !options.dryRun ? await startConnectorRun(sql, connector.id) : undefined;
 
@@ -149,3 +149,4 @@ export async function runIngest(
 }
 
 export * from "./tailor.ts";
+export * from "./enrich.ts";

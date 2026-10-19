@@ -27,7 +27,7 @@ docker compose ps
 # All services should show "healthy"
 
 # Run ingest to populate jobs
-docker compose exec app bun run cli ingest --limit 100
+docker compose exec api bun run cli ingest --limit 100
 ```
 
 ---
@@ -232,8 +232,9 @@ Test: `bun test packages/tailor` — includes negative fixture (CV without "Kube
 |---------|------|-------------|
 | db | 5433→5432 | pgvector/pgvector:pg17 |
 | redis | 6379 | redis:7-alpine |
-| app | 8080→3000 | CLI + API (future) |
+| api | 3000→3000 | Hono API + CLI |
 | worker | — | BullMQ consumers |
+| web | 5173→80 | React SPA (nginx) |
 
 ### Docker Commands
 ```bash
@@ -242,12 +243,12 @@ docker compose up -d --build
 docker compose down -v  # -v removes pgdata volume
 
 # Logs
-docker compose logs -f app
+docker compose logs -f api
 docker compose logs -f worker
 
 # Exec into container
-docker compose exec app bun run cli stats
-docker compose exec app bun run cli ingest --limit 50
+docker compose exec api bun run cli stats
+docker compose exec api bun run cli ingest --limit 50
 
 # Health check
 docker compose exec db pg_isready -U postgres

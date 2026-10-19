@@ -3,28 +3,14 @@
  * Job Hooker Worker — BullMQ consumers for background jobs.
  * Queues: ingest, enrich, tailor, healthcheck.
  */
-import { Queue, Worker, QueueEvents } from "bullmq";
-import { createClient } from "ioredis";
+import { Worker, QueueEvents } from "bullmq";
 import { runIngest } from "@jh/pipeline";
 import { registryFromEnv } from "@jh/connectors";
 import { connectDb } from "@jh/db";
-import type { Sql } from "@jh/db";
 import { migrate } from "@jh/db";
+import { closeQueues, createRedisConnection, scheduleRepeatableJobs } from "@jh/queue";
 
-const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
-
-const connection = new Redis(REDIS_URL, {
-  maxRetriesPerRequest: null,
-  enableReadyCheck: true,
-  lazyConnect: true,
-});
-
-const queues = {
-  ingest: new Queue("ingest", { connection }),
-  enrich: new Queue("enrich", { connection }),
-  tailor: new Queue("tailor", { connection }),
-  healthcheck: new Queue("healthcheck", { connection }),
-};
+const connection = createRedisConnection();
 
 async function ensureMigrations() {
   const sql = await connectDb();
@@ -61,9 +47,19 @@ function createEnrichWorker() {
   return new Worker(
     "enrich",
     async (job) => {
-      // TODO: keyword extraction / embedding for jobs
-      console.log("[enrich] not implemented yet", job.id);
-      return { ok: true };
+      const { jobIds, limit } = job.data;
+      const sql = await connectDb();
+      try {
+        const { enrichJobs } = await import("@jh/pipeline");
+        const result = await enrichJobs(sql, { jobIds, limit });
+        console.log(
+          `[enrich] ${result.jobsProcessed} job, ${result.keywordsWritten} keyword, ` +
+            `${result.jobsSkipped} dilewati`,
+        );
+        return result;
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
     },
     { connection, concurrency: 2 }
   );
@@ -172,16 +168,21 @@ async function main() {
   qEvents.on("completed", ({ jobId }) => console.log(`[healthcheck] ${jobId} done`));
   qEvents.on("failed", ({ jobId, failedReason }) => console.error(`[healthcheck] ${jobId} failed:`, failedReason));
 
+  const scheduled = await scheduleRepeatableJobs();
   console.log("Workers started. Queues: ingest, enrich, tailor, healthcheck");
+  if (scheduled.length > 0) console.log(`Scheduled: ${scheduled.join(", ")}`);
   console.log("Press Ctrl+C to stop.");
 
-  process.on("SIGINT", async () => {
+  async function shutdown() {
     console.log("\nShutting down workers...");
     await Promise.all(workers.map((w) => w.close()));
-    await Promise.all(Object.values(queues).map((q) => q.close()));
+    await closeQueues();
     await connection.quit();
     process.exit(0);
-  });
+  }
+
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }
 
 main().catch((err) => {

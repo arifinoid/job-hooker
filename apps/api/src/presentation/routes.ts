@@ -19,8 +19,10 @@ import {
   ingestJobsUseCase,
   getSourceHealthUseCase,
   getApplicationStatsUseCase,
+  getDashboardStatsUseCase,
 } from "../application/use-cases";
 import { ensureDefaultUser } from "@jh/db";
+import { enqueue, queueEnabled, queueStats } from "@jh/queue";
 
 // Validation schemas
 const searchSchema = z.object({
@@ -64,6 +66,7 @@ const ingestSchema = z.object({
 
 const trackListSchema = z.object({
   status: z.string().optional().transform((s) => s?.split(",").map((x) => x.trim())),
+  search: z.string().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
   offset: z.coerce.number().int().nonnegative().optional(),
 });
@@ -140,6 +143,17 @@ app.post("/api/tailor", async (c) => {
   const body = tailorSchema.parse(await c.req.json());
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
+
+  if (queueEnabled()) {
+    const job = await enqueue("tailor", {
+      userId,
+      jobRef: body.jobId,
+      deterministicOnly: body.deterministicOnly,
+      maxBulletsPerRole: body.maxBulletsPerRole,
+    });
+    if (job) return c.json({ data: { queued: true, jobId: job.id } }, 202);
+  }
+
   try {
     const result = await tailorJobUseCase(sql, userId, body);
     return c.json({ data: result });
@@ -188,7 +202,12 @@ app.get("/api/applications", async (c) => {
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
   try {
-    const apps = await listApplicationsUseCase(sql, userId, query);
+    const apps = await listApplicationsUseCase(sql, userId, {
+      status: query.status,
+      search: query.search,
+      limit: query.limit,
+      offset: query.offset,
+    });
     return c.json({ data: apps, count: apps.length });
   } finally {
   }
@@ -223,12 +242,24 @@ app.post("/api/applications/:id/outcome", async (c) => {
 // Ingest jobs
 app.post("/api/ingest", async (c) => {
   const body = ingestSchema.parse(await c.req.json());
+
+  if (queueEnabled()) {
+    const job = await enqueue("ingest", body);
+    if (job) return c.json({ data: { queued: true, jobId: job.id } }, 202);
+  }
+
   const sql = getSql();
   try {
     const report = await ingestJobsUseCase(sql, body);
     return c.json({ data: report });
   } finally {
   }
+});
+
+// Queue status (opsional; producer bisa dimatikan)
+app.get("/api/queue/stats", async (c) => {
+  if (!queueEnabled()) return c.json({ data: { enabled: false } });
+  return c.json({ data: { enabled: true, ...(await queueStats()) } });
 });
 
 // Source health
@@ -249,6 +280,12 @@ app.get("/api/applications/stats", async (c) => {
     return c.json({ data: stats });
   } finally {
   }
+});
+
+// Dashboard stats
+app.get("/api/stats", async (c) => {
+  const sql = getSql();
+  return c.json({ data: await getDashboardStatsUseCase(sql) });
 });
 
 export default app;

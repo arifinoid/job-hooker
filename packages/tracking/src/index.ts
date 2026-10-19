@@ -7,6 +7,9 @@ import type { Sql } from "@jh/db";
 export interface ApplicationStatus {
   applicationId: string;
   jobId: string;
+  jobTitle?: string | null;
+  jobCompany?: string | null;
+  jobUrl?: string | null;
   cvVariantId: string | null;
   status: string;
   appliedAt: string | null;
@@ -114,8 +117,14 @@ export async function getApplication(
   applicationId: string,
 ): Promise<ApplicationStatus | null> {
   const rows = await sql`
-    SELECT id, job_id, match_id, cv_variant_id, status, applied_at, channel, answers, notes, updated_at
-    FROM application WHERE id = ${applicationId}
+    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at,
+           a.channel, a.answers, a.notes, a.updated_at,
+           j.title AS job_title, c.name AS job_company,
+           (SELECT url FROM job_source js WHERE js.job_id = a.job_id ORDER BY first_seen_at LIMIT 1) AS job_url
+    FROM application a
+    JOIN job j ON j.id = a.job_id
+    LEFT JOIN company c ON c.id = j.company_id
+    WHERE a.id = ${applicationId}
   `;
   return rows.length > 0 ? mapApplication(rows[0]!) : null;
 }
@@ -128,8 +137,14 @@ export async function getApplicationByJob(
   jobId: string,
 ): Promise<ApplicationStatus | null> {
   const rows = await sql`
-    SELECT id, job_id, match_id, cv_variant_id, status, applied_at, channel, answers, notes, updated_at
-    FROM application WHERE job_id = ${jobId}
+    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at,
+           a.channel, a.answers, a.notes, a.updated_at,
+           j.title AS job_title, c.name AS job_company,
+           (SELECT url FROM job_source js WHERE js.job_id = a.job_id ORDER BY first_seen_at LIMIT 1) AS job_url
+    FROM application a
+    JOIN job j ON j.id = a.job_id
+    LEFT JOIN company c ON c.id = j.company_id
+    WHERE a.job_id = ${jobId}
   `;
   return rows.length > 0 ? mapApplication(rows[0]!) : null;
 }
@@ -142,12 +157,13 @@ export async function listApplications(
   options: {
     status?: string[];
     userId?: string;
+    search?: string;
     limit?: number;
     offset?: number;
   } = {},
 ): Promise<ApplicationStatus[]> {
   const conditions: string[] = [];
-  const params: (string | number)[] = [];
+  const params: (string | number | string[])[] = [];
 
   if (options.status?.length) {
     conditions.push(`a.status = ANY($${conditions.length + 1})`);
@@ -160,13 +176,24 @@ export async function listApplications(
     params.push(options.userId);
   }
 
+  if (options.search) {
+    const placeholder = `$${conditions.length + 1}`;
+    conditions.push(`(j.title ILIKE ${placeholder} OR c.name ILIKE ${placeholder})`);
+    params.push(`%${options.search}%`);
+  }
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const limit = options.limit ?? 50;
   const offset = options.offset ?? 0;
 
   const sqlQuery = `
-    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at, a.channel, a.answers, a.notes, a.updated_at
+    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at,
+           a.channel, a.answers, a.notes, a.updated_at,
+           j.title AS job_title, c.name AS job_company,
+           (SELECT url FROM job_source js WHERE js.job_id = a.job_id ORDER BY first_seen_at LIMIT 1) AS job_url
     FROM application a
+    JOIN job j ON j.id = a.job_id
+    LEFT JOIN company c ON c.id = j.company_id
     LEFT JOIN cv_variant cv ON cv.id = a.cv_variant_id
     ${whereClause}
     ORDER BY a.updated_at DESC
@@ -221,8 +248,13 @@ export async function getStaleApplications(
   days = 7,
 ): Promise<ApplicationStatus[]> {
   const rows = await sql`
-    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at, a.channel, a.answers, a.notes, a.updated_at
+    SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at,
+           a.channel, a.answers, a.notes, a.updated_at,
+           j.title AS job_title, c.name AS job_company,
+           (SELECT url FROM job_source js WHERE js.job_id = a.job_id ORDER BY first_seen_at LIMIT 1) AS job_url
     FROM application a
+    JOIN job j ON j.id = a.job_id
+    LEFT JOIN company c ON c.id = j.company_id
     WHERE a.status = 'applied'
       AND a.applied_at IS NOT NULL
       AND a.applied_at < now() - ${days} * interval '1 day'
@@ -247,6 +279,9 @@ function mapApplication(r: any): ApplicationStatus {
   return {
     applicationId: r.id as string,
     jobId: r.job_id as string,
+    jobTitle: (r.job_title as string | null) ?? null,
+    jobCompany: (r.job_company as string | null) ?? null,
+    jobUrl: (r.job_url as string | null) ?? null,
     cvVariantId: r.cv_variant_id as string | null,
     status: r.status as string,
     appliedAt: r.applied_at ? (r.applied_at as Date).toISOString() : null,

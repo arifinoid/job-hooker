@@ -4,6 +4,14 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
+    "@jh/connectors": "workspace:*",
+    "@jh/core": "workspace:*",
+    "@jh/db": "workspace:*",
+    "@jh/llm": "workspace:*",
+    "@jh/pipeline": "workspace:*",
+    "@jh/queue": "workspace:*",
+    "@jh/tailor": "workspace:*",
+    "@jh/tracking": "workspace:*",
     "bullmq": "^5.16.0",
     "ioredis": "^5.4.1"
   },

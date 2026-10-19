@@ -31,7 +31,12 @@ export function Applications() {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['applications', 'list', { status: statusFilter, search: searchQuery }],
-    queryFn: () => applicationsApi.list({ status: statusFilter || undefined, limit: 50 }),
+    queryFn: () =>
+      applicationsApi.list({
+        status: statusFilter || undefined,
+        search: searchQuery || undefined,
+        limit: 50,
+      }),
   })
 
   const createMutation = useMutation({
@@ -136,10 +141,13 @@ export function Applications() {
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-semibold truncate">{app.jobId.slice(0, 8)}...</h3>
+                        <h3 className="text-lg font-semibold truncate">
+                          {app.jobTitle || `${app.jobId.slice(0, 8)}...`}
+                        </h3>
                         <Badge className={cn(statusColor, 'capitalize')}>{app.status}</Badge>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-muted-foreground">
+                        {app.jobCompany && <span>{app.jobCompany}</span>}
                         <span>CV Variant: {app.cvVariantId?.slice(0, 8) || '—'}</span>
                         <span>Channel: {app.channel || '—'}</span>
                         <span>Updated: {app.updatedAt ? formatDistanceToNow(new Date(app.updatedAt), { addSuffix: true }) : '—'}</span>
@@ -157,11 +165,17 @@ export function Applications() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => createMutation.mutate(app.jobId)}
+                        onClick={() => {
+                          if (app.jobUrl) {
+                            window.open(app.jobUrl, '_blank', 'noopener,noreferrer')
+                          } else {
+                            createMutation.mutate(app.jobId)
+                          }
+                        }}
                         disabled={isLoading || createMutation.isPending}
                       >
                         {createMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-                        Apply
+                        {app.jobUrl ? 'Open Job' : 'Apply'}
                       </Button>
                     </div>
                   </div>

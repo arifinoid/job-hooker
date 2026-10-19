@@ -3,48 +3,52 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Briefcase, FileText, TrendingUp, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { applicationsApi, healthApi } from '@/api'
+import { statsApi } from '@/api'
 import { cn } from '@/lib/utils'
 
 export function Dashboard() {
-  const { data: health, isLoading: healthLoading } = useQuery({
-    queryKey: ['health'],
-    queryFn: healthApi.check,
+  const { data: statsData, isLoading: statsLoading } = useQuery({
+    queryKey: ['dashboard', 'stats'],
+    queryFn: statsApi.dashboard,
   })
 
-  const { data: appsData, isLoading: appsLoading } = useQuery({
-    queryKey: ['applications', 'stats'],
-    queryFn: () => applicationsApi.stats(),
-  })
+  const totalApplications = Object.values(statsData?.data.applications ?? {}).reduce(
+    (sum, count) => sum + count,
+    0
+  )
 
   const stats = [
     {
       name: 'Applications',
-      value: appsData?.data?.applied || 0,
+      value: totalApplications,
       icon: FileText,
       color: 'text-blue-500',
       bg: 'bg-blue-100 dark:bg-blue-900/30',
       href: '/applications',
     },
     {
-      name: 'Jobs Tracked',
-      value: 0,
+      name: 'Active Jobs',
+      value: statsData?.data.jobs ?? 0,
       icon: Briefcase,
       color: 'text-green-500',
       bg: 'bg-green-100 dark:bg-green-900/30',
       href: '/jobs',
     },
     {
-      name: 'API Status',
-      value: health?.data?.ok ? 'Healthy' : 'Down',
+      name: 'Healthy Sources',
+      value: `${statsData?.data.sources.healthy ?? 0}/${statsData?.data.sources.total ?? 0}`,
       icon: TrendingUp,
-      color: health?.data?.ok ? 'text-green-500' : 'text-red-500',
-      bg: health?.data?.ok ? 'bg-green-100 dark:bg-green-900/30' : 'bg-red-100 dark:bg-red-900/30',
+      color:
+        (statsData?.data.sources.unhealthy ?? 0) > 0 ? 'text-yellow-500' : 'text-green-500',
+      bg:
+        (statsData?.data.sources.unhealthy ?? 0) > 0
+          ? 'bg-yellow-100 dark:bg-yellow-900/30'
+          : 'bg-green-100 dark:bg-green-900/30',
       href: '/settings',
     },
   ]
 
-  if (healthLoading || appsLoading) {
+  if (statsLoading) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {[1, 2, 3].map((i) => (

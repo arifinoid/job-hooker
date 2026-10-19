@@ -39,13 +39,24 @@ export function Settings() {
     mutationFn: (data: { keywords?: string[]; location?: string; limit?: number; concurrency?: number; dryRun?: boolean }) =>
       ingestApi.run(data),
     onSuccess: (result) => {
-      toast({ title: 'Ingest completed', description: `Inserted: ${result.data.inserted}, Updated: ${result.data.updated}, Records: ${result.data.records}` })
+      if ('queued' in result.data) {
+        toast({ title: 'Ingest queued', description: `Job ${result.data.jobId} masuk antrean worker` })
+      } else {
+        toast({ title: 'Ingest completed', description: `Inserted: ${result.data.inserted}, Updated: ${result.data.updated}, Records: ${result.data.records}` })
+      }
       queryClient.invalidateQueries({ queryKey: ['sources'] })
     },
     onError: (err) => {
       toast({ title: 'Ingest failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' })
     },
   })
+
+  const ingestResult = ingestMutation.data?.data
+  const ingestSummary = !ingestResult
+    ? null
+    : 'queued' in ingestResult
+      ? `Queued as worker job ${ingestResult.jobId}`
+      : `Completed: ${ingestResult.inserted} inserted, ${ingestResult.updated} updated, ${ingestResult.records} total records`
 
   const toggleSection = (section: string) => {
     setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }))
@@ -65,7 +76,7 @@ export function Settings() {
               'flex h-8 w-8 items-center justify-center rounded-md bg-green-100 dark:bg-green-900/30',
               health?.ok ? '' : 'bg-red-100 dark:bg-red-900/30'
             )}>
-              {health?.data?.ok ? <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" /> : <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />}
+              {health?.ok ? <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" /> : <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />}
             </div>
             <div>
               <CardTitle>System Health</CardTitle>
@@ -84,8 +95,8 @@ export function Settings() {
                   <Server className="h-4 w-4" />
                   <span>Service</span>
                 </div>
-                <div className={cn('text-2xl font-bold mt-1', health?.data?.ok ? 'text-green-600' : 'text-red-600')}>
-                  {health?.data?.ok ? 'Healthy' : 'Down'}
+                <div className={cn('text-2xl font-bold mt-1', health?.ok ? 'text-green-600' : 'text-red-600')}>
+                  {health?.ok ? 'Healthy' : 'Down'}
                 </div>
               </div>
               <div className="p-4 rounded-lg border">
@@ -93,7 +104,7 @@ export function Settings() {
                   <Database className="h-4 w-4" />
                   <span>Version</span>
                 </div>
-                <div className="text-2xl font-bold mt-1 font-mono text-sm">{health?.data?.version || '—'}</div>
+                <div className="text-2xl font-bold mt-1 font-mono text-sm">{health?.version || '—'}</div>
               </div>
               <div className="p-4 rounded-lg border">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -250,9 +261,9 @@ export function Settings() {
                 </>
               )}
             </Button>
-            {ingestMutation.isSuccess && (
+            {ingestMutation.isSuccess && ingestSummary && (
               <div className="text-sm text-green-600 dark:text-green-400">
-                ✓ Completed: {ingestMutation.data?.data?.inserted} inserted, {ingestMutation.data?.data?.updated} updated, {ingestMutation.data?.data?.records} total records
+                {ingestSummary}
               </div>
             )}
           </CardContent>

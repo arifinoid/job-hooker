@@ -168,7 +168,7 @@ function skillTags(skills: string[]): Paragraph {
         text: s + (i < skills.length - 1 ? ' · ' : ''), 
         size: 20, 
         color: '444444',
-        background: 'F0F0F0',
+        shading: { fill: 'F0F0F0' },
       })
     ),
     spacing: { after: 120 },
