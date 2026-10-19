@@ -1,0 +1,738 @@
+# 04 — Roadmap Kerja Job Hooker
+
+> **Status per 2026-10-19.** Dokumen ini adalah backlog kanban resmi untuk pekerjaan
+> yang belum selesai. Temuan berasal dari audit repo + `docs/03-handoff.md`.
+> `docs/03-handoff.md` tetap berguna untuk konteks historis dan jebakan, tetapi
+> **status terkini ada di dokumen ini**.
+
+Dokumen ini dirancang agar bisa dikerjakan oleh agent lain (opencode, omp, hermes,
+atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
+
+---
+
+## Cara pakai (agent workflow)
+
+1. Baca `README.md`, `docs/02-tech-spec.md`, dan bagian "Jebakan" di
+   `docs/03-handoff.md`.
+2. Jalankan baseline:
+   ```bash
+   bun install
+   bun run typecheck
+   bun test packages/
+   ```
+3. Pilih **satu** task berstatus `READY` dari board, utamakan prioritas `P0`.
+4. Buat branch: `feat/JH-xxx-slug` atau `fix/JH-xxx-slug`.
+5. Implementasi + test + update `.env.example`/dokumentasi bila perlu.
+6. Jalankan verifikasi task, lalu update status di board pada PR yang sama.
+7. Jangan mengerjakan task yang masih `BLOCKED` sebelum dependency-nya selesai.
+
+**Definition of Done (DoD) untuk setiap task:**
+
+- [ ] Perubahan kode fokus pada task, tidak mencampur refactor unrelated.
+- [ ] Ada test baru atau test lama diperbarui; `bun test packages/` lulus.
+- [ ] `bun run typecheck` benar-benar menjalankan typecheck dan lulus (lihat JH-002).
+- [ ] Dokumentasi/env example diperbarui bila menambah config.
+- [ ] Status board di dokumen ini diperbarui (`READY` → `DOING` → `DONE`).
+- [ ] Tidak ada secret/PII yang di-commit.
+
+**Legenda status:** `DONE` | `READY` | `DOING` | `BLOCKED` | `TODO` (belum siap dimulai).
+
+---
+
+## Board
+
+| ID | Task | Prioritas | Status | Depends on |
+|---|---|---|---|---|
+| JH-001 | Baseline install + verifikasi test | P0 | `DOING` | — |
+| JH-002 | Perbaiki typecheck & dependency workspace | P0 | `READY` | JH-001 |
+| JH-003 | Producer + scheduler BullMQ | P0 | `READY` | JH-002 |
+| JH-004 | CI dengan Postgres/Redis + migration | P0 | `READY` | JH-002 |
+| JH-010 | Enrich job keyword → `job_keyword` | P1 | `TODO` | JH-002 |
+| JH-011 | Embedding + hybrid search (pgvector) | P1 | `TODO` | JH-002, JH-010 |
+| JH-012 | Match scoring + persist + feedback/dismiss | P1 | `TODO` | JH-010, JH-011 |
+| JH-013 | Role playbook | P2 | `TODO` | JH-010 |
+| JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
+| JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `TODO` | JH-001 |
+| JH-020 | Endpoint CV + halaman upload/parse | P1 | `TODO` | JH-014 |
+| JH-021 | Wiring render/download + simpan `renders` | P1 | `TODO` | JH-015, JH-020 |
+| JH-022 | Perbaiki UX/data Applications | P2 | `TODO` | JH-012 |
+| JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `TODO` | JH-002 |
+| JH-024 | Jobs page: URL asli, coverage, detail tailor | P2 | `TODO` | JH-012, JH-021 |
+| JH-025 | Settings yang benar-benar menyimpan konfigurasi | P3 | `TODO` | JH-023 |
+| JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `TODO` | JH-002 |
+| JH-027 | Sinkronkan README/compose/.env.example | P2 | `TODO` | — |
+| JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `READY` | JH-001 |
+| JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `BLOCKED` | JH-030, JH-014 |
+| JH-032 | `answers.json` + editor jawaban form | P3 | `TODO` | JH-031 |
+| JH-033 | Safety test autofill (review-only, no submit) | P3 | `BLOCKED` | JH-031 |
+| JH-040 | Eval set + harness regresi kualitas match | P3 | `TODO` | JH-010, JH-012 |
+| JH-041 | Monitoring: dashboard + alert rules | P3 | `TODO` | JH-003 |
+| JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
+| JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `TODO` | JH-026 |
+
+---
+
+## Sudah selesai (baseline, jangan dikerjakan ulang)
+
+- Ingest 12 connector + dedupe + `connector_run` health.
+- Parse CV PDF/DOCX/JSON → master CV + `cv_fact`.
+- Keyword extraction, coverage/gap report, linter parseability.
+- Tailoring deterministik + LLM opsional + verifier anti-fabrikasi.
+- Render PDF/DOCX/TXT (implementasi ada; lihat JH-015 untuk risiko runtime).
+- FTS search + shortlist coverage.
+- Tracking CRM: application, outcome event, follow-up.
+- API Hono dasar + Web UI dasar (jobs/applications/dashboard/settings).
+- Prometheus `/metrics` + webhook Slack untuk healthcheck.
+
+---
+
+## P0 — Fondasi & unblock
+
+### JH-001 — Baseline install + verifikasi test
+
+**Status:** `DOING` (user sedang menjalankan `bun install`)
+
+**Tujuan:** memastikan repo bisa di-build dan dites sebelum task lain dikerjakan.
+
+**Langkah:**
+```bash
+bun install
+bun run typecheck
+bun test packages/
+```
+
+**Konteks:** sebelum `bun install`, `bun test packages/` menghasilkan
+`24 pass / 3 fail / 3 error` karena `mammoth`, `puppeteer`, dan `@jh/llm` belum
+ter-resolve (`node_modules` belum ada). Jangan menganggap ini bug kode sampai
+install selesai.
+
+**Acceptance:**
+- [ ] `bun install` selesai tanpa error.
+- [ ] Dicatat jumlah test aktual (pass/fail) di progress log.
+- [ ] Bila masih ada kegagalan, buat task baru dengan error persisnya.
+
+---
+
+### JH-002 — Perbaiki typecheck & dependency workspace
+
+**Status:** `READY`
+
+**Masalah:**
+- Root script `package.json` memakai
+  `tsc -b --dry 2>/dev/null || tsc --noEmit -p tsconfig.json`.
+  `tsc -b --dry` **selalu sukses tanpa melakukan typecheck**, sehingga CI
+  "Typecheck" saat ini tidak memeriksa apa pun.
+- `tsconfig.base.json` belum punya alias `@jh/llm` dan `@jh/tailor`.
+- `apps/api/package.json` tidak mendeklarasikan dependency `@jh/*` yang
+  diimpornya. `apps/worker/package.json` juga tidak mendeklarasikan
+  `@jh/pipeline`, `@jh/connectors`, `@jh/db`, dan `@jh/llm`.
+
+**File:** `package.json`, `tsconfig.base.json`, `apps/api/package.json`,
+`apps/worker/package.json`, `bun.lock`.
+
+**Acceptance:**
+- [ ] `bun run typecheck` menjalankan `tsc --noEmit -p tsconfig.json`.
+- [ ] Menambahkan type error sengaja → perintah exit non-zero.
+- [ ] Semua import `@jh/*` punya deklarasi workspace yang benar.
+- [ ] CI menjalankan typecheck yang sama.
+
+---
+
+### JH-003 — Producer + scheduler BullMQ
+
+**Status:** `READY`
+
+**Masalah:** `apps/worker/src/index.ts` membuat `Queue` untuk
+`ingest/enrich/tailor/healthcheck`, tetapi **tidak ada kode yang memanggil
+`.add()`**. Semua pekerjaan saat ini dieksekusi sinkron lewat CLI/API. Worker
+menunggu job yang tidak pernah datang.
+
+**Scope:**
+- Buat helper queue (mis. `apps/worker/src/queues.ts` atau `packages/queue/`).
+- API `POST /api/ingest` dan `POST /api/tailor` boleh meng-enqueue job bila
+  `QUEUE_ENABLED=1`; fallback ke eksekusi sinkron bila Redis tidak ada.
+- Tambah repeatable job:
+  - `ingest` mengikuti `INGEST_CRON` (default disabled).
+  - `healthcheck` tiap `HEALTHCHECK_CRON` (default tiap 15 menit).
+- Tambah endpoint status queue opsional (`GET /api/queue/stats`).
+- Update `.env.example`: `QUEUE_ENABLED`, `INGEST_CRON`, `HEALTHCHECK_CRON`.
+
+**Acceptance:**
+- [ ] Saat `QUEUE_ENABLED=1`, `POST /api/ingest` mengembalikan `jobId` dan worker
+      mengonsumsi job tersebut.
+- [ ] Saat `QUEUE_ENABLED=0` atau Redis mati, CLI/API tetap berfungsi tanpa queue.
+- [ ] Repeatable healthcheck benar-benar terjadwal dan tidak dobel.
+- [ ] Graceful shutdown menutup worker + queue.
+
+---
+
+### JH-004 — CI dengan service Postgres/Redis
+
+**Status:** `READY`
+
+**Masalah:** `.github/workflows/ci.yml` hanya `bun install`, typecheck, dan
+`bun test` tanpa service DB/Redis. Test integrasi tidak mungkin jalan.
+
+**Scope:** tambah service container `pgvector/pgvector:pg17` dan `redis:7-alpine`,
+jalankan migration, lalu test. Pisahkan test unit vs integrasi bila perlu.
+
+**Acceptance:**
+- [ ] CI punya job unit (cepat) dan job integrasi (DB/Redis).
+- [ ] Migration dijalankan sebelum test integrasi.
+- [ ] CI gagal bila migration/test integrasi gagal.
+
+---
+
+## P1 — Fitur inti yang belum ada
+
+### JH-010 — Enrich job keyword → `job_keyword`
+
+**Status:** `TODO`
+
+**Masalah:** `apps/worker/src/index.ts:64` masih TODO. Tabel `job_keyword`
+(`packages/db/migrations/0001_core.sql:96`) tidak pernah diisi.
+
+**Scope:**
+- Implementasi `enrichJob(sql, jobId)`:
+  - Ambil `title` + `description`.
+  - Panggil `extractKeywords(description, { title, limit })` dari `@jh/cv`.
+  - UPSERT ke `job_keyword (job_id, term, term_norm, weight, kind, method)`.
+- Panggil setelah ingest untuk job baru/berubah, atau lewat queue `enrich`.
+- Tambah CLI `bun run cli enrich [--limit=...]`.
+- Method yang disarankan: `"tfidf"` atau `"keyword-extractor"`.
+
+**Acceptance:**
+- [ ] Setelah ingest, `job_keyword` terisi untuk job yang punya deskripsi.
+- [ ] Enrich dua kali tidak menghasilkan duplikat (PK `(job_id, term_norm)`).
+- [ ] Job tanpa deskripsi dilewati dengan aman, bukan error.
+- [ ] Ada test unit untuk idempotensi.
+
+---
+
+### JH-011 — Embedding + hybrid search (pgvector)
+
+**Status:** `TODO`
+
+**Masalah:**
+- `packages/db/migrations/0002_embeddings.sql` di-skip default
+  (`packages/db/src/index.ts:53`).
+- Tidak ada fungsi `embed()` di `packages/llm`.
+- `job_embedding` tidak pernah diisi; pgvector tidak dipakai.
+- `packages/matching/src/index.ts` hanya FTS.
+
+**Scope:**
+- Tambah `embed(texts: string[]): Promise<number[][]>` ke `@jh/llm`
+  (endpoint OpenAI-compatible `/embeddings`, config `LLM_EMBED_MODEL`,
+  default dimensi 768 sesuai migrasi).
+- Tambah cache embedding (boleh pakai `llm_cache` dengan task `"embedding"`).
+- Jalankan migrasi `0002` bila `PGVECTOR_ENABLED=1` atau di image Docker
+  pgvector; tetap fallback ke FTS bila ekstensi tidak ada.
+- Tulis `job_embedding` secara batch saat enrich.
+- Hybrid search: gabungkan FTS rank + cosine similarity (RRF atau weighted).
+  Tanpa API key/pgvector → FTS saja, tanpa error.
+- Tambah `similarity` opsional di `SearchResult`.
+
+**Acceptance:**
+- [ ] `bun run cli migrate` menerapkan `0002` di Postgres ber-pgvector.
+- [ ] Job yang di-enrich punya baris `job_embedding`.
+- [ ] Search hybrid mengembalikan hasil relevan saat embedding tersedia.
+- [ ] Tanpa API key, search tetap jalan (FTS) dan tidak crash.
+- [ ] Ada test dengan `fetchImpl` palsu untuk embedding.
+
+---
+
+### JH-012 — Match scoring + persist + feedback/dismiss
+
+**Status:** `TODO`
+
+**Masalah:** Tabel `match` (`0001_core.sql:107`) tidak pernah dipakai.
+`shortlistForCv` hanya menghitung coverage in-memory. FR-MATCH AC1–AC3 belum
+terpenuhi: belum ada `score` 0–100, `subscores`, `reasons`, dan feedback dismiss.
+`createApplicationUseCase` juga selalu mengirim `matchId: undefined`
+(`apps/api/src/application/use-cases.ts:166`).
+
+**Scope:**
+- Hitung skor deterministik:
+  - Skill/keyword overlap (coverage).
+  - Seniority match.
+  - Location/remote match.
+  - Recency.
+- Opsional LLM rerank untuk alasan teks, tetapi komponen angka tetap deterministik.
+- UPSERT ke `match` dengan `UNIQUE (job_id, master_cv_id)`.
+- Feedback: `dismissed` / `saved`; shortlist mengecualikan `dismissed`.
+- API: `POST /api/jobs/:id/feedback`; CLI: `bun run cli dismiss <job>`.
+- Saat apply, isi `match_id` bila ada.
+
+**Acceptance:**
+- [ ] `match` terisi setelah shortlist/tailor.
+- [ ] `score` 0–100 + `subscores` + `reasons` dapat dibaca dari API/CLI.
+- [ ] Job yang di-dismiss tidak muncul lagi di shortlist berikutnya.
+- [ ] Apply menyimpan `match_id` yang benar.
+
+---
+
+### JH-013 — Role playbook
+
+**Status:** `TODO`
+
+**Masalah:** Tabel `role_playbook` (`0001_core.sql:159`) tidak dipakai.
+FR-ATS-4 belum ada.
+
+**Scope:**
+- Seed playbook untuk minimal 5 role family (backend, frontend, fullstack,
+  data, devops).
+- Format keyword + bobot + `corpus_size`.
+- CLI `bun run cli playbook <role>`.
+- Bila `corpus_size = 0`, tampilkan label **"berbasis taksonomi"**, bukan data.
+
+**Acceptance:**
+- [ ] Playbook bisa dibaca via CLI/DB.
+- [ ] Label sumber data benar.
+- [ ] Ada test untuk format output.
+
+---
+
+### JH-014 — Edit CV + versioning (API/CLI/UI)
+
+**Status:** `TODO`
+
+**Masalah:** `saveMasterCv` sudah mendukung versi baru dan menonaktifkan versi
+lama, tetapi belum ada jalur edit. FR-CV-2 belum terpenuhi.
+
+**Scope:**
+- CLI: `bun run cli cv edit <field> <value>` atau `cv edit --json <file>`.
+- API: `GET /api/cv/current`, `GET /api/cv/versions`, `PUT /api/cv/current`.
+- Simpan sebagai versi baru; fakta atomik dihitung ulang.
+- Validasi input dengan Zod.
+
+**Acceptance:**
+- [ ] Edit menghasilkan versi baru; versi lama tetap ada.
+- [ ] `is_current` hanya satu per user.
+- [ ] Fakta atomik ikut diperbarui.
+- [ ] Ada test versioning.
+
+---
+
+### JH-015 — Strategi renderer PDF (Puppeteer vs Playwright)
+
+**Status:** `TODO`
+
+**Masalah:** `packages/renderer/src/renderer-pdf.ts:6` memakai `puppeteer`,
+sementara `docker/Dockerfile` memakai image Playwright dan tidak ada dependency
+`playwright`. Ini dua stack browser berbeda dan berisiko gagal di container/host.
+`docs/03-handoff.md` juga menyebut "jangan pakai Chromium", yang sudah tidak
+sesuai dengan kode.
+
+**Pilihan (pilih satu, dokumentasikan):**
+1. Tetap Puppeteer: pastikan Chromium ter-download/tersedia di Docker dan host,
+   set `PUPPETEER_EXECUTABLE_PATH`.
+2. Pindah ke Playwright: pakai browser bawaan image
+   `mcr.microsoft.com/playwright`, set `CHROME_PATH`/`PLAYWRIGHT_BROWSERS_PATH`.
+3. Fallback `pdf-lib` deterministik bila browser tidak tersedia.
+
+**Acceptance:**
+- [ ] Render PDF berhasil di host dev dan Docker.
+- [ ] Ada round-trip test: render → extract text → cek angka/konten tidak hilang.
+- [ ] Dokumentasi env browser diperbarui.
+- [ ] Tidak ada dua browser stack yang tidak disengaja.
+
+---
+
+### JH-020 — Endpoint CV + halaman upload/parse
+
+**Status:** `TODO`
+
+**Masalah:** Web UI tidak punya halaman CV dan API tidak punya endpoint CV.
+Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
+
+**Scope:**
+- API:
+  - `POST /api/cv/parse` (multipart PDF/DOCX/JSON, batas ukuran).
+  - `GET /api/cv/current`.
+  - `GET /api/cv/versions`.
+  - `PUT /api/cv/current` (lihat JH-014).
+- Web: halaman **CV** dengan upload, preview parse, daftar versi, tombol jadikan
+  current.
+- Tampilkan warning parseability/lint.
+
+**Acceptance:**
+- [ ] Upload PDF valid → master CV + fakta tersimpan.
+- [ ] File scan/gambar ditolak dengan pesan jelas.
+- [ ] Error validasi ditampilkan di UI.
+- [ ] Ada test endpoint (mock DB atau integrasi).
+
+---
+
+### JH-021 — Wiring render/download + simpan `renders`
+
+**Status:** `TODO`
+
+**Masalah:**
+- `apps/web/src/api/index.ts` punya `jobsApi.render`, tetapi tidak dipakai UI.
+- `renderVariantUseCase` menulis ke `./var/artifacts` di container API dan
+  mengembalikan path lokal; web tidak bisa mengunduhnya.
+- Kolom `cv_variant.renders` tidak diperbarui.
+
+**Scope:**
+- Endpoint `GET /api/variants/:id/download/:format` (stream file, content-type
+  benar).
+- Simpan metadata render ke `cv_variant.renders` (format, path, size, createdAt,
+  lint violations).
+- UI: setelah tailor, tampilkan variant + tombol download PDF/DOCX/TXT.
+- Pastikan direktori artifact aman (tidak path traversal).
+
+**Acceptance:**
+- [ ] Tailor dari UI → variant muncul.
+- [ ] Tombol download mengunduh file valid.
+- [ ] `cv_variant.renders` terisi.
+- [ ] Tidak ada akses file di luar direktori artifact.
+
+---
+
+### JH-022 — Perbaiki UX/data Applications
+
+**Status:** `TODO`
+
+**Masalah di `apps/web/src/pages/applications.tsx`:**
+- Input search dimasukkan ke `queryKey`, tetapi **tidak dikirim** ke API
+  (`queryFn` hanya mengirim `status` dan `limit`).
+- Daftar hanya menampilkan potongan `jobId`, bukan judul/perusahaan.
+- Tombol Apply memanggil create application lagi; tidak membuka URL lowongan dan
+  tidak memakai CV variant.
+- Belum ada riwayat outcome di UI.
+
+**Scope:**
+- API list applications: join `job` + `company` dan dukung `search`.
+- Tampilkan title, company, status, variant, tanggal.
+- Tombol Apply: buka URL lowongan (dari `job_source.url`) + buat application
+  dengan `cvVariantId` bila ada.
+- Tampilkan outcome history dari `outcome_event`.
+- Halaman follow-up.
+
+**Acceptance:**
+- [ ] Search judul/perusahaan benar-benar memfilter.
+- [ ] Apply tidak membuat duplikat (unique job_id ditangani graceful).
+- [ ] URL lowongan asli terbuka.
+- [ ] Outcome history terlihat.
+
+---
+
+### JH-023 — Dashboard stats nyata
+
+**Status:** `TODO`
+
+**Masalah:** `apps/web/src/pages/dashboard.tsx:31` hardcoded `value: 0` untuk
+"Jobs Tracked".
+
+**Scope:** tambah endpoint stats (mis. `GET /api/stats`) berisi:
+- total job aktif,
+- jumlah application per status,
+- jumlah source sehat/tidak sehat,
+- jumlah CV variant.
+Ganti angka hardcoded dan tampilkan loading/error state.
+
+**Acceptance:**
+- [ ] Tidak ada angka hardcoded.
+- [ ] Stats berubah setelah ingest/apply.
+- [ ] Ada test query stats.
+
+---
+
+### JH-024 — Jobs page: URL asli, coverage, detail tailor
+
+**Status:** `TODO`
+
+**Masalah:**
+- Link eksternal memakai Google Search, bukan URL lowongan
+  (`apps/web/src/pages/jobs.tsx:195`).
+- Tailor hanya menampilkan toast `variantId`; coverage/violations tidak terlihat.
+- Belum ada pagination/shortlist coverage di UI.
+
+**Scope:**
+- Sertakan `url` di hasil search (join `job_source`).
+- Tombol "Open job" membuka URL asli (fallback ke Google hanya bila tidak ada).
+- Setelah tailor, tampilkan coverage, bucket kurang/lemah, violations, dan link
+  download (JH-021).
+- Tambah pagination atau "load more".
+
+**Acceptance:**
+- [ ] URL asli terbuka.
+- [ ] Hasil tailor menampilkan skor + violations.
+- [ ] Tidak ada regresi search/filter.
+
+---
+
+### JH-025 — Settings yang benar-benar menyimpan konfigurasi
+
+**Status:** `TODO`
+
+**Masalah:** `apps/web/src/pages/settings.tsx` hanya menampilkan info statis dan
+tombol refresh. Tidak ada penyimpanan preferensi.
+
+**Scope (pilih yang relevan):**
+- Preferensi pencarian default (keyword, lokasi, remote).
+- Konfigurasi LLM provider/model (tanpa menampilkan API key).
+- Webhook alert.
+- Manajemen CV (link ke JH-020).
+- Simpan ke tabel `app_user`/tabel settings baru.
+
+**Acceptance:**
+- [ ] Perubahan tersimpan dan bertahan setelah reload.
+- [ ] Secret tidak pernah dikirim ke browser.
+- [ ] Ada validasi input.
+
+---
+
+### JH-026 — Auth/CORS/rate-limit/PII hardening
+
+**Status:** `TODO`
+
+**Masalah:** API memakai `cors()` tanpa origin restriction, tidak ada auth,
+tidak ada rate limit, dan CV adalah PII (NFR-5). `ensureDefaultUser` membuat user
+dev otomatis.
+
+**Scope:**
+- API key/session sederhana via env (`API_TOKEN`) untuk endpoint mutasi.
+- CORS allowlist (`CORS_ORIGINS`).
+- Rate limit dasar (mis. per IP/token).
+- Batas ukuran upload CV dan sanitasi filename.
+- Jangan log isi CV/API key.
+
+**Acceptance:**
+- [ ] Endpoint mutasi menolak request tanpa token (kecuali dev mode eksplisit).
+- [ ] CORS hanya mengizinkan origin terdaftar.
+- [ ] Upload besar/berbahaya ditolak.
+- [ ] Dokumentasi env diperbarui.
+
+---
+
+### JH-027 — Sinkronkan README/compose/.env.example
+
+**Status:** `TODO`
+
+**Masalah:**
+- README menyebut service `app` dan `docker compose exec app ...`, tetapi
+  `docker-compose.yml` tidak punya service `app` (yang ada `api`, `worker`,
+  `web`).
+- README menyebut port `8080→3000`, compose memakai `3000:3000`.
+- README/handoff menyebut "jangan pakai Chromium", kode memakai Puppeteer.
+- `.env.example` memakai `LLM_PROVIDER`/`OLLAMA_HOST`, kode memakai
+  `LLM_BASE_URL`/`LLM_MODEL`.
+- Roadmap README belum menunjuk ke dokumen ini.
+
+**Scope:** perbaiki README, `.env.example`, dan tabel service agar sesuai dengan
+`docker-compose.yml` dan kode aktual. Tambahkan link ke `docs/04-roadmap.md`.
+
+**Acceptance:**
+- [ ] Semua perintah README bisa dijalankan apa adanya.
+- [ ] Tidak ada env var yang tidak dipakai kode.
+- [ ] Tabel service/port akurat.
+
+---
+
+## P2 — Kualitas & operasional
+
+### JH-030 — Smoke test browser + pilih Playwright/Puppeteer
+
+**Status:** `READY`
+
+**Tujuan:** memastikan browser automation benar-benar bisa jalan sebelum
+autofill dimulai.
+
+**Langkah:**
+- Verifikasi Chromium di image `mcr.microsoft.com/playwright` dan di host dev.
+- Tambah smoke test: buka halaman statis, isi input, screenshot.
+- Tentukan satu stack browser untuk renderer + autofill (lihat JH-015).
+- Dokumentasikan `CHROME_PATH`/`PUPPETEER_EXECUTABLE_PATH`.
+
+**Acceptance:**
+- [ ] Smoke test lulus di Docker.
+- [ ] Smoke test lulus (atau didokumentasikan sebagai Docker-only) di host.
+- [ ] Keputusan stack browser tercatat di dokumen ini/tech spec.
+
+---
+
+### JH-031 — Autofill adapter Greenhouse/Lever/Ashby
+
+**Status:** `BLOCKED` (butuh JH-030)
+
+**Scope:**
+- Adapter per ATS: deteksi form, mapping field dari master CV + `answers.json`.
+- Isi field yang dikenal; field tak dikenal dibiarkan kosong dan dilaporkan.
+- **Berhenti di halaman review; tidak pernah klik submit.**
+- Domain allowlist (greenhouse.io, lever.co, ashbyhq.com).
+- Simpan screenshot/log untuk audit.
+
+**Acceptance (FR-APPLY):**
+- [ ] Minimal 5 form terisi tanpa submit.
+- [ ] Field tak dikenal dilaporkan ke user.
+- [ ] Tidak ada auto-submit dalam kondisi apa pun.
+- [ ] Ada test dengan HTML fixture form.
+
+---
+
+### JH-032 — `answers.json` + editor jawaban form
+
+**Status:** `TODO`
+
+**Scope:**
+- Skema `answers.json` (work authorization, salary expectation, notice period,
+  relocation, dll).
+- Validasi Zod.
+- CLI/API/UI untuk edit.
+- Gunakan `application.answers` (kolom sudah ada).
+
+**Acceptance:**
+- [ ] Jawaban tersimpan dan dipakai autofill.
+- [ ] Jawaban kosong tidak diisi asal-asalan.
+- [ ] Ada test skema.
+
+---
+
+### JH-033 — Safety test autofill
+
+**Status:** `BLOCKED`
+
+**Scope:** test yang memastikan:
+- submit button tidak pernah diklik,
+- navigasi keluar domain diblokir,
+- field sensitif tidak diisi tanpa jawaban eksplisit,
+- screenshot review dibuat.
+
+**Acceptance:** semua test safety lulus dan menjadi gate CI.
+
+---
+
+### JH-040 — Eval set + harness regresi kualitas
+
+**Status:** `TODO`
+
+**Scope:**
+- Fixture 20 JD + 5 role + expected keyword/coverage.
+- Golden tailored CV untuk cek anti-fabrikasi.
+- Script `bun run eval` yang mencetak metrik:
+  - precision@10 shortlist,
+  - coverage calibration,
+  - jumlah violations,
+  - durasi.
+- Threshold regresi antar rilis.
+
+**Acceptance:**
+- [ ] Eval bisa dijalankan lokal/CI.
+- [ ] Hasil stabil dan tersimpan sebagai artifact.
+- [ ] Perubahan yang menurunkan kualitas terdeteksi.
+
+---
+
+### JH-041 — Monitoring: dashboard + alert rules
+
+**Status:** `TODO`
+
+**Masalah:** Prometheus `/metrics` dan webhook Slack sudah ada, tetapi belum ada
+scrape config, dashboard, atau alert rules.
+
+**Scope:**
+- Compose profile `monitoring` (Prometheus + Grafana) atau dokumentasi setup.
+- Dashboard: request rate/latency, connector health, queue depth, LLM cache hit.
+- Alert: connector degraded > 24 jam, queue gagal, API down.
+- Pastikan healthcheck terjadwal (lihat JH-003).
+
+**Acceptance:**
+- [ ] Metrics API ter-scrape.
+- [ ] Dashboard importable.
+- [ ] Alert rule teruji (minimal simulasi).
+
+---
+
+### JH-042 — Deploy/backup/runbook final
+
+**Status:** `TODO`
+
+**Scope:**
+- Perbaiki perintah deploy (lihat JH-027).
+- Strategi migration saat deploy.
+- Backup/restore Postgres.
+- Runbook: restart, cek health, rotasi token, rollback.
+- Dokumentasi Coolify bila masih dipakai.
+
+**Acceptance:**
+- [ ] `docker compose up -d --build` dari nol berhasil.
+- [ ] Backup/restore teruji.
+- [ ] Runbook bisa diikuti tanpa pengetahuan percakapan sebelumnya.
+
+---
+
+### JH-043 — Privasi: enkripsi PII at-rest + opt-in LLM
+
+**Status:** `TODO`
+
+**Masalah:** NFR-5 menyebut CV = PII, enkripsi at-rest, dan tidak dikirim ke LLM
+pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
+
+**Scope:**
+- Enkripsi kolom CV/fakta (pgcrypto atau application-level envelope encryption).
+- Flag opt-in sebelum mengirim CV ke LLM.
+- Redaction di log.
+- Dokumentasi data retention.
+
+**Acceptance:**
+- [ ] Data CV tidak tersimpan plaintext.
+- [ ] LLM tidak dipanggil tanpa opt-in.
+- [ ] Log tidak memuat isi CV/secret.
+
+---
+
+## Jebakan yang sudah diketahui (jangan diulang)
+
+1. **Typecheck palsu:** `tsc -b --dry` tidak memeriksa tipe. Perbaiki di JH-002.
+2. **`bun test packages/` gagal tanpa `bun install`:** error `mammoth`,
+   `puppeteer`, `@jh/llm`. Bukan bug kode.
+3. **Queue tanpa producer:** jangan menambah worker baru sebelum JH-003.
+4. **Dua stack browser:** renderer memakai Puppeteer, Docker memakai Playwright.
+   Selesaikan JH-015/JH-030 sebelum autofill.
+5. **`match_id` selalu null** saat apply (`use-cases.ts:166`). Perbaiki di JH-012.
+6. **Render menulis file lokal container:** web tidak bisa mengakses
+   `./var/artifacts`. Perbaiki di JH-021.
+7. **`cors()` terbuka + tanpa auth:** jangan deploy publik sebelum JH-026.
+8. **Migrasi 0002 di-skip default:** jangan asumsikan pgvector aktif.
+9. **README/compose tidak sinkron:** service `app` tidak ada; gunakan `api`.
+10. **Jangan commit `.env`, API key, atau isi CV.**
+
+---
+
+## Verifikasi cepat
+
+```bash
+# Setup
+bun install
+cp .env.example .env   # lalu isi DATABASE_URL
+
+# Database (pilih salah satu)
+bash scripts/pg-dev.sh start
+# atau: docker compose up -d db redis
+
+bun run cli migrate
+bun run cli stats
+bun run cli ingest --limit 50
+
+# Kualitas
+bun run typecheck
+bun test packages/
+bun test
+
+# Smoke API
+bun run apps/api/src/index.ts
+curl -s localhost:3000/health
+curl -s localhost:3000/api/jobs/search?query=backend
+```
+
+---
+
+## Progress log
+
+Tambahkan baris setiap kali task selesai atau berubah status.
+
+| Tanggal | Task | Perubahan | Bukti |
+|---|---|---|---|
+| 2026-10-19 | JH-001 | `bun install` dimulai | — |
+| 2026-10-19 | — | Roadmap dibuat dari audit repo | dokumen ini |

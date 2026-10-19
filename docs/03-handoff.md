@@ -1,5 +1,9 @@
 # Handoff — job-hooker (per 2026-10-07)
 
+> **Catatan (2026-10-19):** status di dokumen ini sudah stale. Backlog aktif dan
+> status terkini ada di [`docs/04-roadmap.md`](04-roadmap.md). Gunakan dokumen ini
+> untuk konteks historis dan daftar jebakan.
+
 Dokumen ini untuk **resume sesi besok**. Isi: apa yang sudah jadi & TERBUKTI jalan,
 apa yang setengah jalan, dan perintah persis untuk melanjutkan.
 

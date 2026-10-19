@@ -297,6 +297,8 @@ Current: **56 tests passing** (core, cv, tailor, renderer, matching, tracking).
 
 ## Roadmap Status
 
+Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`](docs/04-roadmap.md).
+
 | Phase | Feature | Status |
 |-------|---------|--------|
 | v0.1 | Ingest 4+ sources → Postgres | ✅ |
