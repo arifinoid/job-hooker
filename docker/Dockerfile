@@ -20,10 +20,29 @@ ENV PATH="/root/.bun/bin:${PATH}"
 
 WORKDIR /app
 
-# Copy package files first for better layer caching
+# Copy package files first for better layer caching.
+# Keep the workspace directory structure intact so Bun can link local packages.
 COPY package.json bun.lock ./
-COPY packages/*/package.json ./packages/
-COPY apps/*/package.json ./apps/
+COPY packages/connectors/package.json ./packages/connectors/
+COPY packages/core/package.json ./packages/core/
+COPY packages/cv/package.json ./packages/cv/
+COPY packages/db/package.json ./packages/db/
+COPY packages/fetcher/package.json ./packages/fetcher/
+COPY packages/llm/package.json ./packages/llm/
+COPY packages/matching/package.json ./packages/matching/
+COPY packages/pipeline/package.json ./packages/pipeline/
+COPY packages/queue/package.json ./packages/queue/
+COPY packages/renderer/package.json ./packages/renderer/
+COPY packages/tailor/package.json ./packages/tailor/
+COPY packages/tracking/package.json ./packages/tracking/
+COPY apps/api/package.json ./apps/api/
+COPY apps/cli/package.json ./apps/cli/
+COPY apps/web/package.json ./apps/web/
+COPY apps/worker/package.json ./apps/worker/
+
+# Playwright image already ships Chromium; do not let puppeteer download another copy.
+ENV PUPPETEER_SKIP_DOWNLOAD=true \
+    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 # Install dependencies (frozen lockfile for reproducibility)
 RUN bun install --frozen-lockfile
