@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { Layout } from '@/components/layout'
 import { Dashboard } from '@/pages/dashboard'
-import { Jobs } from '@/pages/jobs'
+import { Shortlist } from '@/pages/shortlist'
 import { Applications } from '@/pages/applications'
 import { Settings } from '@/pages/settings'
 
@@ -11,7 +11,7 @@ export function App() {
       <Route path="/" element={<Layout />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
-        <Route path="jobs" element={<Jobs />} />
+        <Route path="shortlist" element={<Shortlist />} />
         <Route path="applications" element={<Applications />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

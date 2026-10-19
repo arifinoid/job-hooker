@@ -7,6 +7,7 @@ import {
   Settings,
   Menu,
   X,
+  Search,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useToast } from '@/hooks/use-toast'
@@ -14,8 +15,8 @@ import { useToast } from '@/hooks/use-toast'
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Jobs', href: '/jobs', icon: Briefcase },
+  { name: 'Shortlist', href: '/shortlist', icon: Search },
   { name: 'Applications', href: '/applications', icon: FileText },
-  { name: 'Settings', href: '/settings', icon: Settings },
 ]
 
 export function Layout() {
