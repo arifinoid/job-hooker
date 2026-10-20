@@ -53,6 +53,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
+| JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DOING` | JH-002 |
 | JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
 | JH-021 | Wiring render/download + simpan `renders` | P1 | `TODO` | JH-015, JH-020 |
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
@@ -336,6 +337,43 @@ sesuai dengan kode.
 - [ ] Ada round-trip test: render → extract text → cek angka/konten tidak hilang.
 - [ ] Dokumentasi env browser diperbarui.
 - [ ] Tidak ada dua browser stack yang tidak disengaja.
+
+---
+
+### JH-016 — Parser CV: layout multi-baris (pengalaman/pendidikan)
+
+**Status:** `DOING` (2026-10-20) · **Prioritas:** P1
+
+**Masalah:** Master CV hanya mendeteksi 2 dari 6+ pengalaman dan pendidikan
+terbaca salah (institusi berisi tanggal, degree berisi kota). Tailored CV ikut
+kehilangan peran/fakta yang tidak pernah masuk master CV.
+
+**Root cause:**
+- `parseExperienceHeader` hanya menerima header ber-`|` dan menganggap bagian
+  pertama sebagai company. Layout PDF umum seperti `Company, Title Date | Location`
+  jadi menaruh seluruh header di `company` dan lokasi di `title`.
+- Header multi-baris (`Company` / `Title` / `Date` / `Location`) tidak dikenali,
+  sehingga semua peran setelah 2 pertama masuk sebagai bullet.
+- `parseEducationHeader` menerima baris `Location | Date` sebagai
+  `institution | degree`, sehingga institusi berisi tanggal.
+- Baris kosong ikut tersimpan sebagai fakta (`text: ""`).
+
+**Fix (2026-10-20):**
+- Parser mengenali tiga layout: pipe penuh, combined `Company, Title Date`, dan
+  multi-baris dengan lookahead ke baris tanggal.
+- Validasi title harus mengandung role keyword agar baris deskripsi tidak
+  dianggap company/title.
+- Pendidikan menggabungkan baris institusi di atas baris `Location | Date`.
+- Bullet kosong dibuang; fakta kosong tidak disimpan.
+- Regression test memakai layout PDF 6 pengalaman + 1 pendidikan.
+
+**Acceptance:**
+- [x] Semua pengalaman pada fixture multi-baris terdeteksi (6/6).
+- [x] Institusi pendidikan benar, bukan tanggal/lokasi.
+- [x] Bullet kosong tidak menjadi fakta.
+- [x] `bun test packages/cv` dan `bun run typecheck` lulus.
+- [ ] Re-upload CV asli → master CV versi baru mendeteksi semua pengalaman dan
+  pendidikan dengan benar.
 
 ---
 
