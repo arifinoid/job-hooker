@@ -9,6 +9,7 @@ import { jobsApi, applicationsApi } from '@/api'
 import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { POPULAR_LOCATIONS } from '@/lib/locations'
 import type { TailorResponse } from '@/types/api'
 
 export function Jobs() {
@@ -116,12 +117,12 @@ export function Jobs() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="">All</SelectItem>
-                  <SelectItem value="remote">Remote</SelectItem>
-                  <SelectItem value="san francisco">San Francisco</SelectItem>
-                  <SelectItem value="new york">New York</SelectItem>
-                  <SelectItem value="london">London</SelectItem>
-                  <SelectItem value="berlin">Berlin</SelectItem>
-                  <SelectItem value="singapore">Singapore</SelectItem>
+                  <SelectItem value="Remote">Remote</SelectItem>
+                  {POPULAR_LOCATIONS.map((loc) => (
+                    <SelectItem key={loc.value} value={loc.value}>
+                      {loc.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

@@ -15,6 +15,8 @@ import type {
   QueuedJob,
   SourceHealth,
   DashboardStats,
+  MasterCvSummary,
+  CvUploadResult,
 } from '@/types/api'
 
 const instance = axios.create({
@@ -78,6 +80,22 @@ export const applicationsApi = {
 export const ingestApi = {
   run: (data: IngestRequest) =>
     api.post<{ data: IngestResult | QueuedJob }>('/ingest', data),
+}
+
+export const cvApi = {
+  current: () => api.get<{ data: MasterCvSummary | null }>('/cv'),
+  upload: async (file: File): Promise<{ data: CvUploadResult }> => {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch('/api/cv', { method: 'POST', body: form })
+    const payload = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      throw new Error(
+        (payload as { error?: string }).error || `Upload gagal (HTTP ${res.status})`
+      )
+    }
+    return payload as { data: CvUploadResult }
+  },
 }
 
 export const statsApi = {

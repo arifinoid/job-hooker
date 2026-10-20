@@ -109,6 +109,21 @@ export interface IngestRequest {
   dryRun?: boolean
 }
 
+export interface MasterCvSummary {
+  id: string
+  version: number
+  sourceKind: string
+  name: string
+  email: string | null
+  experience: number
+  skills: number
+  facts: number
+}
+
+export interface CvUploadResult extends MasterCvSummary {
+  warnings: string[]
+}
+
 export interface DashboardStats {
   jobs: number
   applications: Record<string, number>

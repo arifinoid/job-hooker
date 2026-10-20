@@ -25,8 +25,15 @@ import {
   updateApplication,
   countApplicationsByStatus,
 } from "@jh/tracking";
-import { findJobForTailoring, ensureDefaultUser } from "@jh/db";
-import { sourceHealth } from "@jh/db";
+import {
+  findJobForTailoring,
+  ensureDefaultUser,
+  currentMasterCv,
+  factsForMasterCv,
+  saveMasterCv,
+  sourceHealth,
+} from "@jh/db";
+import { extractDocument, parseCv } from "@jh/cv";
 import type {
   SearchJobsInput,
   SearchJobsOutput,
@@ -41,6 +48,8 @@ import type {
   IngestJobsOutput,
   SourceHealthOutput,
   DashboardStatsOutput,
+  MasterCvSummaryOutput,
+  CvUploadOutput,
 } from "../domain/types";
 
 /** Search jobs via FTS */
@@ -326,5 +335,82 @@ export async function getDashboardStatsUseCase(sql: Sql): Promise<DashboardStats
       unhealthy: health.length - healthy,
     },
     variants: Number(variantRows[0]?.n ?? 0),
+  };
+}
+/** Raised when an uploaded CV cannot be parsed into a usable master CV. */
+export class CvParseError extends Error {
+  override name = "CvParseError";
+  constructor(
+    message: string,
+    readonly warnings: string[] = []
+  ) {
+    super(message);
+  }
+}
+
+/** Get the current master CV summary (null when the user has not uploaded one). */
+export async function getMasterCvSummaryUseCase(
+  sql: Sql,
+  userId: string
+): Promise<MasterCvSummaryOutput | null> {
+  const master = await currentMasterCv(sql, userId);
+  if (!master) return null;
+  const facts = await factsForMasterCv(sql, master.id);
+  return {
+    id: master.id,
+    version: master.version,
+    sourceKind: master.sourceKind,
+    name: master.data.contact?.name ?? "",
+    email: master.data.contact?.email ?? null,
+    experience: master.data.experience?.length ?? 0,
+    skills: master.data.skills?.length ?? 0,
+    facts: facts.length,
+  };
+}
+
+/** Parse an uploaded PDF/DOCX/JSON/TXT CV and store it as the current master CV. */
+export async function parseCvUploadUseCase(
+  sql: Sql,
+  userId: string,
+  input: { bytes: Uint8Array; filename: string }
+): Promise<CvUploadOutput> {
+  let doc: Awaited<ReturnType<typeof extractDocument>>;
+  try {
+    doc = await extractDocument(input.bytes, input.filename);
+  } catch (err) {
+    throw new CvParseError(
+      err instanceof Error ? err.message : "Gagal membaca berkas CV"
+    );
+  }
+
+  const parsed = parseCv(doc.text, doc.kind);
+  if (!parsed.parseable) {
+    throw new CvParseError(
+      "CV tidak bisa diparse menjadi master CV. Coba PDF/DOCX dengan teks yang bisa dipilih.",
+      parsed.warnings
+    );
+  }
+
+  const saved = await saveMasterCv(sql, userId, parsed.masterCv, doc.kind, {
+    sourcePath: input.filename,
+    facts: parsed.facts.map((fact) => ({
+      kind: fact.kind,
+      text: fact.text,
+      entities: fact.entities,
+      numbers: fact.numbers,
+      provenance: fact.provenance as unknown as Record<string, unknown>,
+    })),
+  });
+
+  return {
+    id: saved.id,
+    version: saved.version,
+    sourceKind: doc.kind,
+    name: parsed.masterCv.contact.name,
+    email: parsed.masterCv.contact.email ?? null,
+    experience: parsed.masterCv.experience.length,
+    skills: parsed.masterCv.skills.length,
+    facts: saved.factsCount,
+    warnings: parsed.warnings,
   };
 }

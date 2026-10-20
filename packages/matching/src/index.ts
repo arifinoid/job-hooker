@@ -28,12 +28,15 @@ export interface SearchOptions {
 
 export async function searchJobs(sql: Sql, options: SearchOptions): Promise<SearchResult[]> {
   const limit = options.limit ?? 20;
+  const query = options.query.trim();
   const conditions: string[] = ["j.is_active"];
   const params: (string | number | boolean | string[])[] = [];
 
-  // Full-text search on title + description
-  conditions.push(`j.search @@ plainto_tsquery('english', $${params.length + 1})`);
-  params.push(options.query);
+  // Empty query + filters should still browse (e.g. remote-only), not error.
+  if (query) {
+    conditions.push(`j.search @@ plainto_tsquery('english', $${params.length + 1})`);
+    params.push(query);
+  }
 
   if (options.seniority?.length) {
     conditions.push(`j.seniority = ANY($${params.length + 1})`);
@@ -54,7 +57,7 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
            c.name AS company,
            (SELECT string_agg(DISTINCT source, ',') FROM job_source js WHERE js.job_id = j.id) AS source,
            (SELECT url FROM job_source js WHERE js.job_id = j.id ORDER BY first_seen_at LIMIT 1) AS url,
-           ts_rank_cd(j.search, plainto_tsquery('english', $1)) AS rank
+           ${query ? "ts_rank_cd(j.search, plainto_tsquery('english', $1))" : "0"} AS rank
     FROM job j
     LEFT JOIN company c ON c.id = j.company_id
     WHERE ${whereClause}
