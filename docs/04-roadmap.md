@@ -65,7 +65,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-025 | Settings yang benar-benar menyimpan konfigurasi | P3 | `TODO` | JH-023 |
 | JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `TODO` | JH-002 |
 | JH-027 | Sinkronkan README/compose/.env.example | P2 | `DONE` | — |
-| JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `READY` | JH-001 |
+| JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `DOING` | JH-001 |
 | JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `BLOCKED` | JH-030, JH-014 |
 | JH-032 | `answers.json` + editor jawaban form | P3 | `TODO` | JH-031 |
 | JH-033 | Safety test autofill (review-only, no submit) | P3 | `BLOCKED` | JH-031 |
@@ -122,7 +122,7 @@ install selesai.
 
 ### JH-002 — Perbaiki typecheck & dependency workspace
 
-**Status:** `READY`
+**Status:** `DOING`
 
 **Masalah:**
 - Root script `package.json` memakai
@@ -147,7 +147,7 @@ install selesai.
 
 ### JH-003 — Producer + scheduler BullMQ
 
-**Status:** `READY`
+**Status:** `DOING`
 
 **Masalah:** `apps/worker/src/index.ts` membuat `Queue` untuk
 `ingest/enrich/tailor/healthcheck`, tetapi **tidak ada kode yang memanggil
@@ -175,7 +175,7 @@ menunggu job yang tidak pernah datang.
 
 ### JH-004 — CI dengan service Postgres/Redis
 
-**Status:** `READY`
+**Status:** `DOING`
 
 **Masalah:** `.github/workflows/ci.yml` hanya `bun install`, typecheck, dan
 `bun test` tanpa service DB/Redis. Test integrasi tidak mungkin jalan.
@@ -613,7 +613,7 @@ dev otomatis.
 
 ### JH-030 — Smoke test browser + pilih Playwright/Puppeteer
 
-**Status:** `READY`
+**Status:** `DOING`
 
 **Tujuan:** memastikan browser automation benar-benar bisa jalan sebelum
 autofill dimulai.
