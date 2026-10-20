@@ -69,6 +69,8 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-041 | Monitoring: dashboard + alert rules | P3 | `TODO` | JH-003 |
 | JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `TODO` | JH-026 |
+| JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `TODO` | JH-002 |
+| JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
 
 ---
 
@@ -692,6 +694,54 @@ pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
 - [ ] Data CV tidak tersimpan plaintext.
 - [ ] LLM tidak dipanggil tanpa opt-in.
 - [ ] Log tidak memuat isi CV/secret.
+
+---
+
+### JH-044 — Refactor nested if/ternary → `ts-pattern`
+
+**Status:** `TODO` · **Prioritas:** P3 (low)
+
+**Masalah:** Beberapa alur memakai nested `if`/ternary yang makin sulit dibaca
+saat cabang bertambah (mis. pemilihan format render, mapping error API, dan
+kondisi UI hasil tailor).
+
+**Scope:**
+- Audit hotspot dulu; jangan refactor seluruh repo.
+- Tambah dependency [`ts-pattern`](https://github.com/gvergnaud/ts-pattern) di
+  workspace yang membutuhkan.
+- Ganti hanya cabang yang benar-benar lebih jelas sebagai `match(...).with(...)`.
+  `if` sederhana tetap `if`.
+- Tidak mengubah behavior, pesan error, atau bentuk response.
+
+**Acceptance:**
+- [ ] `ts-pattern` masuk dependency + lockfile.
+- [ ] Minimal 3 hotspot refactor dengan diff mudah direview.
+- [ ] `bun run typecheck` dan `bun test packages/` lulus tanpa perubahan output.
+- [ ] Konvensi singkat dicatat di `docs/02-tech-spec.md`.
+
+---
+
+### JH-045 — Onboarding guide tour
+
+**Status:** `TODO` · **Prioritas:** P3 (low)
+
+**Tujuan:** user baru paham alur end-to-end tanpa harus baca README:
+upload CV → cari/ingest lowongan → tailor → download → apply/track.
+
+**Scope:**
+- Tour first-run dengan step highlight: Settings → Master CV, pencarian/filter
+  Jobs, tombol Tailor, tombol download PDF/DOCX, lalu Apply + tracking.
+- Bisa `Next`, `Skip`, dan dijalankan ulang dari tombol **Tour** di Settings/Help.
+- Simpan status selesai di `localStorage`; jangan tampil terus-menerus.
+- Library ringan (mis. driver.js) atau implementasi custom; hindari dependency
+  besar bila tidak perlu.
+- Aksesibel keyboard, tidak memblokir interaksi setelah skip.
+
+**Acceptance:**
+- [ ] Tour muncul untuk user baru dan bisa di-skip.
+- [ ] Bisa di-replay dari UI.
+- [ ] Step tidak rusak saat elemen target belum ada (mis. belum punya CV).
+- [ ] Berjalan di desktop dan mobile.
 
 ---
 
