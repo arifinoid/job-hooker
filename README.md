@@ -38,7 +38,7 @@ docker compose exec api bun run cli ingest --limit 100
 - Bun 1.4+
 - PostgreSQL 17 with pgvector extension
 - Redis 7
-- curl-impersonate (for Bayt/Indeed connectors)
+- curl-impersonate (for the Bayt connector)
 
 ```bash
 # Install curl-impersonate (NixOS)
@@ -70,7 +70,7 @@ bun run cli ingest --limit 200
 DATABASE_URL=postgres://postgres:password@localhost:5432/jobhooker
 REDIS_URL=redis://localhost:6379
 
-# curl-impersonate (REQUIRED for Bayt/Indeed)
+# curl-impersonate (REQUIRED for Bayt)
 CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 
 # Job board tokens (optional - connector skipped if empty)
@@ -134,7 +134,10 @@ bun run cli search "backend engineer" --seniority=senior,lead --remote --limit 1
 
 ### CV Management
 ```bash
-# Parse CV → master CV + atomic facts
+# Web UI: Settings → Master CV → Upload & Parse
+# Supports PDF/DOCX/JSON/TXT, max 10 MB. Upload creates a new master CV version.
+
+# Parse CV via CLI → master CV + atomic facts
 bun run cli cv parse <file.pdf|docx|json>
 
 # Gap report: CV vs job keywords
@@ -198,8 +201,8 @@ bun run cli sources
 packages/
   core/          Domain types, normalization
   fetcher/       HTTP layer: plain | impersonate | browser
-  connectors/    12 connectors (Greenhouse, Lever, Ashby, SmartRecruiters, Bayt, remote boards)
-  db/            Drizzle ORM, migrations, repositories
+  connectors/    14 connectors (Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Glints, Bayt, remote boards)
+  db/            postgres.js, migrations, repositories
   cv/            PDF/DOCX parsing, keyword extraction, linting
   tailor/        Fact selection, LLM rewrite, deterministic verifier
   renderer/      PDF (Playwright), DOCX (docx lib), TXT + round-trip lint
@@ -267,7 +270,7 @@ docker compose exec redis redis-cli ping
 
 ---
 
-## Supported Job Sources (12)
+## Supported Job Sources (14)
 
 | Source | Type | Auth | Notes |
 |--------|------|------|-------|
@@ -275,7 +278,9 @@ docker compose exec redis redis-cli ping
 | Ashby | ATS API | Org slug | `ASHBY_ORGS` |
 | Lever | ATS API | Company slug | `LEVER_SLUGS` |
 | SmartRecruiters | ATS API | Company ID | `SMARTRECRUITERS_IDS` |
-| Bayt | HTML (impersonate) | None | `BAYT_COUNTRIES`, requires curl-impersonate |
+| LinkedIn | Public guest API/HTML | None | Guest search + per-job description fetch |
+| Glints | Next.js HTML | None | Parses `__NEXT_DATA__`; Indonesia/SEA |
+| Bayt | HTML (impersonate) | None | `BAYT_COUNTRIES`, `safari15_5` profile, location→country mapping |
 | RemoteOK | Aggregator | None | Public RSS |
 | Remotive | Aggregator | None | Public API |
 | Arbeitnow | Aggregator | None | Public API |
@@ -302,7 +307,7 @@ bun test packages/tracking
 bun run typecheck
 ```
 
-Current: **56 tests passing** (core, cv, tailor, renderer, matching, tracking).
+Current: **65 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors).
 
 ---
 
