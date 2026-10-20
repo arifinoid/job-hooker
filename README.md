@@ -308,7 +308,7 @@ bun test packages/tracking
 bun run typecheck
 ```
 
-Current: **65 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors).
+Current: **68 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors).
 
 ---
 

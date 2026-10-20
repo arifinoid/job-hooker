@@ -1,5 +1,8 @@
 # 04 — Roadmap Kerja Job Hooker
 
+> **Milestone 2026-10-20:** aplikasi perdana terkirim — **Caspar Health,
+> Senior Fullstack Engineer (Arbeitnow)** — memakai tailored CV dari halaman Jobs.
+>
 > **Status per 2026-10-20.** Dokumen ini adalah backlog kanban resmi untuk pekerjaan
 > yang belum selesai. Temuan berasal dari audit repo + `docs/03-handoff.md`.
 > `docs/03-handoff.md` tetap berguna untuk konteks historis dan jebakan, tetapi
@@ -53,6 +56,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
+| JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DONE` | JH-002 |
 | JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
 | JH-021 | Wiring render/download + simpan `renders` | P1 | `DOING` | JH-015, JH-020 |
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
@@ -338,6 +342,53 @@ sesuai dengan kode.
 - [ ] Ada round-trip test: render → extract text → cek angka/konten tidak hilang.
 - [ ] Dokumentasi env browser diperbarui.
 - [ ] Tidak ada dua browser stack yang tidak disengaja.
+
+---
+
+### JH-016 — Parser CV: layout multi-baris (pengalaman/pendidikan)
+
+**Status:** `DONE` (2026-10-20) · **Prioritas:** P1
+
+**Masalah:** Master CV hanya mendeteksi 2 dari 6+ pengalaman dan pendidikan
+terbaca salah (institusi berisi tanggal, degree berisi kota). Tailored CV ikut
+kehilangan peran/fakta yang tidak pernah masuk master CV.
+
+**Root cause:**
+- `parseExperienceHeader` hanya menerima header ber-`|` dan menganggap bagian
+  pertama sebagai company. Layout PDF umum seperti `Company, Title Date | Location`
+  jadi menaruh seluruh header di `company` dan lokasi di `title`.
+- Header multi-baris (`Company` / `Title` / `Date` / `Location`) tidak dikenali,
+  sehingga semua peran setelah 2 pertama masuk sebagai bullet.
+- `parseEducationHeader` menerima baris `Location | Date` sebagai
+  `institution | degree`, sehingga institusi berisi tanggal.
+- Ekstraksi PDF menyisipkan baris kosong di antara setiap baris. Lookahead
+  multi-baris hanya 4 baris, jadi header seperti eFishery terlewat dan masuk
+  sebagai bullet.
+- Baris kosong ikut tersimpan sebagai fakta (`text: ""`), dan email dengan
+  spasi di sekitar `@` tidak terdeteksi.
+
+**Fix (2026-10-20):**
+- Parser mengenali tiga layout: pipe penuh, combined `Company, Title Date`, dan
+  multi-baris dengan lookahead ke baris tanggal.
+- Baris kosong hasil ekstraksi PDF dibuang sebelum lookahead.
+- Validasi title harus mengandung role keyword agar baris deskripsi tidak
+  dianggap company/title.
+- Pendidikan menggabungkan baris institusi di atas baris `Location | Date`,
+  termasuk gelar yang menempel/terpotong antar baris.
+- Email dinormalisasi dari `nama @domain` menjadi `nama@domain`.
+- Bullet kosong dibuang; fakta kosong tidak disimpan.
+- Regression test memakai layout PDF 6 pengalaman + 1 pendidikan, termasuk
+  varian dengan baris kosong.
+
+**Acceptance:**
+- [x] Semua pengalaman pada fixture multi-baris terdeteksi (6/6).
+- [x] Parse langsung file CV asli mendeteksi 6/6 pengalaman, pendidikan benar,
+  dan email terisi.
+- [x] Institusi pendidikan benar, bukan tanggal/lokasi.
+- [x] Bullet kosong tidak menjadi fakta.
+- [x] `bun test packages/cv` dan `bun run typecheck` lulus.
+- [x] Re-upload CV asli lewat API setelah image baru → master CV v3 mendeteksi
+  6/6 pengalaman, pendidikan benar, dan email terisi.
 
 ---
 
@@ -827,3 +878,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | — | PR #8: connector LinkedIn + Glints, hardening Bayt, location presets, empty-query search, fix JSONB double-encoding | commit `57128bb`; `bun test packages/` 65 pass |
 | 2026-10-20 | — | Rebuild image `api`/`web`/`worker`, smoke Docker + web proxy | `bun run typecheck`; manual smoke |
 | 2026-10-20 | JH-021 | Partial: download PDF/DOCX in-memory, gap keywords, Apply menyimpan `variantId`; metadata `renders` belum | `GET /api/variants/:id/render/:format`; smoke PDF 2.6 KB + DOCX 8.5 KB |
+| 2026-10-20 | JH-016 | Parser `0.2.0`: layout multi-baris, baris kosong hasil ekstraksi PDF, pendidikan, email; CV asli 6/6 pengalaman → master CV v3 | `bun test packages/` 68 pass; PR #12 |
+| 2026-10-20 | JH-021 | Perbaiki 404 download setelah tailor: merge PR #10 ke image API yang lama, rebuild container | PDF 200 (4.6 KB), DOCX 200 (9.8 KB) |
+| 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
+| 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |

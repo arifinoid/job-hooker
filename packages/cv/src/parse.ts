@@ -18,7 +18,7 @@ import type {
 } from "@jh/core";
 import type { SourceKind } from "./extract.ts";
 
-export const PARSER_VERSION = "0.1.0";
+export const PARSER_VERSION = "0.2.0";
 
 export interface ParseOptions {
   now?: Date;
@@ -124,7 +124,8 @@ export function splitSections(text: string): Sections {
 }
 
 function extractContact(header: string[]): Contact {
-  const blob = header.join("\n");
+  // PDF kadang memberi spasi di sekitar "@".
+  const blob = header.join("\n").replace(/\s*@\s*/g, "@");
   const email = EMAIL_RE.exec(blob)?.[0];
   const links = [...blob.matchAll(URL_RE)].map((m) => m[0]);
   const withoutEmailAndLinks = blob.replace(EMAIL_RE, " ").replace(URL_RE, " ");
@@ -143,46 +144,276 @@ function extractContact(header: string[]): Contact {
   };
 }
 
-/** Header pengalaman: "Acme Corp | Senior Backend Engineer | Dubai | 2021 - Present" */
-function parseExperienceHeader(line: string): Experience | null {
-  const parts = line.split("|").map((p) => p.trim()).filter(Boolean);
-  if (parts.length < 2) return null;
-  const [company, title, ...rest] = parts;
-  if (!company || !title) return null;
-  let start: string | undefined;
-  let end: string | null | undefined;
-  let location: string | undefined;
-
-  const dateMatch = DATE_RANGE_RE.exec(rest.join(" "));
-  if (dateMatch) {
-    start = parseMonthYear(dateMatch[1]!);
-    end = isPresent(dateMatch[2]!) ? null : parseMonthYear(dateMatch[2]!);
-  } else {
-    // Mungkin tanggal ada menempel di title/company.
-    const alt = DATE_RANGE_RE.exec(line);
-    if (alt) {
-      start = parseMonthYear(alt[1]!);
-      end = isPresent(alt[2]!) ? null : parseMonthYear(alt[2]!);
-    }
-  }
-  // Lokasi = bagian yang bukan tanggal.
-  location = rest.find((p) => !DATE_RANGE_RE.test(p) && p.length > 1);
-  return { company, title, location, start, end, bullets: [] };
+interface DateHit {
+  start?: string;
+  end?: string | null;
+  before: string;
+  after: string;
 }
 
-function parseEducationHeader(line: string): Education | null {
+function findDateRange(line: string): DateHit | null {
+  const match = DATE_RANGE_RE.exec(line);
+  if (!match || match.index === undefined) return null;
+  return {
+    start: parseMonthYear(match[1]!),
+    end: isPresent(match[2]!) ? null : parseMonthYear(match[2]!),
+    before: line.slice(0, match.index).trim(),
+    after: line.slice(match.index + match[0].length).trim(),
+  };
+}
+
+function cleanLabel(value: string): string {
+  return value
+    .replace(/^[\s|,;:–—-]+/, "")
+    .replace(/[\s|,;:–—-]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const ROLE_RE =
+  /\b(?:engineer|developer|manager|analyst|consultant|lead|architect|designer|intern|specialist|director|officer|programmer|administrator|scientist|mentor|founder|owner|head|supervisor|coordinator|qa|devops|sre|teacher|lecturer)\b/i;
+const INSTITUTION_RE =
+  /\b(?:university|universitas|institute|institut|college|school|politeknik|polytechnic|academy|akademi)\b/i;
+const DEGREE_RE =
+  /\b(?:bachelor|master|doctor|phd|sarjana|magister|diploma|s1|s2|s3|b\.?sc|m\.?sc|b\.?eng|m\.?eng|associate)\b/i;
+
+/** "Acme, Senior Engineer" / "Acme — Senior Engineer" / "Acme at Senior Engineer" */
+function splitCompanyTitle(text: string): [string, string] | null {
+  const cleaned = cleanLabel(text);
+  if (!cleaned) return null;
+
+  const comma = cleaned.indexOf(",");
+  if (comma > 0) {
+    const company = cleanLabel(cleaned.slice(0, comma));
+    const title = cleanLabel(cleaned.slice(comma + 1));
+    if (company && title) return [company, title];
+  }
+
+  const dash = /\s+[–—-]\s+/.exec(cleaned);
+  if (dash?.index !== undefined && dash.index > 0) {
+    const company = cleanLabel(cleaned.slice(0, dash.index));
+    const title = cleanLabel(cleaned.slice(dash.index + dash[0].length));
+    if (company && title) return [company, title];
+  }
+
+  const at = /\s+(?:at|@)\s+/i.exec(cleaned);
+  if (at?.index !== undefined && at.index > 0) {
+    const company = cleanLabel(cleaned.slice(0, at.index));
+    const title = cleanLabel(cleaned.slice(at.index + at[0].length));
+    if (company && title) return [company, title];
+  }
+
+  return [cleaned, ""];
+}
+
+/** Baris lokasi biasanya "Jakarta, Indonesia (Hybrid)" atau "Remote". */
+function looksLikeLocation(line: string | undefined): boolean {
+  if (!line) return false;
+  const text = line.trim();
+  if (!text || isBullet(text) || findDateRange(text)) return false;
+  if (ROLE_RE.test(text) || INSTITUTION_RE.test(text)) return false;
+  if (/\b(?:remote|hybrid|on-?site)\b/i.test(text)) return true;
+  if (/^[A-Z][A-Za-z .'-]{1,40},\s*[A-Z]/.test(text)) return true;
+  return /^(?:indonesia|singapore|malaysia|vietnam|thailand|philippines|india|japan|south korea|australia|usa|united states|uk|germany|netherlands|uae|dubai|saudi arabia|qatar)$/i.test(
+    text,
+  );
+}
+
+function experienceFromParts(
+  company: string,
+  title: string,
+  hit: DateHit | null,
+  location?: string,
+): Experience | null {
+  if (!company || !title) return null;
+  const cleanedLocation = cleanLabel(location ?? "");
+  return {
+    company: cleanLabel(company),
+    title: cleanLabel(title),
+    location: cleanedLocation || undefined,
+    start: hit?.start,
+    end: hit?.end,
+    bullets: [],
+  };
+}
+
+/** "Acme Corp | Senior Backend Engineer | Dubai | 2021 - Present" */
+function parseExperiencePipe(line: string): Experience | null {
+  if (!line.includes("|")) return null;
   const parts = line.split("|").map((p) => p.trim()).filter(Boolean);
   if (parts.length < 2) return null;
-  const [institution, degree, ...rest] = parts;
-  if (!institution || !degree) return null;
-  const dateMatch = DATE_RANGE_RE.exec(line);
+
+  const wholeHit = findDateRange(line);
+  const firstHit = findDateRange(parts[0]!);
+
+  // Layout hasil ekstraksi PDF: "Company, Title March 2026 – Present | Jakarta"
+  if (firstHit) {
+    const split = splitCompanyTitle(firstHit.before);
+    if (!split?.[1]) return null;
+    const location = cleanLabel(firstHit.after) || parts.slice(1).find((p) => !findDateRange(p));
+    return experienceFromParts(split[0], split[1], firstHit, location);
+  }
+
+  const [company, rawTitle, ...rest] = parts;
+  if (!company || !rawTitle) return null;
+
+  const titleHit = findDateRange(rawTitle);
+  const title = titleHit ? cleanLabel(titleHit.before) : rawTitle;
+  const hit = findDateRange(rest.join(" ")) ?? wholeHit;
+  const location = rest.find((p) => !findDateRange(p) && p.length > 1);
+  return experienceFromParts(company, title, hit, location);
+}
+
+/** "Jubelio, Full-stack Engineer June 2020 – September 2021" */
+function parseExperienceCombined(line: string): Experience | null {
+  if (line.includes("|")) return null;
+  const hit = findDateRange(line);
+  if (!hit || !hit.before) return null;
+  const split = splitCompanyTitle(hit.before);
+  if (!split?.[1]) return null;
+  return experienceFromParts(split[0], split[1], hit, hit.after);
+}
+
+interface ExperienceMatch {
+  experience: Experience;
+  consumed: number;
+}
+
+/** Layout multi-baris: company / title / date / location. */
+function parseExperienceMultiline(lines: string[], start: number): ExperienceMatch | null {
+  const limit = Math.min(lines.length, start + 4);
+  for (let dateIndex = start + 1; dateIndex < limit; dateIndex++) {
+    const hit = findDateRange(lines[dateIndex]!.trim());
+    if (!hit) continue;
+
+    const pre = lines.slice(start, dateIndex).map((l) => l.trim()).filter(Boolean);
+    if (pre.length === 0) return null;
+
+    let company: string;
+    let title: string;
+    if (pre.length >= 2) {
+      company = pre[0]!;
+      title = pre[1]!;
+      if (pre.length === 2 && looksLikeLocation(pre[1]!)) {
+        const split = splitCompanyTitle(pre[0]!);
+        if (!split?.[1]) return null;
+        [company, title] = split;
+      }
+    } else {
+      const split = splitCompanyTitle(pre[0]!);
+      if (!split?.[1]) return null;
+      [company, title] = split;
+    }
+
+    // Jangan menelan baris deskripsi sebagai company/title.
+    if (!ROLE_RE.test(title)) return null;
+
+    let location = hit.after || undefined;
+    let consumed = dateIndex - start + 1;
+    const next = lines[dateIndex + 1]?.trim();
+    if (!location && looksLikeLocation(next)) {
+      location = next;
+      consumed++;
+    }
+    const experience = experienceFromParts(company, title, hit, location);
+    return experience ? { experience, consumed } : null;
+  }
+  return null;
+}
+
+function parseEducationPipe(line: string): Education | null {
+  if (!line.includes("|")) return null;
+  const parts = line.split("|").map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+
+  const wholeHit = findDateRange(line);
+  // Baris tanggal/lokasi tanpa nama institusi — biarkan parser multi-baris
+  // menggabungkannya dengan baris institusi di atasnya.
+  if (findDateRange(parts[0]!)) return null;
+
+  const [institution, ...rest] = parts;
+  if (!institution) return null;
+  const details = rest.filter((p) => !findDateRange(p));
+  const degreeLine = details[0];
+  const fieldLine = details[1];
+
   return {
-    institution,
-    degree: degree.split(/\s+/)[0],
-    field: degree.split(/\s+/).slice(1).join(" ") || undefined,
-    start: dateMatch ? parseMonthYear(dateMatch[1]!) : undefined,
-    end: dateMatch && !isPresent(dateMatch[2]!) ? parseMonthYear(dateMatch[2]!) : undefined,
+    institution: cleanLabel(institution),
+    degree: degreeLine ? cleanLabel(degreeLine).split(/\s+/)[0] : undefined,
+    field: degreeLine
+      ? cleanLabel(degreeLine).split(/\s+/).slice(1).join(" ") || fieldLine
+      : undefined,
+    start: wholeHit?.start,
+    end: wholeHit?.end ?? undefined,
   };
+}
+
+interface EducationMatch {
+  education: Education;
+  consumed: number;
+}
+
+function parseEducationMultiline(lines: string[], start: number): EducationMatch | null {
+  const limit = Math.min(lines.length, start + 4);
+  for (let dateIndex = start; dateIndex < limit; dateIndex++) {
+    const hit = findDateRange(lines[dateIndex]!.trim());
+    if (!hit) continue;
+
+    const pre = lines.slice(start, dateIndex).map((l) => l.trim()).filter(Boolean);
+    if (pre.length === 0) {
+      // Beberapa PDF menaruh tanggal/lokasi di atas nama institusi.
+      const next = lines[dateIndex + 1]?.trim();
+      if (!next || findDateRange(next) || !INSTITUTION_RE.test(next)) return null;
+      return {
+        education: {
+          institution: cleanLabel(next),
+          start: hit.start,
+          end: hit.end ?? undefined,
+        },
+        consumed: dateIndex - start + 2,
+      };
+    }
+
+    const institutionLine =
+      pre.find((l) => INSTITUTION_RE.test(l)) ??
+      pre.find((l) => !looksLikeLocation(l) && !DEGREE_RE.test(l)) ??
+      pre[0];
+    if (!institutionLine) return null;
+
+    // "University of Brawijaya , Bachelor of Applied" — gelar bisa menempel
+    // di baris institusi, lanjutannya ada di baris berikutnya.
+    const comma = institutionLine.indexOf(",");
+    const afterComma = comma > 0 ? cleanLabel(institutionLine.slice(comma + 1)) : "";
+    const inlineDegree = DEGREE_RE.test(afterComma) ? afterComma : undefined;
+    const institution = inlineDegree
+      ? cleanLabel(institutionLine.slice(0, comma))
+      : cleanLabel(institutionLine);
+
+    const degreeContinuation = pre.find(
+      (l) => l !== institutionLine && !looksLikeLocation(l) && l.trim().length > 0,
+    );
+    const extra = lines[dateIndex]!
+      .split("|")
+      .map((p) => p.trim())
+      .filter((p) => p && !findDateRange(p));
+    const degreeText =
+      [inlineDegree, degreeContinuation].filter(Boolean).join(" ").trim() ||
+      extra.find((p) => DEGREE_RE.test(p));
+
+    return {
+      education: {
+        institution,
+        degree: degreeText ? cleanLabel(degreeText).split(/\s+/)[0] : undefined,
+        field: degreeText
+          ? cleanLabel(degreeText).split(/\s+/).slice(1).join(" ") || undefined
+          : undefined,
+        start: hit.start,
+        end: hit.end ?? undefined,
+      },
+      consumed: dateIndex - start + 1,
+    };
+  }
+  return null;
 }
 
 function parseJsonResume(raw: unknown): ParseResult | null {
@@ -297,27 +528,73 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
 
   const experience: Experience[] = [];
   let currentExp: Experience | null = null;
-  for (const line of sections.experience ?? []) {
-    if (isBullet(line)) {
-      if (currentExp) currentExp.bullets.push(stripBullet(line));
-      else warnings.push(`Bullet tanpa header pengalaman: "${line.slice(0, 40)}…"`);
+  // Ekstraksi PDF sering menyisipkan baris kosong di antara setiap baris.
+  // Buang supaya header multi-baris tetap berjarak dekat saat di-lookahead.
+  const experienceLines = (sections.experience ?? []).filter((l) => l.trim().length > 0);
+  for (let i = 0; i < experienceLines.length; ) {
+    const line = experienceLines[i]!.trim();
+    if (!line) {
+      i++;
       continue;
     }
-    const header = parseExperienceHeader(line);
+
+    if (isBullet(line)) {
+      const bullet = stripBullet(line);
+      if (currentExp && bullet) currentExp.bullets.push(bullet);
+      else if (!currentExp) warnings.push(`Bullet tanpa header pengalaman: "${line.slice(0, 40)}…"`);
+      i++;
+      continue;
+    }
+
+    const header = parseExperiencePipe(line) ?? parseExperienceCombined(line);
     if (header) {
+      let consumed = 1;
+      if (!header.location && looksLikeLocation(experienceLines[i + 1])) {
+        header.location = cleanLabel(experienceLines[i + 1]!);
+        consumed++;
+      }
       experience.push(header);
       currentExp = header;
-    } else if (currentExp) {
-      // Kelanjutan deskripsi tanpa bullet.
-      currentExp.bullets.push(line.trim());
+      i += consumed;
+      continue;
     }
+
+    const multiline = parseExperienceMultiline(experienceLines, i);
+    if (multiline) {
+      experience.push(multiline.experience);
+      currentExp = multiline.experience;
+      i += multiline.consumed;
+      continue;
+    }
+
+    // Kelanjutan deskripsi tanpa bullet.
+    if (currentExp) currentExp.bullets.push(line);
+    i++;
   }
 
   const education: Education[] = [];
-  for (const line of sections.education ?? []) {
-    if (isBullet(line)) continue;
-    const edu = parseEducationHeader(line);
-    if (edu) education.push(edu);
+  const educationLines = (sections.education ?? []).filter((l) => l.trim().length > 0);
+  for (let i = 0; i < educationLines.length; ) {
+    const line = educationLines[i]!.trim();
+    if (!line || isBullet(line)) {
+      i++;
+      continue;
+    }
+
+    const direct = parseEducationPipe(line);
+    if (direct) {
+      education.push(direct);
+      i++;
+      continue;
+    }
+
+    const multiline = parseEducationMultiline(educationLines, i);
+    if (multiline) {
+      education.push(multiline.education);
+      i += multiline.consumed;
+      continue;
+    }
+    i++;
   }
 
   const skills: string[] = [];
@@ -413,6 +690,7 @@ export function extractFacts(masterCv: MasterCv, kind: SourceKind): CvFact[] {
   const masterId = "master";
 
   const push = (factKind: FactKind, text: string, section: string, index: number) => {
+    if (!text.trim()) return;
     facts.push({
       id: `f${facts.length + 1}`,
       masterCvId: masterId,

@@ -75,6 +75,140 @@ describe("parser CV", () => {
     expect(acme!.bullets[0]).toContain("Kubernetes");
   });
 
+  test("layout PDF multi-baris: semua pengalaman & pendidikan terdeteksi", () => {
+    const text = `Rohmad Arifin
++6281318414457
+rohmad @example.com
+
+SUMMARY
+Seasoned software engineer.
+
+EXPERIENCE
+Alto Network, Fullstack Associate Manager March 2026 – Present | Jakarta, Indonesia
+Led a team of 11 software engineers.
+AIA Indonesia, Senior Software Engineer October 2024 – March 2026 | Jakarta, Indonesia
+Resolved critical bugs.
+eFishery
+Software Engineer - Platform
+September 2021 – August 2024
+Bandung, Indonesia (Remote)
+Managed developer tools.
+Jubelio , Full-stack Engineer June 2020 – September 2021
+Jakarta, Indonesia (Hybrid)
+Wrote integration code.
+Sicepat Express Indonesia
+React Native Developer
+December 2019 – June 2020
+Jakarta, Indonesia (On-site)
+Developed mobile applications.
+Impact Byte
+Asst. Tech Mentor & Software Engineer - Frontend
+May 2019 – November 2019
+Jakarta, Indonesia (On-site)
+Developed a learning web app.
+
+EDUCATION
+Universitas Brawijaya
+Malang, Indonesia | September 2011 – April 2016
+`;
+
+    const result = parseCv(text, "pdf");
+    expect(result.parseable).toBe(true);
+    expect(result.masterCv.contact.email).toBe("rohmad@example.com");
+    expect(result.masterCv.experience).toHaveLength(6);
+
+    const [alto, aia, efishery, jubelio, sicepat, impact] = result.masterCv.experience;
+    expect(alto!.company).toBe("Alto Network");
+    expect(alto!.title).toBe("Fullstack Associate Manager");
+    expect(alto!.location).toBe("Jakarta, Indonesia");
+    expect(alto!.start).toBe("2026-03");
+    expect(alto!.end).toBeNull();
+
+    expect(aia!.company).toBe("AIA Indonesia");
+    expect(aia!.title).toBe("Senior Software Engineer");
+    expect(aia!.start).toBe("2024-10");
+    expect(aia!.end).toBe("2026-03");
+
+    expect(efishery!.company).toBe("eFishery");
+    expect(efishery!.title).toBe("Software Engineer - Platform");
+    expect(efishery!.location).toBe("Bandung, Indonesia (Remote)");
+    expect(efishery!.start).toBe("2021-09");
+    expect(efishery!.end).toBe("2024-08");
+
+    expect(jubelio!.company).toBe("Jubelio");
+    expect(jubelio!.title).toBe("Full-stack Engineer");
+    expect(jubelio!.location).toBe("Jakarta, Indonesia (Hybrid)");
+    expect(sicepat!.company).toBe("Sicepat Express Indonesia");
+    expect(sicepat!.title).toBe("React Native Developer");
+    expect(impact!.company).toBe("Impact Byte");
+
+    expect(result.masterCv.education).toHaveLength(1);
+    expect(result.masterCv.education[0]!.institution).toBe("Universitas Brawijaya");
+    expect(result.masterCv.education[0]!.start).toBe("2011-09");
+    expect(result.masterCv.education[0]!.end).toBe("2016-04");
+
+    const bullets = result.masterCv.experience.flatMap((e) => e.bullets);
+    expect(bullets.every((b) => b.trim().length > 0)).toBe(true);
+    expect(bullets).toContain("Managed developer tools.");
+  });
+
+  test("baris kosong antar hasil ekstraksi PDF tidak memutus header multi-baris", () => {
+    const text = `Rohmad Arifin
+rohmadarifin007 @gmail.com
+
+EXPERIENCE
+Alto Network, Fullstack Associate Manager March 2026 – Present | Jakarta, Indonesia
+
+Led a team.
+
+eFishery
+
+Software Engineer - Platform
+
+September 2021 – August 2024
+
+Bandung, Indonesia (Remote)
+
+Built tools.
+
+EDUCATION
+University of Brawijaya , Bachelor of Applied
+
+Science - BASc. Fisheries Sciences and Technologies
+
+September 2011 – April 2016 | Malang, Indonesia
+`;
+
+    const result = parseCv(text, "pdf");
+    expect(result.masterCv.contact.email).toBe("rohmadarifin007@gmail.com");
+    expect(result.masterCv.experience).toHaveLength(2);
+    expect(result.masterCv.experience[1]!.company).toBe("eFishery");
+    expect(result.masterCv.experience[1]!.title).toBe("Software Engineer - Platform");
+    expect(result.masterCv.experience[1]!.location).toBe("Bandung, Indonesia (Remote)");
+    expect(result.masterCv.education[0]!.institution).toBe("University of Brawijaya");
+    expect(result.masterCv.education[0]!.degree).toBe("Bachelor");
+    expect(result.masterCv.education[0]!.field).toContain("Applied Science");
+  });
+
+  test("pendidikan dengan tanggal di atas nama institusi tetap terbaca", () => {
+    const text = `Budi
+budi@example.com
+
+EXPERIENCE
+Acme, Backend Engineer January 2020 – Present | Jakarta, Indonesia
+Built APIs.
+
+EDUCATION
+September 2011 – April 2016 | Malang, Indonesia
+Universitas Brawijaya
+`;
+    const result = parseCv(text, "pdf");
+    expect(result.masterCv.education).toHaveLength(1);
+    expect(result.masterCv.education[0]!.institution).toBe("Universitas Brawijaya");
+    expect(result.masterCv.education[0]!.start).toBe("2011-09");
+    expect(result.masterCv.education[0]!.end).toBe("2016-04");
+  });
+
   test("parseable=false bila dokumen tak terbaca — lebih baik menolak daripada menebak", () => {
     const result = parseCv("gambar hasil scan tanpa teks", "pdf");
     expect(result.parseable).toBe(false);
