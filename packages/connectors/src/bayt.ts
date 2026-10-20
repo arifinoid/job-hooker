@@ -3,6 +3,7 @@
  *
  * Dua hal yang SUDAH diverifikasi dan wajib dipertahankan:
  * 1. Butuh mode `impersonate` dengan profil modern. curl biasa → 403 (§6.2 brainstorm).
+ *    Per 2026-10, hanya profil `safari15_5` yang lolos Cloudflare; chrome116/ff117 → 403.
  * 2. WAJIB pakai query-param `?text=`, BUKAN path slug. `/en/uae/jobs/software-engineer-jobs/`
  *    → 403, sedangkan `/en/uae/jobs/?text=software+engineer` → 200 (§6.3).
  *
@@ -19,6 +20,46 @@ import { mapCareerLevel } from "@jh/core";
 import type { Connector, ConnectorContext, ConnectorMeta } from "./types.ts";
 
 const BASE = "https://www.bayt.com";
+const PROFILE = "safari15_5" as const;
+
+const LOCATION_COUNTRIES: Record<string, string> = {
+  jakarta: "indonesia",
+  indonesia: "indonesia",
+  singapore: "singapore",
+  malaysia: "malaysia",
+  "kuala lumpur": "malaysia",
+  riyadh: "saudi-arabia",
+  jeddah: "saudi-arabia",
+  mecca: "saudi-arabia",
+  makkah: "saudi-arabia",
+  madinah: "saudi-arabia",
+  medina: "saudi-arabia",
+  "saudi arabia": "saudi-arabia",
+  dubai: "uae",
+  "abu dhabi": "uae",
+  uae: "uae",
+  "united arab emirates": "uae",
+  qatar: "qatar",
+  doha: "qatar",
+  kuwait: "kuwait",
+  "kuwait city": "kuwait",
+  bahrain: "bahrain",
+  manama: "bahrain",
+  oman: "oman",
+  muscat: "oman",
+  jordan: "jordan",
+  amman: "jordan",
+};
+
+/** Map a free-form location to the Bayt country slug it should query. */
+export function baytCountryForLocation(location?: string): string | undefined {
+  if (!location) return undefined;
+  const normalized = location.toLowerCase().trim();
+  for (const [needle, country] of Object.entries(LOCATION_COUNTRIES)) {
+    if (normalized.includes(needle)) return country;
+  }
+  return undefined;
+}
 
 const META: ConnectorMeta = {
   kind: "html",
@@ -92,7 +133,9 @@ export function bayt(countries: string[]): Connector {
     meta: META,
     async *fetchJobs(ctx: ConnectorContext, query: JobQuery): AsyncIterable<RawJob> {
       const keywords = query.keywords?.length ? query.keywords : [""];
-      for (const country of countries) {
+      const requested = baytCountryForLocation(query.location);
+      const targets = requested ? [requested] : countries;
+      for (const country of targets) {
         for (const keyword of keywords) {
           // fan-out terkendali: kombinasi negara × keyword, masing-masing 1 request.
           const params = new URLSearchParams();
@@ -100,7 +143,12 @@ export function bayt(countries: string[]): Connector {
           if (query.remote) params.set("remote", "1");
           const url = `${BASE}/en/${country}/jobs/?${params.toString()}`;
 
-          const res = await ctx.fetch({ url, mode: "impersonate", timeoutMs: 30_000 });
+          const res = await ctx.fetch({
+            url,
+            mode: "impersonate",
+            profile: PROFILE,
+            timeoutMs: 30_000,
+          });
           if (res.status !== 200) {
             ctx.log(`bayt/${country}: HTTP ${res.status} (butuh mode impersonate)`, { status: res.status });
             continue;

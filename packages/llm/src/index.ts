@@ -131,7 +131,7 @@ export async function complete(request: LlmRequest, deps: LlmDeps = {}): Promise
     }
     if (deps.sql) {
       await deps.sql`
-        INSERT INTO llm_cache (key, response) VALUES (${key}, ${JSON.stringify({ text })}::jsonb)
+        INSERT INTO llm_cache (key, response) VALUES (${key}, ${deps.sql.json({ text })})
         ON CONFLICT (key) DO NOTHING`;
     }
     return {

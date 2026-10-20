@@ -1,21 +1,24 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
-import { healthApi, ingestApi, sourcesApi } from '@/api'
+import { cvApi, healthApi, ingestApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, FileText, Upload } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { formatDistanceToNow } from 'date-fns'
+import { POPULAR_LOCATIONS } from '@/lib/locations'
 
 export function Settings() {
   const queryClient = useQueryClient()
   const [ingestKeywords, setIngestKeywords] = useState('')
   const [ingestLocation, setIngestLocation] = useState('')
   const [ingestLimit, setIngestLimit] = useState(100)
+  const [cvFile, setCvFile] = useState<File | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     health: true,
     sources: true,
@@ -33,6 +36,32 @@ export function Settings() {
     queryKey: ['sources', 'health'],
     queryFn: sourcesApi.health,
     refetchInterval: 60000,
+  })
+
+  const { data: cvData, isLoading: cvLoading, refetch: refetchCv } = useQuery({
+    queryKey: ['cv', 'current'],
+    queryFn: cvApi.current,
+  })
+
+  const cvUploadMutation = useMutation({
+    mutationFn: cvApi.upload,
+    onSuccess: (result) => {
+      toast({
+        title: 'Master CV tersimpan',
+        description: `v${result.data.version} · ${result.data.experience} pengalaman · ${result.data.facts} fakta`,
+      })
+      setCvFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      queryClient.invalidateQueries({ queryKey: ['cv'] })
+      refetchCv()
+    },
+    onError: (err) => {
+      toast({
+        title: 'Gagal parse CV',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    },
   })
 
   const ingestMutation = useMutation({
@@ -120,6 +149,72 @@ export function Settings() {
             </Button>
           </CardContent>
         )}
+      </Card>
+
+      {/* Master CV Section */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-100 dark:bg-indigo-900/30">
+              <FileText className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+            </div>
+            <div>
+              <CardTitle>Master CV</CardTitle>
+              <CardDescription>Upload PDF/DOCX/JSON untuk dipakai saat tailoring</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {cvLoading ? (
+            <div className="h-5 w-48 animate-pulse rounded bg-muted" />
+          ) : cvData?.data ? (
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Version</div>
+                <div className="font-semibold">v{cvData.data.version}</div>
+              </div>
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Nama</div>
+                <div className="truncate font-semibold">{cvData.data.name || '—'}</div>
+              </div>
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Pengalaman</div>
+                <div className="font-semibold">{cvData.data.experience}</div>
+              </div>
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Fakta atomik</div>
+                <div className="font-semibold">{cvData.data.facts}</div>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              Belum ada master CV. Upload dulu sebelum menjalankan Tailor CV.
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,.json,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/json,text/plain"
+              onChange={(e) => setCvFile(e.target.files?.[0] ?? null)}
+            />
+            <Button
+              onClick={() => cvFile && cvUploadMutation.mutate(cvFile)}
+              disabled={!cvFile || cvUploadMutation.isPending}
+            >
+              {cvUploadMutation.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="mr-2 h-4 w-4" />
+              )}
+              Upload & Parse
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Format: PDF/DOCX/JSON/TXT, maksimal 10 MB. Upload baru membuat versi master CV baru.
+          </p>
+        </CardContent>
       </Card>
 
       {/* Sources Health Section */}
@@ -222,10 +317,18 @@ export function Settings() {
                 <Label htmlFor="location">Location</Label>
                 <Input
                   id="location"
-                  placeholder="san francisco, remote, etc."
+                  list="popular-locations"
+                  placeholder="Jakarta, Riyadh, Dubai, Sydney..."
                   value={ingestLocation}
                   onChange={(e) => setIngestLocation(e.target.value)}
                 />
+                <datalist id="popular-locations">
+                  {POPULAR_LOCATIONS.map((loc) => (
+                    <option key={loc.value} value={loc.value}>
+                      {loc.label}
+                    </option>
+                  ))}
+                </datalist>
               </div>
               <div>
                 <Label htmlFor="limit">Limit per source</Label>

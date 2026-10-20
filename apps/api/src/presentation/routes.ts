@@ -20,13 +20,17 @@ import {
   getSourceHealthUseCase,
   getApplicationStatsUseCase,
   getDashboardStatsUseCase,
+  getMasterCvSummaryUseCase,
+  parseCvUploadUseCase,
+  CvParseError,
 } from "../application/use-cases";
 import { ensureDefaultUser } from "@jh/db";
+import { TailorPreconditionError } from "@jh/pipeline";
 import { enqueue, queueEnabled, queueStats } from "@jh/queue";
 
 // Validation schemas
 const searchSchema = z.object({
-  query: z.string().min(1),
+  query: z.string().trim().optional().default(""),
   limit: z.coerce.number().int().positive().max(100).optional(),
   seniority: z.string().optional().transform((s) => s?.split(",").map((x) => x.trim())),
   remote: z.coerce.boolean().optional(),
@@ -78,6 +82,21 @@ const followupSchema = z.object({
 const app = new Hono();
 app.use("*", cors());
 
+app.onError((err, c) => {
+  if (err instanceof z.ZodError) {
+    return c.json({ error: "Validation failed", issues: err.issues }, 400);
+  }
+  if (err instanceof TailorPreconditionError || err instanceof CvParseError) {
+    const warnings = err instanceof CvParseError ? err.warnings : undefined;
+    return c.json({ error: err.message, ...(warnings ? { warnings } : {}) }, 422);
+  }
+  console.error(err);
+  return c.json(
+    { error: err instanceof Error ? err.message : "Internal Server Error" },
+    500
+  );
+});
+
 // Prometheus metrics
 const registry = new Registry();
 collectDefaultMetrics({ register: registry, prefix: "jobhooker_" });
@@ -112,6 +131,34 @@ app.get("/health", (c) => c.json({ ok: true, service: "job-hooker-api", version:
 app.get("/api/health", (c) =>
   c.json({ ok: true, service: "job-hooker-api", version: "0.1.0" })
 );
+
+// Current master CV
+app.get("/api/cv", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const summary = await getMasterCvSummaryUseCase(sql, userId);
+  return c.json({ data: summary });
+});
+
+// Upload + parse a master CV (PDF/DOCX/JSON/TXT)
+app.post("/api/cv", async (c) => {
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!file || typeof file === "string") {
+    return c.json({ error: "Berkas CV wajib diunggah (field: file)" }, 400);
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    return c.json({ error: "Ukuran CV maksimal 10 MB" }, 413);
+  }
+
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await parseCvUploadUseCase(sql, userId, {
+    bytes: new Uint8Array(await file.arrayBuffer()),
+    filename: file.name,
+  });
+  return c.json({ data: result }, 201);
+});
 
 // Prometheus metrics endpoint
 app.get("/metrics", async (c) => {

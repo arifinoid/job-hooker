@@ -11,6 +11,8 @@ import { smartrecruiters } from "./smartrecruiters.ts";
 import { arbeitnow, himalayas, jobicy, remoteok, remotive, weworkremotely } from "./aggregators.ts";
 import { bayt } from "./bayt.ts";
 import { hnHiring } from "./hn-hiring.ts";
+import { linkedin } from "./linkedin.ts";
+import { glints } from "./glints.ts";
 
 export interface RegistryOptions {
   greenhouseTokens?: string[];
@@ -26,7 +28,10 @@ export function buildRegistry(options: RegistryOptions = {}): Connector[] {
   const list: Connector[] = [];
 
   // --- Sumber tanpa konfigurasi: selalu aktif ---
-  list.push(remotive(), remoteok(), arbeitnow(), himalayas(), jobicy(), weworkremotely(), hnHiring());
+  list.push(
+    remotive(), remoteok(), arbeitnow(), himalayas(), jobicy(), weworkremotely(), hnHiring(),
+    linkedin(), glints(),
+  );
 
   // --- Sumber ber-token: hanya bila token tersedia ---
   if (options.greenhouseTokens?.length) list.push(greenhouse(options.greenhouseTokens));
@@ -54,5 +59,7 @@ export function registryFromEnv(): Connector[] {
 }
 
 export * from "./types.ts";
-export { parseBaytJobs } from "./bayt.ts";
+export { parseBaytJobs, baytCountryForLocation } from "./bayt.ts";
+export { parseLinkedInJobs, extractLinkedInDescription } from "./linkedin.ts";
+export { parseGlintsJobs } from "./glints.ts";
 export { parseRssItems } from "./aggregators.ts";

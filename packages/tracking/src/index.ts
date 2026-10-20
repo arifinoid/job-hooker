@@ -4,6 +4,9 @@
  */
 import type { Sql } from "@jh/db";
 
+/** Parameter JSONB harus lewat `sql.json()` agar tidak tersimpan sebagai string. */
+type JsonInput = Parameters<Sql["json"]>[0];
+
 export interface ApplicationStatus {
   applicationId: string;
   jobId: string;
@@ -53,7 +56,7 @@ export async function createApplication(
   const rows = await sql`
     INSERT INTO application (job_id, match_id, cv_variant_id, channel, answers, notes)
     VALUES (${input.jobId}, ${input.matchId ?? null}, ${input.cvVariantId ?? null},
-            ${input.channel ?? null}, ${JSON.stringify(input.answers ?? {})}::jsonb,
+            ${input.channel ?? null}, ${sql.json((input.answers ?? {}) as JsonInput)},
             ${input.notes ?? null})
     ON CONFLICT (job_id) DO UPDATE SET
       match_id = EXCLUDED.match_id,
@@ -76,7 +79,7 @@ export async function updateApplication(
   input: UpdateApplicationInput,
 ): Promise<ApplicationStatus | null> {
   const sets: string[] = ["updated_at = now()"];
-  const params: (string | number | null)[] = [];
+  const params: NonNullable<Parameters<Sql["unsafe"]>[1]> = [];
 
   if (input.status !== undefined) {
     sets.push(`status = $${sets.length}`);
@@ -91,8 +94,8 @@ export async function updateApplication(
     params.push(input.channel);
   }
   if (input.answers !== undefined) {
-    sets.push(`answers = $${sets.length}`);
-    params.push(JSON.stringify(input.answers));
+    sets.push(`answers = $${sets.length}::jsonb`);
+    params.push(sql.json(input.answers as JsonInput));
   }
   if (input.notes !== undefined) {
     sets.push(`notes = $${sets.length}`);
@@ -214,7 +217,7 @@ export async function addOutcomeEvent(
 ): Promise<{ id: string; kind: string; at: string }> {
   const rows = await sql`
     INSERT INTO outcome_event (application_id, kind, raw)
-    VALUES (${input.applicationId}, ${input.kind}, ${JSON.stringify(input.raw ?? {})}::jsonb)
+    VALUES (${input.applicationId}, ${input.kind}, ${sql.json((input.raw ?? {}) as JsonInput)})
     RETURNING id, kind, at
   `;
   return { id: rows[0]!.id as string, kind: rows[0]!.kind as string, at: (rows[0]!.at as Date).toISOString() };

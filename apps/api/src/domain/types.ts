@@ -83,6 +83,21 @@ export interface ApplicationOutput {
   updatedAt: string;
 }
 
+export interface MasterCvSummaryOutput {
+  id: string;
+  version: number;
+  sourceKind: string;
+  name: string;
+  email: string | null;
+  experience: number;
+  skills: number;
+  facts: number;
+}
+
+export interface CvUploadOutput extends MasterCvSummaryOutput {
+  warnings: string[];
+}
+
 export interface DashboardStatsOutput {
   jobs: number;
   applications: Record<string, number>;

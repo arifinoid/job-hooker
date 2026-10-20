@@ -4,7 +4,7 @@ Automated job search, CV tailoring, and application tracking for technical roles
 
 ## Overview
 
-Job Hooker aggregates job postings from multiple sources (Greenhouse, Lever, Ashby, SmartRecruiters, remote job boards, Bayt), matches them against your CV using keyword coverage analysis, generates tailored CV variants (PDF/DOCX/TXT) with anti-fabrication verification, and tracks applications through a CRM pipeline.
+Job Hooker aggregates job postings from multiple sources (Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Glints, Bayt, and public remote job boards), matches them against your CV using keyword coverage analysis, generates tailored CV variants (PDF/DOCX/TXT) with anti-fabrication verification, and tracks applications through a CRM pipeline.
 
 **Stack:** Bun + TypeScript monorepo, PostgreSQL + pgvector, Redis + BullMQ, Playwright (Chromium), Docker Compose.
 
@@ -106,9 +106,19 @@ bun run cli ingest [options]
   --concurrency=<n>          # Parallel connectors (default 3)
   --dry-run                  # No DB writes
 
-# Example
-bun run cli ingest --keyword="backend engineer" --location="remote" --limit 50
+# Example — popular Asia & Middle East locations
+bun run cli ingest --keyword="backend engineer" --location="Jakarta" --limit 50
+bun run cli ingest --source=linkedin,bayt --keyword="engineer" --location="Riyadh" --limit 20
+bun run cli ingest --source=glints --keyword="developer" --location="Jakarta" --limit 20
 ```
+
+Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
+`weworkremotely`, `hn-hiring`, `linkedin`, `glints`, plus `bayt` when
+`CURL_IMPERSONATE_DIR` is available.
+
+> Naukri, Indeed, and JobStreet are not enabled yet: their public endpoints
+> currently return captcha/Cloudflare challenges, so a connector would only
+> report degraded runs.
 
 ### Job Search (FTS)
 ```bash
