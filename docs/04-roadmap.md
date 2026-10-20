@@ -53,7 +53,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
-| JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DOING` | JH-002 |
+| JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DONE` | JH-002 |
 | JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
 | JH-021 | Wiring render/download + simpan `renders` | P1 | `TODO` | JH-015, JH-020 |
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
@@ -342,7 +342,7 @@ sesuai dengan kode.
 
 ### JH-016 — Parser CV: layout multi-baris (pengalaman/pendidikan)
 
-**Status:** `DOING` (2026-10-20) · **Prioritas:** P1
+**Status:** `DONE` (2026-10-20) · **Prioritas:** P1
 
 **Masalah:** Master CV hanya mendeteksi 2 dari 6+ pengalaman dan pendidikan
 terbaca salah (institusi berisi tanggal, degree berisi kota). Tailored CV ikut
@@ -382,8 +382,8 @@ kehilangan peran/fakta yang tidak pernah masuk master CV.
 - [x] Institusi pendidikan benar, bukan tanggal/lokasi.
 - [x] Bullet kosong tidak menjadi fakta.
 - [x] `bun test packages/cv` dan `bun run typecheck` lulus.
-- [ ] Re-upload CV asli lewat API setelah image baru → master CV versi baru
-  mendeteksi semua pengalaman dan pendidikan dengan benar.
+- [x] Re-upload CV asli lewat API setelah image baru → master CV v3 mendeteksi
+  6/6 pengalaman, pendidikan benar, dan email terisi.
 
 ---
 
