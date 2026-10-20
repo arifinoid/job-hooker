@@ -56,6 +56,179 @@ export function llmConfigFromEnv(env: Record<string, string | undefined> = proce
   };
 }
 
+export interface EmbedConfig {
+  apiKey?: string;
+  baseUrl: string;
+  model: string;
+  dimensions: number;
+  timeoutMs: number;
+}
+
+/** Dimensi default harus sama dengan `vector(768)` di migrasi 0002. */
+export const DEFAULT_EMBED_DIMENSIONS = 768;
+
+export function embedConfigFromEnv(env: Record<string, string | undefined> = process.env): EmbedConfig {
+  const dimensions = Number(env.LLM_EMBED_DIMENSIONS ?? DEFAULT_EMBED_DIMENSIONS);
+  return {
+    apiKey: env.LLM_API_KEY ?? env.OPENAI_API_KEY,
+    baseUrl: env.LLM_BASE_URL ?? "https://api.openai.com/v1",
+    model: env.LLM_EMBED_MODEL ?? "text-embedding-3-small",
+    dimensions:
+      Number.isInteger(dimensions) && dimensions > 0 ? dimensions : DEFAULT_EMBED_DIMENSIONS,
+    timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 60_000),
+  };
+}
+
+export interface EmbedSuccess {
+  ok: true;
+  vectors: number[][];
+  /** Paralel dengan `vectors`: true bila diambil dari `llm_cache`. */
+  cached: boolean[];
+  model: string;
+  usage?: { promptTokens?: number };
+}
+
+export type EmbedResult =
+  | EmbedSuccess
+  | {
+      ok: false;
+      reason: "no_api_key" | "http_error" | "timeout" | "bad_response";
+      detail: string;
+    };
+
+export interface EmbedDeps {
+  sql?: Sql;
+  config?: EmbedConfig;
+  fetchImpl?: (input: string, init: RequestInit) => Promise<Response>;
+}
+
+export function embeddingCacheKey(text: string, model: string, dimensions: number): string {
+  const payload = JSON.stringify({ task: "embedding", model, dimensions, input: text });
+  return createHash("sha256").update(payload).digest("hex");
+}
+
+/**
+ * Embedding batch lewat endpoint OpenAI-compatible `/embeddings`.
+ * Seperti `complete()`, fungsi ini tidak melempar saat provider tidak tersedia;
+ * pemanggil harus fallback ke FTS/deterministik.
+ */
+export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<EmbedResult> {
+  if (texts.length === 0) {
+    return { ok: true, vectors: [], cached: [], model: deps.config?.model ?? embedConfigFromEnv().model };
+  }
+
+  const config = deps.config ?? embedConfigFromEnv();
+  const model = config.model;
+  const keys = texts.map((text) => embeddingCacheKey(text, model, config.dimensions));
+  const cachedVectors = new Map<number, number[]>();
+
+  if (deps.sql) {
+    const rows = await deps.sql`
+      SELECT key, response FROM llm_cache
+      WHERE key = ANY(${keys}::text[])`;
+    for (let i = 0; i < keys.length; i++) {
+      const row = rows.find((r) => r.key === keys[i]);
+      const stored = row?.response as { embedding?: unknown } | undefined;
+      if (Array.isArray(stored?.embedding) && stored.embedding.length === config.dimensions) {
+        cachedVectors.set(i, stored.embedding as number[]);
+      }
+    }
+  }
+
+  const missingIndices = texts.map((_, i) => i).filter((i) => !cachedVectors.has(i));
+  if (missingIndices.length === 0) {
+    return {
+      ok: true,
+      vectors: texts.map((_, i) => cachedVectors.get(i)!),
+      cached: texts.map(() => true),
+      model,
+    };
+  }
+
+  if (!config.apiKey) {
+    return {
+      ok: false,
+      reason: "no_api_key",
+      detail: "LLM_API_KEY/OPENAI_API_KEY tidak diset — embedding dilewati, search memakai FTS.",
+    };
+  }
+
+  const doFetch = deps.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+  try {
+    const res = await doFetch(`${config.baseUrl}/embeddings`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        input: missingIndices.map((i) => texts[i]!),
+        dimensions: config.dimensions,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        reason: "http_error",
+        detail: `HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
+      };
+    }
+
+    const payload = (await res.json()) as {
+      data?: { embedding?: unknown; index?: number }[];
+      usage?: { prompt_tokens?: number };
+    };
+    if (!Array.isArray(payload.data) || payload.data.length !== missingIndices.length) {
+      return { ok: false, reason: "bad_response", detail: "respons embeddings tidak lengkap" };
+    }
+
+    const fresh = [...payload.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    const freshVectors: number[][] = [];
+    for (const item of fresh) {
+      const vector = item.embedding;
+      if (!Array.isArray(vector) || vector.length !== config.dimensions || !vector.every((n) => typeof n === "number")) {
+        return {
+          ok: false,
+          reason: "bad_response",
+          detail: `vektor harus array ${config.dimensions} angka`,
+        };
+      }
+      freshVectors.push(vector as number[]);
+    }
+
+    if (deps.sql) {
+      for (let i = 0; i < missingIndices.length; i++) {
+        await deps.sql`
+          INSERT INTO llm_cache (key, response)
+          VALUES (${keys[missingIndices[i]!]!}, ${deps.sql.json({ embedding: freshVectors[i]! })})
+          ON CONFLICT (key) DO NOTHING`;
+      }
+    }
+
+    const vectors = texts.map((_, i) => cachedVectors.get(i) ?? freshVectors[missingIndices.indexOf(i)]!);
+    return {
+      ok: true,
+      vectors,
+      cached: texts.map((_, i) => cachedVectors.has(i)),
+      model,
+      usage: { promptTokens: payload.usage?.prompt_tokens },
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return {
+      ok: false,
+      reason: isAbort ? "timeout" : "http_error",
+      detail: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function cacheKey(request: LlmRequest, model: string): string {
   const payload = JSON.stringify({
     task: request.task,

@@ -51,7 +51,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-003 | Producer + scheduler BullMQ | P0 | `DONE` | JH-002 |
 | JH-004 | CI dengan Postgres/Redis + migration | P0 | `DONE` | JH-002 |
 | JH-010 | Enrich job keyword → `job_keyword` | P1 | `DONE` | JH-002 |
-| JH-011 | Embedding + hybrid search (pgvector) | P1 | `TODO` | JH-002, JH-010 |
+| JH-011 | Embedding + hybrid search (pgvector) | P1 | `DONE` | JH-002, JH-010 |
 | JH-012 | Match scoring + persist + feedback/dismiss | P1 | `TODO` | JH-010, JH-011 |
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
@@ -86,7 +86,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 - Keyword extraction, coverage/gap report, linter parseability.
 - Tailoring deterministik + LLM opsional + verifier anti-fabrikasi.
 - Render PDF/DOCX/TXT (implementasi ada; lihat JH-015 untuk risiko runtime).
-- FTS search + shortlist coverage.
+- FTS search + shortlist coverage; hybrid FTS + pgvector cosine saat embedding aktif.
 - Tracking CRM: application, outcome event, follow-up.
 - API Hono dasar + Web UI dasar (jobs/applications/dashboard/settings).
 - Prometheus `/metrics` + webhook Slack untuk healthcheck.
@@ -218,7 +218,7 @@ jalankan migration, lalu test. Pisahkan test unit vs integrasi bila perlu.
 
 ### JH-011 — Embedding + hybrid search (pgvector)
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-20)
 
 **Masalah:**
 - `packages/db/migrations/0002_embeddings.sql` di-skip default
@@ -239,12 +239,21 @@ jalankan migration, lalu test. Pisahkan test unit vs integrasi bila perlu.
   Tanpa API key/pgvector → FTS saja, tanpa error.
 - Tambah `similarity` opsional di `SearchResult`.
 
+**Implementasi (2026-10-20):**
+- `embed()` batch di `@jh/llm` + cache per teks di `llm_cache`; config
+  `LLM_EMBED_MODEL` / `LLM_EMBED_DIMENSIONS` (default 768).
+- Migrasi `0002` otomatis jalan bila pgvector tersedia; `PGVECTOR_ENABLED=0/1`
+  untuk memaksa skip/jalan.
+- `enrichJobs` menulis `job_embedding` batch setelah keyword.
+- `searchJobs` memakai weighted FTS + cosine (`0.3/0.7`); fallback FTS tanpa
+  key/tabel. `similarity` tersedia di hasil.
+
 **Acceptance:**
-- [ ] `bun run cli migrate` menerapkan `0002` di Postgres ber-pgvector.
-- [ ] Job yang di-enrich punya baris `job_embedding`.
-- [ ] Search hybrid mengembalikan hasil relevan saat embedding tersedia.
-- [ ] Tanpa API key, search tetap jalan (FTS) dan tidak crash.
-- [ ] Ada test dengan `fetchImpl` palsu untuk embedding.
+- [x] `bun run cli migrate` menerapkan `0002` di Postgres ber-pgvector.
+- [x] Job yang di-enrich punya baris `job_embedding` (diuji dengan mock endpoint).
+- [x] Search hybrid mengembalikan hasil relevan saat embedding tersedia.
+- [x] Tanpa API key, search tetap jalan (FTS) dan tidak crash.
+- [x] Ada test dengan `fetchImpl` palsu untuk embedding.
 
 ---
 
@@ -882,3 +891,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-021 | Perbaiki 404 download setelah tailor: merge PR #10 ke image API yang lama, rebuild container | PDF 200 (4.6 KB), DOCX 200 (9.8 KB) |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
+| 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback | migrasi `0002` applied; mock embed 768-dim; 74 tests pass |

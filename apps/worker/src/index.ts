@@ -54,7 +54,7 @@ function createEnrichWorker() {
         const result = await enrichJobs(sql, { jobIds, limit });
         console.log(
           `[enrich] ${result.jobsProcessed} job, ${result.keywordsWritten} keyword, ` +
-            `${result.jobsSkipped} dilewati`,
+            `${result.embeddingsWritten} embedding, ${result.jobsSkipped} dilewati`,
         );
         return result;
       } finally {

@@ -83,6 +83,7 @@ export async function shortlistJobsUseCase(
     remote: r.remote,
     description: r.description,
     rank: r.rank,
+    similarity: r.similarity,
     source: r.source,
     url: r.url,
   }));

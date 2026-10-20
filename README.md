@@ -83,7 +83,14 @@ BAYT_COUNTRIES=uae
 # LLM (for tailoring/rerank - optional, fallback deterministic)
 LLM_PROVIDER=openrouter
 LLM_API_KEY=
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o-mini
 OLLAMA_HOST=http://localhost:11434
+
+# Embedding hybrid search (optional; FTS-only without a key)
+LLM_EMBED_MODEL=text-embedding-3-small
+LLM_EMBED_DIMENSIONS=768
+PGVECTOR_ENABLED=
 ```
 
 ---
@@ -120,7 +127,7 @@ Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
 > currently return captcha/Cloudflare challenges, so a connector would only
 > report degraded runs.
 
-### Job Search (FTS)
+### Job Search (FTS + optional embeddings)
 ```bash
 bun run cli search <query> [options]
   --limit=<n>                # Results (default 20)
@@ -131,6 +138,10 @@ bun run cli search <query> [options]
 # Example
 bun run cli search "backend engineer" --seniority=senior,lead --remote --limit 10
 ```
+
+Search always works with Postgres FTS. If `LLM_API_KEY` is set and the pgvector
+migration is active, query/job embeddings are combined with FTS automatically;
+otherwise it falls back to FTS without errors.
 
 ### CV Management
 ```bash
@@ -308,7 +319,7 @@ bun test packages/tracking
 bun run typecheck
 ```
 
-Current: **68 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors).
+Current: **74 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 
