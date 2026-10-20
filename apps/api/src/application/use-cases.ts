@@ -199,7 +199,12 @@ export async function createApplicationUseCase(
   input: CreateApplicationInput
 ): Promise<ApplicationOutput> {
   const { createApplication, getApplication } = await import("@jh/tracking");
-  const created = await createApplication(sql, { ...input, matchId: undefined });
+  const created = await createApplication(sql, {
+    jobId: input.jobId,
+    cvVariantId: input.variantId,
+    channel: input.channel,
+    matchId: undefined,
+  });
   const app = (await getApplication(sql, created.applicationId)) ?? created;
   return {
     applicationId: app.applicationId,

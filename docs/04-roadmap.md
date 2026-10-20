@@ -1,5 +1,8 @@
 # 04 — Roadmap Kerja Job Hooker
 
+> **Milestone 2026-10-20:** aplikasi perdana terkirim — **Caspar Health,
+> Senior Fullstack Engineer (Arbeitnow)** — memakai tailored CV dari halaman Jobs.
+>
 > **Status per 2026-10-20.** Dokumen ini adalah backlog kanban resmi untuk pekerjaan
 > yang belum selesai. Temuan berasal dari audit repo + `docs/03-handoff.md`.
 > `docs/03-handoff.md` tetap berguna untuk konteks historis dan jebakan, tetapi
@@ -875,3 +878,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | — | PR #8: connector LinkedIn + Glints, hardening Bayt, location presets, empty-query search, fix JSONB double-encoding | commit `57128bb`; `bun test packages/` 65 pass |
 | 2026-10-20 | — | Rebuild image `api`/`web`/`worker`, smoke Docker + web proxy | `bun run typecheck`; manual smoke |
 | 2026-10-20 | JH-021 | Partial: download PDF/DOCX in-memory, gap keywords, Apply menyimpan `variantId`; metadata `renders` belum | `GET /api/variants/:id/render/:format`; smoke PDF 2.6 KB + DOCX 8.5 KB |
+| 2026-10-20 | JH-016 | Parser `0.2.0`: layout multi-baris, baris kosong hasil ekstraksi PDF, pendidikan, email; CV asli 6/6 pengalaman → master CV v3 | `bun test packages/` 68 pass; PR #12 |
+| 2026-10-20 | JH-021 | Perbaiki 404 download setelah tailor: merge PR #10 ke image API yang lama, rebuild container | PDF 200 (4.6 KB), DOCX 200 (9.8 KB) |
+| 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
+| 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
