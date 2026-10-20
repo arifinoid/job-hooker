@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import { Loader2, FileText, Plus, Search, Filter, ChevronDown, ChevronUp } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 
 const statusColors: Record<string, string> = {
   found: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200',
@@ -28,13 +29,14 @@ export function Applications() {
   const [statusFilter, setStatusFilter] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({})
+  const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['applications', 'list', { status: statusFilter, search: searchQuery }],
+    queryKey: ['applications', 'list', { status: statusFilter, search: debouncedSearch }],
     queryFn: () =>
       applicationsApi.list({
         status: statusFilter || undefined,
-        search: searchQuery || undefined,
+        search: debouncedSearch || undefined,
         limit: 50,
       }),
   })

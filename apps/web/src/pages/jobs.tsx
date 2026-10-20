@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { jobsApi, applicationsApi } from '@/api'
 import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import type { TailorResponse } from '@/types/api'
 
 export function Jobs() {
@@ -19,11 +20,19 @@ export function Jobs() {
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
   const [tailorResults, setTailorResults] = useState<Record<string, TailorResponse>>({})
 
-  const shouldFetch = !!query || !!seniority || !!remote || !!location
+  const debouncedQuery = useDebouncedValue(query, 400)
+  const shouldFetch = !!debouncedQuery || !!seniority || !!remote || !!location
 
   const { data: jobsData, isLoading, error, refetch } = useQuery({
-    queryKey: ['jobs', 'search', { query, seniority, remote, location, limit }],
-    queryFn: () => jobsApi.search({ query, seniority: seniority || undefined, remote: remote || undefined, location: location || undefined, limit }),
+    queryKey: ['jobs', 'search', { query: debouncedQuery, seniority, remote, location, limit }],
+    queryFn: () =>
+      jobsApi.search({
+        query: debouncedQuery,
+        seniority: seniority || undefined,
+        remote: remote || undefined,
+        location: location || undefined,
+        limit,
+      }),
     enabled: shouldFetch,
   })
 
@@ -251,6 +260,19 @@ export function Jobs() {
               </Card>
             )
           })}
+        </div>
+      )}
+
+      {!isLoading && jobsData && jobsData.data.length === 0 && (
+        <div className="text-center py-12">
+          <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
+          <h3 className="mt-4 text-lg font-medium">Belum ada lowongan yang cocok</h3>
+          <p className="mt-2 text-muted-foreground">
+            Database mungkin masih kosong. Jalankan ingest terlebih dahulu:
+          </p>
+          <code className="mt-3 inline-block rounded bg-muted px-3 py-2 text-sm">
+            docker compose exec api bun run cli ingest --limit 50
+          </code>
         </div>
       )}
 

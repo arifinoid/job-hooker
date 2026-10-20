@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import { useState } from 'react'
+import { ThemeToggle } from '@/components/theme-toggle'
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -42,13 +43,16 @@ export function Layout() {
           <Link to="/dashboard" className="font-semibold text-lg">
             Job Hooker
           </Link>
-          <button
-            className="lg:hidden p-2"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close sidebar"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <button
+              className="lg:hidden p-2"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close sidebar"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <nav className="p-4 space-y-1">
@@ -85,6 +89,9 @@ export function Layout() {
             <Menu className="h-5 w-5" />
           </button>
           <h1 className="font-semibold">Job Hooker</h1>
+          <div className="ml-auto">
+            <ThemeToggle />
+          </div>
         </header>
 
         <main className="p-4 lg:p-6">

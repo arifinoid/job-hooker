@@ -108,6 +108,11 @@ app.use("*", async (c, next) => {
 // Health
 app.get("/health", (c) => c.json({ ok: true, service: "job-hooker-api", version: "0.1.0" }));
 
+// Health through the same /api prefix used by the web client
+app.get("/api/health", (c) =>
+  c.json({ ok: true, service: "job-hooker-api", version: "0.1.0" })
+);
+
 // Prometheus metrics endpoint
 app.get("/metrics", async (c) => {
   c.header("Content-Type", registry.contentType);
