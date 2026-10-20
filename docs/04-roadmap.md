@@ -1,6 +1,6 @@
 # 04 — Roadmap Kerja Job Hooker
 
-> **Status per 2026-10-19.** Dokumen ini adalah backlog kanban resmi untuk pekerjaan
+> **Status per 2026-10-20.** Dokumen ini adalah backlog kanban resmi untuk pekerjaan
 > yang belum selesai. Temuan berasal dari audit repo + `docs/03-handoff.md`.
 > `docs/03-handoff.md` tetap berguna untuk konteks historis dan jebakan, tetapi
 > **status terkini ada di dokumen ini**.
@@ -53,7 +53,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
-| JH-020 | Endpoint CV + halaman upload/parse | P1 | `TODO` | JH-014 |
+| JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
 | JH-021 | Wiring render/download + simpan `renders` | P1 | `TODO` | JH-015, JH-020 |
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
 | JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `DONE` | JH-002 |
@@ -74,7 +74,8 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 
 ## Sudah selesai (baseline, jangan dikerjakan ulang)
 
-- Ingest 12 connector + dedupe + `connector_run` health.
+- Ingest 14 connector (termasuk LinkedIn guest + Glints, Bayt di-hardening) +
+  dedupe + `connector_run` health.
 - Parse CV PDF/DOCX/JSON → master CV + `cv_fact`.
 - Keyword extraction, coverage/gap report, linter parseability.
 - Tailoring deterministik + LLM opsional + verifier anti-fabrikasi.
@@ -340,25 +341,37 @@ sesuai dengan kode.
 
 ### JH-020 — Endpoint CV + halaman upload/parse
 
-**Status:** `TODO`
+**Status:** `DOING` (2026-10-20)
 
 **Masalah:** Web UI tidak punya halaman CV dan API tidak punya endpoint CV.
 Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 
-**Scope:**
+**Sudah jalan (2026-10-20):**
+- API `POST /api/cv` (multipart PDF/DOCX/JSON/TXT, maks 10 MB) dan `GET /api/cv`.
+- Parsing memakai `extractDocument` + `parseCv` + `saveMasterCv`; fakta atomik ikut tersimpan.
+- Kartu **Settings → Master CV**: upload, status versi, jumlah pengalaman/skill/fakta.
+- Error parse/format tidak didukung dibalas 422 dengan pesan jelas.
+- Diverifikasi manual: upload PDF/JSON → master CV tersimpan → tailor berhasil.
+
+**Sisa:**
+- `GET /api/cv/versions`, `PUT /api/cv/current`, dan halaman CV khusus (JH-014).
+- Tampilkan warning parseability/lint secara detail di UI.
+- Test endpoint otomatis (mock DB atau integrasi).
+
+**Scope awal:**
 - API:
-  - `POST /api/cv/parse` (multipart PDF/DOCX/JSON, batas ukuran).
-  - `GET /api/cv/current`.
-  - `GET /api/cv/versions`.
-  - `PUT /api/cv/current` (lihat JH-014).
-- Web: halaman **CV** dengan upload, preview parse, daftar versi, tombol jadikan
-  current.
+  - `POST /api/cv` (multipart PDF/DOCX/JSON/TXT, batas ukuran) — ✅
+  - `GET /api/cv` — ✅
+  - `GET /api/cv/versions` — belum
+  - `PUT /api/cv/current` (lihat JH-014) — belum
+- Web: upload + preview parse + daftar versi + tombol jadikan current.
+  Upload/status sudah ada di Settings; halaman khusus & versi belum.
 - Tampilkan warning parseability/lint.
 
 **Acceptance:**
-- [ ] Upload PDF valid → master CV + fakta tersimpan.
-- [ ] File scan/gambar ditolak dengan pesan jelas.
-- [ ] Error validasi ditampilkan di UI.
+- [x] Upload PDF valid → master CV + fakta tersimpan.
+- [x] File scan/gambar/format salah ditolak dengan pesan jelas.
+- [x] Error validasi ditampilkan di UI (toast).
 - [ ] Ada test endpoint (mock DB atau integrasi).
 
 ---
@@ -746,3 +759,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-19 | JH-023 | Endpoint `/api/stats`; dashboard memakai angka nyata | `apps/api/src/presentation/routes.ts` |
 | 2026-10-19 | JH-024 | Hasil search membawa URL asli; coverage/violations tailor tampil di Jobs | typecheck + review UI |
 | 2026-10-19 | JH-027 | README diselaraskan dengan service `api`/`web` dan Docker Bun | `README.md` |
+| 2026-10-20 | — | PR #7: dark mode, debounce search Jobs/Applications, `/api/health` | commit `a23dd84` |
+| 2026-10-20 | JH-020 | Partial: `POST/GET /api/cv` + Settings Master CV upload; versi/PUT/halaman khusus belum | commit `57128bb`; smoke upload PDF/JSON + tailor |
+| 2026-10-20 | — | PR #8: connector LinkedIn + Glints, hardening Bayt, location presets, empty-query search, fix JSONB double-encoding | commit `57128bb`; `bun test packages/` 65 pass |
+| 2026-10-20 | — | Rebuild image `api`/`web`/`worker`, smoke Docker + web proxy | `bun run typecheck`; manual smoke |
