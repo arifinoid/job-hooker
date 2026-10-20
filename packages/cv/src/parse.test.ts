@@ -78,7 +78,7 @@ describe("parser CV", () => {
   test("layout PDF multi-baris: semua pengalaman & pendidikan terdeteksi", () => {
     const text = `Rohmad Arifin
 +6281318414457
-rohmad@example.com
+rohmad @example.com
 
 SUMMARY
 Seasoned software engineer.
@@ -114,6 +114,7 @@ Malang, Indonesia | September 2011 – April 2016
 
     const result = parseCv(text, "pdf");
     expect(result.parseable).toBe(true);
+    expect(result.masterCv.contact.email).toBe("rohmad@example.com");
     expect(result.masterCv.experience).toHaveLength(6);
 
     const [alto, aia, efishery, jubelio, sicepat, impact] = result.masterCv.experience;
@@ -149,6 +150,44 @@ Malang, Indonesia | September 2011 – April 2016
     const bullets = result.masterCv.experience.flatMap((e) => e.bullets);
     expect(bullets.every((b) => b.trim().length > 0)).toBe(true);
     expect(bullets).toContain("Managed developer tools.");
+  });
+
+  test("baris kosong antar hasil ekstraksi PDF tidak memutus header multi-baris", () => {
+    const text = `Rohmad Arifin
+rohmadarifin007 @gmail.com
+
+EXPERIENCE
+Alto Network, Fullstack Associate Manager March 2026 – Present | Jakarta, Indonesia
+
+Led a team.
+
+eFishery
+
+Software Engineer - Platform
+
+September 2021 – August 2024
+
+Bandung, Indonesia (Remote)
+
+Built tools.
+
+EDUCATION
+University of Brawijaya , Bachelor of Applied
+
+Science - BASc. Fisheries Sciences and Technologies
+
+September 2011 – April 2016 | Malang, Indonesia
+`;
+
+    const result = parseCv(text, "pdf");
+    expect(result.masterCv.contact.email).toBe("rohmadarifin007@gmail.com");
+    expect(result.masterCv.experience).toHaveLength(2);
+    expect(result.masterCv.experience[1]!.company).toBe("eFishery");
+    expect(result.masterCv.experience[1]!.title).toBe("Software Engineer - Platform");
+    expect(result.masterCv.experience[1]!.location).toBe("Bandung, Indonesia (Remote)");
+    expect(result.masterCv.education[0]!.institution).toBe("University of Brawijaya");
+    expect(result.masterCv.education[0]!.degree).toBe("Bachelor");
+    expect(result.masterCv.education[0]!.field).toContain("Applied Science");
   });
 
   test("pendidikan dengan tanggal di atas nama institusi tetap terbaca", () => {

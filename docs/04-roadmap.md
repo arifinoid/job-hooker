@@ -356,24 +356,34 @@ kehilangan peran/fakta yang tidak pernah masuk master CV.
   sehingga semua peran setelah 2 pertama masuk sebagai bullet.
 - `parseEducationHeader` menerima baris `Location | Date` sebagai
   `institution | degree`, sehingga institusi berisi tanggal.
-- Baris kosong ikut tersimpan sebagai fakta (`text: ""`).
+- Ekstraksi PDF menyisipkan baris kosong di antara setiap baris. Lookahead
+  multi-baris hanya 4 baris, jadi header seperti eFishery terlewat dan masuk
+  sebagai bullet.
+- Baris kosong ikut tersimpan sebagai fakta (`text: ""`), dan email dengan
+  spasi di sekitar `@` tidak terdeteksi.
 
 **Fix (2026-10-20):**
 - Parser mengenali tiga layout: pipe penuh, combined `Company, Title Date`, dan
   multi-baris dengan lookahead ke baris tanggal.
+- Baris kosong hasil ekstraksi PDF dibuang sebelum lookahead.
 - Validasi title harus mengandung role keyword agar baris deskripsi tidak
   dianggap company/title.
-- Pendidikan menggabungkan baris institusi di atas baris `Location | Date`.
+- Pendidikan menggabungkan baris institusi di atas baris `Location | Date`,
+  termasuk gelar yang menempel/terpotong antar baris.
+- Email dinormalisasi dari `nama @domain` menjadi `nama@domain`.
 - Bullet kosong dibuang; fakta kosong tidak disimpan.
-- Regression test memakai layout PDF 6 pengalaman + 1 pendidikan.
+- Regression test memakai layout PDF 6 pengalaman + 1 pendidikan, termasuk
+  varian dengan baris kosong.
 
 **Acceptance:**
 - [x] Semua pengalaman pada fixture multi-baris terdeteksi (6/6).
+- [x] Parse langsung file CV asli mendeteksi 6/6 pengalaman, pendidikan benar,
+  dan email terisi.
 - [x] Institusi pendidikan benar, bukan tanggal/lokasi.
 - [x] Bullet kosong tidak menjadi fakta.
 - [x] `bun test packages/cv` dan `bun run typecheck` lulus.
-- [ ] Re-upload CV asli → master CV versi baru mendeteksi semua pengalaman dan
-  pendidikan dengan benar.
+- [ ] Re-upload CV asli lewat API setelah image baru → master CV versi baru
+  mendeteksi semua pengalaman dan pendidikan dengan benar.
 
 ---
 

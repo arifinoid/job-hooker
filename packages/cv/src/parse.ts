@@ -124,7 +124,8 @@ export function splitSections(text: string): Sections {
 }
 
 function extractContact(header: string[]): Contact {
-  const blob = header.join("\n");
+  // PDF kadang memberi spasi di sekitar "@".
+  const blob = header.join("\n").replace(/\s*@\s*/g, "@");
   const email = EMAIL_RE.exec(blob)?.[0];
   const links = [...blob.matchAll(URL_RE)].map((m) => m[0]);
   const withoutEmailAndLinks = blob.replace(EMAIL_RE, " ").replace(URL_RE, " ");
@@ -379,16 +380,29 @@ function parseEducationMultiline(lines: string[], start: number): EducationMatch
       pre[0];
     if (!institutionLine) return null;
 
-    const degreeLine = pre.find((l) => l !== institutionLine && DEGREE_RE.test(l));
+    // "University of Brawijaya , Bachelor of Applied" — gelar bisa menempel
+    // di baris institusi, lanjutannya ada di baris berikutnya.
+    const comma = institutionLine.indexOf(",");
+    const afterComma = comma > 0 ? cleanLabel(institutionLine.slice(comma + 1)) : "";
+    const inlineDegree = DEGREE_RE.test(afterComma) ? afterComma : undefined;
+    const institution = inlineDegree
+      ? cleanLabel(institutionLine.slice(0, comma))
+      : cleanLabel(institutionLine);
+
+    const degreeContinuation = pre.find(
+      (l) => l !== institutionLine && !looksLikeLocation(l) && l.trim().length > 0,
+    );
     const extra = lines[dateIndex]!
       .split("|")
       .map((p) => p.trim())
       .filter((p) => p && !findDateRange(p));
-    const degreeText = degreeLine ?? extra.find((p) => DEGREE_RE.test(p));
+    const degreeText =
+      [inlineDegree, degreeContinuation].filter(Boolean).join(" ").trim() ||
+      extra.find((p) => DEGREE_RE.test(p));
 
     return {
       education: {
-        institution: cleanLabel(institutionLine),
+        institution,
         degree: degreeText ? cleanLabel(degreeText).split(/\s+/)[0] : undefined,
         field: degreeText
           ? cleanLabel(degreeText).split(/\s+/).slice(1).join(" ") || undefined
@@ -514,7 +528,9 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
 
   const experience: Experience[] = [];
   let currentExp: Experience | null = null;
-  const experienceLines = sections.experience ?? [];
+  // Ekstraksi PDF sering menyisipkan baris kosong di antara setiap baris.
+  // Buang supaya header multi-baris tetap berjarak dekat saat di-lookahead.
+  const experienceLines = (sections.experience ?? []).filter((l) => l.trim().length > 0);
   for (let i = 0; i < experienceLines.length; ) {
     const line = experienceLines[i]!.trim();
     if (!line) {
@@ -557,7 +573,7 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
   }
 
   const education: Education[] = [];
-  const educationLines = sections.education ?? [];
+  const educationLines = (sections.education ?? []).filter((l) => l.trim().length > 0);
   for (let i = 0; i < educationLines.length; ) {
     const line = educationLines[i]!.trim();
     if (!line || isBullet(line)) {
