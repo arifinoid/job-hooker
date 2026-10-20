@@ -5,8 +5,7 @@ WORKDIR /app
 
 # Copy workspace manifests first for better layer caching
 COPY package.json bun.lock ./
-COPY packages/*/package.json ./packages/
-COPY apps/*/package.json ./apps/
+COPY apps/web/package.json ./apps/web/package.json
 
 # Install only what the web app needs
 RUN bun install --frozen-lockfile --filter '@jh/web'
