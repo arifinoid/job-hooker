@@ -11,6 +11,7 @@ import {
   shortlistJobsUseCase,
   tailorJobUseCase,
   renderVariantUseCase,
+  renderVariantFileUseCase,
   createApplicationUseCase,
   getApplicationUseCase,
   listApplicationsUseCase,
@@ -222,6 +223,18 @@ app.post("/api/render", async (c) => {
     return c.json({ data: outputs });
   } finally {
   }
+});
+
+// Download a rendered cv_variant directly (PDF/DOCX/TXT)
+app.get("/api/variants/:variantId/render/:format", async (c) => {
+  const variantId = z.string().uuid().parse(c.req.param("variantId"));
+  const format = z.enum(["pdf", "docx", "txt"]).parse(c.req.param("format"));
+  const sql = getSql();
+  const file = await renderVariantFileUseCase(sql, { variantId, format });
+  return c.body(new Uint8Array(file.bytes), 200, {
+    "Content-Type": file.contentType,
+    "Content-Disposition": `attachment; filename="${file.filename}"`,
+  });
 });
 
 // Create application

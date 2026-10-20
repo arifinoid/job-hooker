@@ -52,6 +52,22 @@ export const jobsApi = {
 
   render: (data: RenderRequest) =>
     api.post<{ data: RenderResponse[] }>('/render', data),
+
+  downloadVariant: async (variantId: string, format: 'pdf' | 'docx' | 'txt') => {
+    const res = await fetch(`/api/variants/${variantId}/render/${format}`)
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}))
+      throw new Error(
+        (payload as { error?: string }).error || `Render gagal (HTTP ${res.status})`
+      )
+    }
+    const disposition = res.headers.get('content-disposition') ?? ''
+    const match = disposition.match(/filename="?([^"]+)"?/)
+    return {
+      blob: await res.blob(),
+      filename: match?.[1] || `cv-${variantId.slice(0, 8)}.${format}`,
+    }
+  },
 }
 
 export const applicationsApi = {

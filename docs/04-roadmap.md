@@ -54,7 +54,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
 | JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
-| JH-021 | Wiring render/download + simpan `renders` | P1 | `TODO` | JH-015, JH-020 |
+| JH-021 | Wiring render/download + simpan `renders` | P1 | `DOING` | JH-015, JH-020 |
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
 | JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `DONE` | JH-002 |
 | JH-024 | Jobs page: URL asli, coverage, detail tailor | P2 | `DONE` | JH-012, JH-021 |
@@ -378,13 +378,26 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 
 ### JH-021 — Wiring render/download + simpan `renders`
 
-**Status:** `TODO`
+**Status:** `DOING` (2026-10-20)
 
 **Masalah:**
 - `apps/web/src/api/index.ts` punya `jobsApi.render`, tetapi tidak dipakai UI.
 - `renderVariantUseCase` menulis ke `./var/artifacts` di container API dan
   mengembalikan path lokal; web tidak bisa mengunduhnya.
 - Kolom `cv_variant.renders` tidak diperbarui.
+
+**Sudah jalan (2026-10-20):**
+- Endpoint `GET /api/variants/:id/render/:format` (PDF/DOCX/TXT) merender
+  in-memory dan mengirim file dengan `Content-Disposition`.
+- UI Jobs menampilkan tombol **PDF** dan **DOCX** setelah tailor.
+- Tombol Apply menyertakan `variantId` ke application record.
+- Coverage ditampilkan sebagai persen (0–1 → 31%) dan daftar gap `kurang`
+  ditampilkan di kartu hasil tailor.
+
+**Sisa:**
+- Simpan metadata render ke `cv_variant.renders` (format, path, size, createdAt,
+  violations).
+- Tombol TXT (opsional) dan test endpoint render.
 
 **Scope:**
 - Endpoint `GET /api/variants/:id/download/:format` (stream file, content-type
@@ -395,10 +408,10 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 - Pastikan direktori artifact aman (tidak path traversal).
 
 **Acceptance:**
-- [ ] Tailor dari UI → variant muncul.
-- [ ] Tombol download mengunduh file valid.
+- [x] Tailor dari UI → variant muncul.
+- [x] Tombol download mengunduh file valid (PDF/DOCX).
 - [ ] `cv_variant.renders` terisi.
-- [ ] Tidak ada akses file di luar direktori artifact.
+- [x] Tidak ada akses file di luar direktori artifact (render in-memory).
 
 ---
 
@@ -763,3 +776,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-020 | Partial: `POST/GET /api/cv` + Settings Master CV upload; versi/PUT/halaman khusus belum | commit `57128bb`; smoke upload PDF/JSON + tailor |
 | 2026-10-20 | — | PR #8: connector LinkedIn + Glints, hardening Bayt, location presets, empty-query search, fix JSONB double-encoding | commit `57128bb`; `bun test packages/` 65 pass |
 | 2026-10-20 | — | Rebuild image `api`/`web`/`worker`, smoke Docker + web proxy | `bun run typecheck`; manual smoke |
+| 2026-10-20 | JH-021 | Partial: download PDF/DOCX in-memory, gap keywords, Apply menyimpan `variantId`; metadata `renders` belum | `GET /api/variants/:id/render/:format`; smoke PDF 2.6 KB + DOCX 8.5 KB |

@@ -6,11 +6,13 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { jobsApi, applicationsApi } from '@/api'
-import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
+import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
 import type { TailorResponse } from '@/types/api'
+
+const formatScore = (score: number) => `${Math.round(score * 100)}%`
 
 export function Jobs() {
   const [query, setQuery] = useState('')
@@ -20,6 +22,7 @@ export function Jobs() {
   const [limit] = useState(20)
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
   const [tailorResults, setTailorResults] = useState<Record<string, TailorResponse>>({})
+  const [downloading, setDownloading] = useState<string | null>(null)
 
   const debouncedQuery = useDebouncedValue(query, 400)
   const shouldFetch = !!debouncedQuery || !!seniority || !!remote || !!location
@@ -60,13 +63,41 @@ export function Jobs() {
     }
   }
 
-  const handleApply = async (jobId: string, url?: string | null) => {
+  const handleApply = async (jobId: string, url?: string | null, variantId?: string) => {
     try {
       if (url) window.open(url, '_blank', 'noopener,noreferrer')
-      await applicationsApi.create({ jobId, channel: 'url' })
-      toast({ title: 'Applied', description: 'Application created' })
+      await applicationsApi.create({ jobId, channel: 'url', variantId })
+      toast({
+        title: 'Applied',
+        description: variantId ? 'Application created with tailored CV' : 'Application created',
+      })
     } catch (err) {
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to apply', variant: 'destructive' })
+    }
+  }
+
+  const handleDownload = async (variantId: string, format: 'pdf' | 'docx') => {
+    const key = `${variantId}-${format}`
+    setDownloading(key)
+    try {
+      const { blob, filename } = await jobsApi.downloadVariant(variantId, format)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+      toast({ title: 'CV siap', description: `${filename} diunduh` })
+    } catch (err) {
+      toast({
+        title: 'Gagal render CV',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    } finally {
+      setDownloading(null)
     }
   }
 
@@ -205,7 +236,11 @@ export function Jobs() {
                       >
                         Tailor CV
                       </Button>
-                      <Button size="sm" onClick={() => handleApply(job.jobId, job.url)} disabled={isLoading}>
+                      <Button
+                        size="sm"
+                        onClick={() => handleApply(job.jobId, job.url, tailorResults[job.jobId]?.variantId)}
+                        disabled={isLoading}
+                      >
                         Apply
                       </Button>
                       <a
@@ -229,10 +264,10 @@ export function Jobs() {
                     <div className="rounded-md border bg-muted/40 p-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">
-                          Coverage: {tailorResults[job.jobId]!.coverage.score}%
+                          Coverage: {formatScore(tailorResults[job.jobId]!.coverage.score)}
                         </span>
                         <span className="text-muted-foreground">
-                          Must-have: {tailorResults[job.jobId]!.coverage.mustHaveScore}%
+                          Must-have: {formatScore(tailorResults[job.jobId]!.coverage.mustHaveScore)}
                         </span>
                         <span className="text-muted-foreground">
                           Violations: {tailorResults[job.jobId]!.violations.length}
@@ -240,6 +275,46 @@ export function Jobs() {
                         <span className="text-muted-foreground">
                           Variant: {tailorResults[job.jobId]!.variantId.slice(0, 8)}...
                         </span>
+                      </div>
+                      {tailorResults[job.jobId]!.coverage.items.some((i) => i.bucket === 'kurang') && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
+                          <span className="text-muted-foreground">Gap:</span>
+                          {tailorResults[job.jobId]!.coverage.items
+                            .filter((i) => i.bucket === 'kurang')
+                            .sort((a, b) => b.weight - a.weight)
+                            .slice(0, 10)
+                            .map((i) => (
+                              <span
+                                key={i.term}
+                                className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
+                              >
+                                {i.term}
+                              </span>
+                            ))}
+                          {tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'kurang').length > 10 && (
+                            <span className="text-muted-foreground">
+                              +{tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'kurang').length - 10} lainnya
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(['pdf', 'docx'] as const).map((format) => (
+                          <Button
+                            key={format}
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleDownload(tailorResults[job.jobId]!.variantId, format)}
+                            disabled={downloading === `${tailorResults[job.jobId]!.variantId}-${format}`}
+                          >
+                            {downloading === `${tailorResults[job.jobId]!.variantId}-${format}` ? (
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                              <Download className="mr-2 h-4 w-4" />
+                            )}
+                            {format.toUpperCase()}
+                          </Button>
+                        ))}
                       </div>
                       {tailorResults[job.jobId]!.violations.length > 0 && (
                         <ul className="mt-2 list-inside list-disc text-xs text-destructive">
