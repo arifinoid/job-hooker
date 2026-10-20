@@ -136,6 +136,7 @@ bun run cli search "backend engineer" --seniority=senior,lead --remote --limit 1
 ```bash
 # Web UI: Settings → Master CV → Upload & Parse
 # Supports PDF/DOCX/JSON/TXT, max 10 MB. Upload creates a new master CV version.
+# After tailoring, download the tailored variant as PDF/DOCX from the Jobs page.
 
 # Parse CV via CLI → master CV + atomic facts
 bun run cli cv parse <file.pdf|docx|json>

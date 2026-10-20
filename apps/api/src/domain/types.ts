@@ -98,6 +98,12 @@ export interface CvUploadOutput extends MasterCvSummaryOutput {
   warnings: string[];
 }
 
+export interface RenderFileOutput {
+  bytes: Uint8Array;
+  filename: string;
+  contentType: string;
+}
+
 export interface DashboardStatsOutput {
   jobs: number;
   applications: Record<string, number>;

@@ -3,6 +3,7 @@
  * Each use case is a pure function taking dependencies as parameters.
  */
 import type { Sql } from "@jh/db";
+import type { MasterCv } from "@jh/core";
 import {
   runIngest,
   tailorForJob,
@@ -41,6 +42,7 @@ import type {
   TailorJobOutput,
   RenderVariantInput,
   RenderVariantOutput,
+  RenderFileOutput,
   CreateApplicationInput,
   ApplicationOutput,
   OutcomeInput,
@@ -123,49 +125,71 @@ export async function tailorJobUseCase(
   };
 }
 
+async function loadVariantCv(sql: Sql, variantId: string): Promise<MasterCv> {
+  const rows = await sql`
+    SELECT cv.id, cv.data
+    FROM cv_variant cv
+    WHERE cv.id = ${variantId}
+    LIMIT 1
+  `;
+  const row = rows[0];
+  if (!row) throw new Error(`cv_variant not found: ${variantId}`);
+  return (typeof row.data === "string" ? JSON.parse(row.data) : row.data) as MasterCv;
+}
+
+async function renderVariantBytes(
+  cv: MasterCv,
+  format: "pdf" | "docx" | "txt"
+): Promise<Uint8Array> {
+  const { renderPdf, renderDocx, renderTxt } = await import("@jh/renderer");
+  if (format === "txt") return new TextEncoder().encode(renderTxt(cv));
+  if (format === "docx") return renderDocx(cv);
+  if (format === "pdf") return renderPdf(cv);
+  throw new Error(`Unknown format: ${format}`);
+}
+
 /** Render a cv_variant to PDF/DOCX/TXT */
 export async function renderVariantUseCase(
   sql: Sql,
   input: RenderVariantInput
 ): Promise<RenderVariantOutput[]> {
-  const { renderPdf, renderDocx, renderTxt } = await import("@jh/renderer");
-
-  const rows = await sql`
-    SELECT cv.id, cv.data
-    FROM cv_variant cv
-    WHERE cv.id = ${input.variantId}
-    LIMIT 1
-  `;
-  const row = rows[0];
-  if (!row) throw new Error(`cv_variant not found: ${input.variantId}`);
-  const cv = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
-
-  const formats = input.format === "all" ? ["pdf", "docx", "txt"] : [input.format];
+  const cv = await loadVariantCv(sql, input.variantId);
+  const formats: ("pdf" | "docx" | "txt")[] =
+    input.format === "all" ? ["pdf", "docx", "txt"] : [input.format];
   const outputs: RenderVariantOutput[] = [];
 
   for (const fmt of formats) {
-    let result: Uint8Array;
-    let violations: string[] = [];
-
-    if (fmt === "txt") {
-      const txt = renderTxt(cv);
-      result = new TextEncoder().encode(txt);
-    } else if (fmt === "docx") {
-      const out = await renderDocx(cv);
-      result = out;
-    } else if (fmt === "pdf") {
-      const out = await renderPdf(cv);
-      result = out;
-    } else {
-      throw new Error(`Unknown format: ${fmt}`);
-    }
-
+    const result = await renderVariantBytes(cv, fmt);
     const filename = `./var/artifacts/${input.variantId}.${fmt}`;
     await Bun.write(filename, result);
-    outputs.push({ format: fmt, path: filename, size: result.length, violations });
+    outputs.push({ format: fmt, path: filename, size: result.length, violations: [] });
   }
 
   return outputs;
+}
+
+/** Render a cv_variant in-memory for direct browser download. */
+export async function renderVariantFileUseCase(
+  sql: Sql,
+  input: { variantId: string; format: "pdf" | "docx" | "txt" }
+): Promise<RenderFileOutput> {
+  const cv = await loadVariantCv(sql, input.variantId);
+  const bytes = await renderVariantBytes(cv, input.format);
+  const slug = (cv.contact?.name || "cv")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const contentType =
+    input.format === "pdf"
+      ? "application/pdf"
+      : input.format === "docx"
+        ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        : "text/plain; charset=utf-8";
+  return {
+    bytes,
+    filename: `${slug || "cv"}-${input.variantId.slice(0, 8)}.${input.format}`,
+    contentType,
+  };
 }
 
 /** Create application record */
