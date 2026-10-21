@@ -76,6 +76,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `TODO` | JH-026 |
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `TODO` | JH-002 |
 | JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
+| JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
 
 ---
 
@@ -869,6 +870,48 @@ upload CV → cari/ingest lowongan → tailor → download → apply/track.
 - [ ] Step tidak rusak saat elemen target belum ada (mis. belum punya CV).
 - [ ] Berjalan di desktop dan mobile.
 
+### JH-046 — i18n ringan web UI (en/id) + error code API
+
+**Status:** `TODO` (planned, defer) · **Prioritas:** P3 (low)
+
+**Tujuan:** web UI bisa disajikan dalam bahasa Inggris atau Indonesia tanpa
+menulis ulang komponen. English tetap source of truth dan fallback locale.
+
+**Keputusan (2026-10-21):** belum dikerjakan sekarang. English di seluruh kode
+sudah selaras (lihat progres 2026-10-21), jadi pekerjaan i18n nanti =
+menambah layer, bukan mengganti string. Kalau someday dibatalkan, English
+tetap valid dan tidak ada pekerjaan yang terbuang.
+
+**Scope (fase 1 — web saja):**
+- Katalog string di `apps/web/src/i18n/`: `en.json` (source of truth) dan
+  `id.json`, plus helper `t(key, fallback?)` tanpa dependency baru.
+- Pindahkan ±200 string UI (label, toast, empty state, tooltip) dari
+  `apps/web` ke katalog. Batch per halaman, bukan sekaligus.
+- Locale switcher di Settings; simpan pilihan di `localStorage`.
+- `date-fns/locale/id` untuk `formatDistanceToNow`; angka/tanggal ikut locale.
+- English sebagai fallback: key yang hilang di `id.json` tampilkan string
+  English, tidak boleh blank.
+
+**Scope (fase 2 — API, opsional):**
+- Ganti pesan error API jadi `error code` + pesan English, mis.
+  `{ "code": "CV_NOT_FOUND", "error": "CV version not found" }`, supaya client
+  bisa translate tanpa menunggu katalog server.
+
+**Di luar scope:**
+- CLI/worker output dan `packages/*` tetap English (dev-facing).
+- Stopword list, sample CV/job, dan parser tetap multi-bahasa — itu data,
+  bukan UI, dan justru nilai tambah produk.
+- Tidak perlu framework i18n penuh (i18next/intl) sampai ada user non-English.
+
+**Acceptance:**
+- [ ] Semua string UI web ada di `en.json`; `en.json` = source of truth.
+- [ ] `id.json` lengkap atau fallback ke English tanpa string kosong.
+- [ ] Locale switcher berfungsi dan bertahan setelah reload.
+- [ ] Tanggal/angka mengikuti locale aktif.
+- [ ] Error API punya `code` stabil (kalau fase 2 dikerjakan).
+
+---
+
 ---
 
 ## Jebakan yang sudah diketahui (jangan diulang)
@@ -886,6 +929,8 @@ upload CV → cari/ingest lowongan → tailor → download → apply/track.
 8. **Migrasi 0002 di-skip default:** jangan asumsikan pgvector aktif.
 9. **README/compose tidak sinkron:** service `app` tidak ada; gunakan `api`.
 10. **Jangan commit `.env`, API key, atau isi CV.**
+11. **Kode harus English:** komentar, pesan, label UI, judul test. Jangan
+    tulis string bahasa Indonesia di kode (docs boleh Indonesia).
 
 ---
 
@@ -946,6 +991,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-046 | Rencana i18n ringan (en/id) untuk web UI + error code API; ditunda, English jadi fallback locale | task baru di roadmap §JH-046 |
 | 2026-10-21 | — | Standarisasi seluruh kode ke bahasa Inggris (komentar, pesan API/CLI, label UI, judul test); bucket coverage `kurang/lemah/cukup` → `missing/weak/covered` | typecheck clean; 106 test pass; eval PASS; build web OK |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |

@@ -362,6 +362,18 @@ sanitized before it reaches the logs or the database.
 
 ---
 
+## Localization
+
+The web UI is currently English only. A lightweight i18n plan (English +
+Indonesian catalogs, plus stable API error codes) is tracked as **JH-046** in
+[`docs/04-roadmap.md`](docs/04-roadmap.md) and is deliberately deferred: English
+stays the source of truth and the fallback locale.
+
+Note: the CV/job parser, keyword stopwords, and fixtures are intentionally
+multilingual — that is data, not UI.
+
+---
+
 ## Testing
 
 ```bash

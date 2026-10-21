@@ -590,6 +590,20 @@ OLLAMA_HOST=http://localhost:11434
 - Alert (v1: log + exit code non-nol dari job `healthcheck`; v1.0: webhook opsional).
 - CLI: `jobhook sources health` → tabel status semua connector 7 hari terakhir.
 
+## 12.1 Strategi Localization (rencana, lihat roadmap JH-046)
+
+- **English = source of truth.** Semua string di `apps/web` ditulis English;
+  katalog locale ditambahkan belakangan (fase 1: `en.json` + `id.json` dengan
+  helper `t(key)` tanpa dependency baru).
+- **Fallback wajib.** Locale yang key-nya hilang menampilkan string English,
+  tidak boleh string kosong.
+- **API lebih baik pakai error code.** Contoh:
+  `{ "code": "CV_NOT_FOUND", "error": "CV version not found" }` supaya client
+  bisa translate tanpa katalog server.
+- **CLI/worker tetap English** (dev-facing). **Stopword list, sample CV/job,
+  dan parser tetap multi-bahasa** — itu data, bukan UI.
+- Angka/tanggal mengikuti locale (`date-fns/locale/id` untuk relative time).
+
 ## 13. Pertanyaan Terbuka untuk Tech Spec
 
 - **Q-T1:** Drizzle vs SQL mentah untuk migrasi. *(Rekomendasi: Drizzle, tapi migrasi ditulis sebagai SQL eksplisit yang di-commit, bukan generate-and-forget.)*
