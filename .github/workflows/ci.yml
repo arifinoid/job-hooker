@@ -28,6 +28,17 @@ jobs:
       - name: Run unit tests
         run: bun test packages/
 
+      - name: Match eval regression
+        run: bun run eval
+
+      - name: Upload match eval artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-eval
+          path: var/eval/latest.json
+          if-no-files-found: warn
+
   integration:
     name: Integration (Postgres + Redis)
     runs-on: ubuntu-latest

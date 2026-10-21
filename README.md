@@ -336,7 +336,14 @@ bun test packages/tracking
 
 # Type check
 bun run typecheck
+
+# Match quality eval (offline, no DB/LLM)
+bun run eval
 ```
+
+Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
+violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
+artifact `match-eval`.
 
 Current: **89 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 

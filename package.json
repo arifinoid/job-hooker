@@ -7,7 +7,8 @@
     "cli": "bun run apps/cli/src/index.ts",
     "migrate": "bun run packages/db/src/migrate.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "eval": "bun run packages/matching/eval/run.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.1.0",

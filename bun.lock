@@ -154,11 +154,14 @@
       "name": "@jh/matching",
       "version": "0.1.0",
       "dependencies": {
+        "@jh/core": "workspace:*",
+        "@jh/cv": "workspace:*",
         "@jh/db": "workspace:*",
         "@jh/llm": "workspace:*",
         "sql-template-tag": "^5.0.1",
       },
       "devDependencies": {
+        "@jh/tailor": "workspace:*",
         "@types/bun": "^1.1.0",
         "typescript": "^5.6.0",
       },
