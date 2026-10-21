@@ -117,7 +117,7 @@ export function Jobs() {
     }
   }
 
-  const handleDownload = async (variantId: string, format: 'pdf' | 'docx') => {
+  const handleDownload = async (variantId: string, format: 'pdf' | 'docx' | 'txt') => {
     const key = `${variantId}-${format}`
     setDownloading(key)
     try {

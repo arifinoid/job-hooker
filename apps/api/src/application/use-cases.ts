@@ -38,6 +38,7 @@ import {
   sourceHealth,
   listMasterCvVersions,
   activateMasterCv,
+  saveCvVariantRender,
 } from "@jh/db";
 import {
   applyCvEdit,
@@ -170,11 +171,24 @@ async function loadVariantCv(sql: Sql, variantId: string): Promise<MasterCv> {
 async function renderVariantBytes(
   cv: MasterCv,
   format: "pdf" | "docx" | "txt"
-): Promise<Uint8Array> {
-  const { renderPdf, renderDocx, renderTxt } = await import("@jh/renderer");
-  if (format === "txt") return new TextEncoder().encode(renderTxt(cv));
-  if (format === "docx") return renderDocx(cv);
-  if (format === "pdf") return renderPdf(cv);
+): Promise<{ bytes: Uint8Array; violations: string[] }> {
+  const { renderPdfAndLint, renderDocxAndLint, renderTxt, lintCv } = await import(
+    "@jh/renderer"
+  );
+  if (format === "txt") {
+    const text = renderTxt(cv);
+    const violations: string[] = [];
+    lintCv(text, violations);
+    return { bytes: new TextEncoder().encode(text), violations };
+  }
+  if (format === "docx") {
+    const { docx, violations } = await renderDocxAndLint(cv);
+    return { bytes: docx, violations };
+  }
+  if (format === "pdf") {
+    const { pdf, violations } = await renderPdfAndLint(cv);
+    return { bytes: pdf, violations };
+  }
   throw new Error(`Unknown format: ${format}`);
 }
 
@@ -189,10 +203,17 @@ export async function renderVariantUseCase(
   const outputs: RenderVariantOutput[] = [];
 
   for (const fmt of formats) {
-    const result = await renderVariantBytes(cv, fmt);
+    const { bytes, violations } = await renderVariantBytes(cv, fmt);
     const filename = `./var/artifacts/${input.variantId}.${fmt}`;
-    await Bun.write(filename, result);
-    outputs.push({ format: fmt, path: filename, size: result.length, violations: [] });
+    await Bun.write(filename, bytes);
+    await saveCvVariantRender(sql, input.variantId, fmt, {
+      format: fmt,
+      path: filename,
+      size: bytes.length,
+      createdAt: new Date().toISOString(),
+      violations,
+    });
+    outputs.push({ format: fmt, path: filename, size: bytes.length, violations });
   }
 
   return outputs;
@@ -204,7 +225,14 @@ export async function renderVariantFileUseCase(
   input: { variantId: string; format: "pdf" | "docx" | "txt" }
 ): Promise<RenderFileOutput> {
   const cv = await loadVariantCv(sql, input.variantId);
-  const bytes = await renderVariantBytes(cv, input.format);
+  const { bytes, violations } = await renderVariantBytes(cv, input.format);
+  await saveCvVariantRender(sql, input.variantId, input.format, {
+    format: input.format,
+    path: null,
+    size: bytes.length,
+    createdAt: new Date().toISOString(),
+    violations,
+  });
   const slug = (cv.contact?.name || "cv")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
