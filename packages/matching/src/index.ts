@@ -4,7 +4,7 @@
  */
 import type { Keyword } from "@jh/core";
 import { jobEmbeddingsAvailable, type Sql } from "@jh/db";
-import { embed } from "@jh/llm";
+import { embed, embedConfigFromEnv } from "@jh/llm";
 
 export interface SearchResult {
   jobId: string;
@@ -37,7 +37,10 @@ async function resolveQueryEmbedding(
   provided: number[] | null | undefined,
 ): Promise<number[] | null> {
   if (provided !== undefined) return provided;
-  if (!query || !(await jobEmbeddingsAvailable(sql))) return null;
+  if (!query) return null;
+  const config = embedConfigFromEnv();
+  if (config.enabled === false || !config.apiKey) return null;
+  if (!(await jobEmbeddingsAvailable(sql))) return null;
   try {
     const result = await embed([query], { sql });
     return result.ok ? (result.vectors[0] ?? null) : null;

@@ -81,17 +81,24 @@ SMARTRECRUITERS_IDS=BoschGroup
 BAYT_COUNTRIES=uae
 
 # LLM (for tailoring/rerank - optional, fallback deterministic)
-LLM_PROVIDER=openrouter
+# NVIDIA NIM free endpoint — Nemotron 3 Super
+LLM_PROVIDER=nvidia
 LLM_API_KEY=
-LLM_BASE_URL=https://api.openai.com/v1
-LLM_MODEL=gpt-4o-mini
+LLM_BASE_URL=https://integrate.api.nvidia.com/v1
+LLM_MODEL=nvidia/nemotron-3-super-120b-a12b
 OLLAMA_HOST=http://localhost:11434
 
 # Embedding hybrid search (optional; FTS-only without a key)
-LLM_EMBED_MODEL=text-embedding-3-small
-LLM_EMBED_DIMENSIONS=768
+# NVIDIA NIM is chat-only here; for 768-dim embeddings use local Ollama:
+#   LLM_EMBED_ENABLED=1
+#   LLM_EMBED_MODEL=nomic-embed-text
+#   LLM_EMBED_DIMENSIONS=768
+LLM_EMBED_ENABLED=0
 PGVECTOR_ENABLED=
 ```
+
+`docker compose` now loads `.env` into `api` and `worker`, so LLM settings are
+available in containers without duplicating them under `environment`.
 
 ---
 
@@ -319,7 +326,7 @@ bun test packages/tracking
 bun run typecheck
 ```
 
-Current: **74 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **75 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 

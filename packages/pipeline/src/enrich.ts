@@ -78,8 +78,11 @@ export async function enrichJobs(
   options: EnrichJobsOptions = {},
 ): Promise<EnrichJobsResult> {
   const limit = options.limit ?? 100;
+  const embedConfig = embedConfigFromEnv();
   const embeddingBackfill =
-    Boolean(embedConfigFromEnv().apiKey) && (await jobEmbeddingTableExists(sql));
+    embedConfig.enabled !== false &&
+    Boolean(embedConfig.apiKey) &&
+    (await jobEmbeddingTableExists(sql));
 
   const jobs = options.jobIds?.length
     ? await sql`

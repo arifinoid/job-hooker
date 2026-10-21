@@ -44,6 +44,22 @@ describe("embed", () => {
     });
   });
 
+  it("bisa dimatikan untuk provider chat-only", async () => {
+    let called = false;
+    const result = await embed(["backend"], {
+      config: { ...config, enabled: false },
+      fetchImpl: async () => {
+        called = true;
+        return new Response("{}");
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.reason).toBe("disabled");
+    expect(called).toBe(false);
+  });
+
   it("tidak memanggil provider tanpa API key", async () => {
     let called = false;
     const result = await embed(["backend"], {

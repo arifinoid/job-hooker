@@ -62,6 +62,8 @@ export interface EmbedConfig {
   model: string;
   dimensions: number;
   timeoutMs: number;
+  /** false = jangan panggil endpoint embeddings (provider chat-only). */
+  enabled?: boolean;
 }
 
 /** Dimensi default harus sama dengan `vector(768)` di migrasi 0002. */
@@ -72,10 +74,11 @@ export function embedConfigFromEnv(env: Record<string, string | undefined> = pro
   return {
     apiKey: env.LLM_API_KEY ?? env.OPENAI_API_KEY,
     baseUrl: env.LLM_BASE_URL ?? "https://api.openai.com/v1",
-    model: env.LLM_EMBED_MODEL ?? "text-embedding-3-small",
+    model: env.LLM_EMBED_MODEL?.trim() || "text-embedding-3-small",
     dimensions:
       Number.isInteger(dimensions) && dimensions > 0 ? dimensions : DEFAULT_EMBED_DIMENSIONS,
     timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 60_000),
+    enabled: env.LLM_EMBED_ENABLED !== "0",
   };
 }
 
@@ -92,7 +95,7 @@ export type EmbedResult =
   | EmbedSuccess
   | {
       ok: false;
-      reason: "no_api_key" | "http_error" | "timeout" | "bad_response";
+      reason: "disabled" | "no_api_key" | "http_error" | "timeout" | "bad_response";
       detail: string;
     };
 
@@ -118,6 +121,13 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
   }
 
   const config = deps.config ?? embedConfigFromEnv();
+  if (config.enabled === false) {
+    return {
+      ok: false,
+      reason: "disabled",
+      detail: "LLM_EMBED_ENABLED=0 — embedding tidak dipanggil.",
+    };
+  }
   const model = config.model;
   const keys = texts.map((text) => embeddingCacheKey(text, model, config.dimensions));
   const cachedVectors = new Map<number, number[]>();
