@@ -136,6 +136,9 @@ jobs:
       - name: Browser smoke test
         run: bun run smoke:browser --screenshot ./var/artifacts/browser-smoke.png
 
+      - name: Autofill safety tests
+        run: RUN_BROWSER_TESTS=1 bun test packages/autofill
+
       - name: Upload screenshot
         if: always()
         uses: actions/upload-artifact@v4

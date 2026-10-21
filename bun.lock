@@ -39,6 +39,7 @@
       "name": "@jh/cli",
       "version": "0.1.0",
       "dependencies": {
+        "@jh/autofill": "workspace:*",
         "@jh/connectors": "workspace:*",
         "@jh/core": "workspace:*",
         "@jh/cv": "workspace:*",
@@ -101,6 +102,19 @@
         "@jh/tracking": "workspace:*",
         "bullmq": "^5.16.0",
         "ioredis": "^5.4.1",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.1.0",
+        "typescript": "^5.6.0",
+      },
+    },
+    "packages/autofill": {
+      "name": "@jh/autofill",
+      "version": "0.1.0",
+      "dependencies": {
+        "@jh/browser": "workspace:*",
+        "@jh/core": "workspace:*",
+        "@jh/tracking": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.1.0",
@@ -336,6 +350,8 @@
     "@ioredis/commands": ["@ioredis/commands@1.10.0", "", {}, "sha512-UmeW7z4LfctwoQ5wkhVzgq8tXkreED2xZGpX+Bg+zA+WJFZCT6c062AfCK/Dfk81xZnnwdhJCUMkitihRaoC2Q=="],
 
     "@jh/api": ["@jh/api@workspace:apps/api"],
+
+    "@jh/autofill": ["@jh/autofill@workspace:packages/autofill"],
 
     "@jh/browser": ["@jh/browser@workspace:packages/browser"],
 
