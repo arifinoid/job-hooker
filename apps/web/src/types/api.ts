@@ -219,6 +219,31 @@ export interface CvEditPatch {
   certifications?: CvCertification[]
 }
 
+export interface SearchDefaults {
+  keywords: string[]
+  location: string
+  remote: boolean
+}
+
+export interface LlmSettings {
+  provider: string
+  model: string
+}
+
+export interface UserSettings {
+  searchDefaults: SearchDefaults
+  llm: LlmSettings
+  /** True when an alert webhook is stored. The URL itself is never returned. */
+  hasAlertWebhook: boolean
+  updatedAt: string | null
+}
+
+export interface UserSettingsPatch {
+  searchDefaults?: Partial<SearchDefaults>
+  llm?: Partial<LlmSettings>
+  alertWebhook?: string | null
+}
+
 export interface DashboardStats {
   jobs: number
   applications: Record<string, number>

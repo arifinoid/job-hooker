@@ -26,7 +26,7 @@ jobs:
         run: bun run typecheck
 
       - name: Run unit tests
-        run: bun test packages/
+        run: bun test packages/ apps/api/src/presentation/session.test.ts apps/api/src/presentation/routes.test.ts
 
       - name: Match eval regression
         run: bun run eval
@@ -93,7 +93,9 @@ jobs:
           API_TOKEN=test-token
           CORS_ORIGINS=https://allowed.example
           RUN_DB_TESTS=1
-          bun test packages/db apps/api/src/presentation/cv-routes.test.ts
+          bun test packages/db
+          apps/api/src/presentation/cv-routes.test.ts
+          apps/api/src/presentation/settings-routes.test.ts
 
       - name: Verify database
         run: bun run cli stats

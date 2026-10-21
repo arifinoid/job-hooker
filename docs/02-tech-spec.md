@@ -604,6 +604,21 @@ OLLAMA_HOST=http://localhost:11434
   dan parser tetap multi-bahasa** — itu data, bukan UI.
 - Angka/tanggal mengikuti locale (`date-fns/locale/id` untuk relative time).
 
+## 12.1 Settings Pengguna (keputusan JH-025)
+
+- Tabel `user_settings` (migrasi `0003_user_settings.sql`), satu baris per user:
+  default pencarian, konfigurasi LLM (provider/model), webhook alert.
+- `GET /api/settings` aman dipanggil tanpa token dan tidak memuat secret.
+  `PUT /api/settings` memvalidasi input (Zod) dan menyimpan per user.
+- **Webhook alert bersifat write-only:** API hanya mengembalikan flag
+  `hasAlertWebhook`, tidak pernah URL-nya.
+- **API key LLM tidak pernah masuk ke DB maupun browser** — hanya `provider` dan
+  `model` yang disimpan; key dibaca dari environment.
+- Web UI memakai **session cookie HttpOnly** (`POST /api/session`): token
+  ditukar sekali menjadi cookie bertanda tangan HMAC, sehingga mutasi tetap
+  terlindungi tanpa menyimpan token di browser. `SESSION_SECRET` (opsional)
+  dipakai sebagai kunci HMAC; bila kosong, `API_TOKEN` yang dipakai.
+
 ## 12.2 Browser Stack (keputusan JH-015/JH-030)
 
 **Satu stack: Playwright.** Renderer PDF, smoke test browser, dan adapter

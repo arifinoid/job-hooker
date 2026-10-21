@@ -257,6 +257,20 @@ bun run cli playbook backend    # Show keywords, weights, and the source label
 # Source is "taxonomy-based" for a curated list, "corpus-based (N postings)" when mined from postings.
 ```
 
+### Settings
+```bash
+# The web UI stores its preferences in the database (Settings → Preferences).
+# API: GET /api/settings (safe, no secrets) and PUT /api/settings (validated).
+# The alert webhook is write-only: the API never returns the URL.
+# The LLM API key stays in the environment and is never sent to the browser.
+
+# The web UI exchanges the API token for an HttpOnly session cookie:
+curl -X POST http://localhost:3000/api/session \
+  -H "Content-Type: application/json" \
+  -d '{"token":"<API_TOKEN>"}'
+# The cookie is then accepted on every mutating request.
+```
+
 ### Browser Smoke Test
 ```bash
 # Verifies Chromium starts, renders a page, handles form input, and screenshots.

@@ -56,6 +56,34 @@ export function llmConfigFromEnv(env: Record<string, string | undefined> = proce
   };
 }
 
+/** Known providers and their OpenAI-compatible base URLs. */
+export const LLM_PROVIDER_BASE_URLS: Record<string, string> = {
+  nvidia: "https://integrate.api.nvidia.com/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  openai: "https://api.openai.com/v1",
+  ollama: "http://localhost:11434/v1",
+};
+
+/**
+ * Builds an LLM config for a provider + model pair.
+ * The API key always comes from the environment; only the endpoint and the
+ * model can be chosen per user.
+ */
+export function llmConfigForProvider(
+  provider: string,
+  model: string | undefined,
+  env: Record<string, string | undefined> = process.env,
+): LlmConfig {
+  const base = llmConfigFromEnv(env);
+  const key = provider.trim().toLowerCase();
+  const baseUrl = LLM_PROVIDER_BASE_URLS[key] ?? base.baseUrl;
+  return {
+    ...base,
+    baseUrl,
+    model: model?.trim() || base.model,
+  };
+}
+
 export interface EmbedConfig {
   apiKey?: string;
   baseUrl: string;

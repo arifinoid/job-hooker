@@ -63,7 +63,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
 | JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `DONE` | JH-002 |
 | JH-024 | Jobs page: URL asli, coverage, detail tailor | P2 | `DONE` | JH-012, JH-021 |
-| JH-025 | Settings yang benar-benar menyimpan konfigurasi | P3 | `TODO` | JH-023 |
+| JH-025 | Settings yang benar-benar menyimpan konfigurasi | P3 | `DONE` | JH-023 |
 | JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `DONE` | JH-002 |
 | JH-027 | Sinkronkan README/compose/.env.example | P2 | `DONE` | — |
 | JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `DONE` | JH-001, JH-015 |
@@ -607,22 +607,36 @@ Ganti angka hardcoded dan tampilkan loading/error state.
 
 ### JH-025 — Settings yang benar-benar menyimpan konfigurasi
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-21)
 
 **Masalah:** `apps/web/src/pages/settings.tsx` hanya menampilkan info statis dan
 tombol refresh. Tidak ada penyimpanan preferensi.
 
-**Scope (pilih yang relevan):**
-- Preferensi pencarian default (keyword, lokasi, remote).
-- Konfigurasi LLM provider/model (tanpa menampilkan API key).
-- Webhook alert.
-- Manajemen CV (link ke JH-020).
-- Simpan ke tabel `app_user`/tabel settings baru.
+**Selesai (2026-10-21):**
+- Tabel baru `user_settings` (migrasi `0003_user_settings.sql`): default
+  pencarian, konfigurasi LLM (provider/model), dan webhook alert per user.
+- API: `GET /api/settings` (aman, tanpa secret) dan `PUT /api/settings`
+  (validasi Zod: keyword ≤ 10 item, lokasi ≤ 120 char, provider ≤ 40,
+  model ≤ 120, webhook harus URL valid).
+- **Webhook alert write-only:** API menyimpan URL-nya tapi hanya mengembalikan
+  flag `hasAlertWebhook` — URL-nya tidak pernah sampai ke browser.
+  **API key LLM juga tidak pernah disimpan/disством**, hanya di environment.
+- Web UI: kartu **Preferences** (default pencarian, provider/model LLM, webhook)
+  + kartu **API Session**.
+- Session cookie HttpOnly (`POST /api/session`): web UI menukar `API_TOKEN`
+  sekali dengan cookie bertanda tangan, jadi token tidak pernah disimpan di
+  browser dan semua mutasi tetap terlindungi (terhubung ke JH-026).
+- Default pencarian dipakai di halaman Jobs, jadi preferensi benar-benar
+  berdampak.
+- Konfigurasi LLM dari settings dipakai `tailorJobUseCase` lewat
+  `llmConfigForProvider` (endpoint + model; key tetap dari env).
+- Test: `packages/db/src/settings.test.ts`, `apps/api/src/presentation/
+  settings-routes.test.ts`, `apps/api/src/presentation/session.test.ts`.
 
 **Acceptance:**
-- [ ] Perubahan tersimpan dan bertahan setelah reload.
-- [ ] Secret tidak pernah dikirim ke browser.
-- [ ] Ada validasi input.
+- [x] Perubahan tersimpan dan bertahan setelah reload.
+- [x] Secret tidak pernah dikirim ke browser.
+- [x] Ada validasi input.
 
 ---
 
@@ -1026,6 +1040,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-025 | Settings persist: tabel `user_settings`, API GET/PUT `/api/settings`, session cookie HttpOnly, webhook write-only, default pencarian dipakai di Jobs | test DB + API + session; build web OK |
 | 2026-10-21 | JH-030 | Smoke test browser (Playwright) + renderer pindah dari Puppeteer ke Playwright lewat `@jh/browser` | `bun run smoke:browser` PASS di Docker; CI job `browser-smoke`; PDF di Docker kini benar-benar via Chromium (Skia/PDF) |
 | 2026-10-21 | JH-013 | Role playbook: seed 5 role family + repo `role_playbook` + CLI `playbook`; label `taxonomy-based` | test format/label + DB CRUD; CLI `playbook seed/list/backend` |
 | 2026-10-21 | JH-046 | Rencana i18n ringan (en/id) untuk web UI + error code API; ditunda, English jadi fallback locale | task baru di roadmap §JH-046 |

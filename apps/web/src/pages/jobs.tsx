@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { jobsApi, applicationsApi } from '@/api'
+import { jobsApi, applicationsApi, settingsApi } from '@/api'
 import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -31,6 +31,21 @@ export function Jobs() {
   const [tailorResults, setTailorResults] = useState<Record<string, TailorResponse>>({})
   const [downloading, setDownloading] = useState<string | null>(null)
   const [feedbackPending, setFeedbackPending] = useState<string | null>(null)
+
+  // Apply the stored search defaults once, so the settings have a real effect.
+  const { data: settings } = useQuery({
+    queryKey: ['settings'],
+    queryFn: settingsApi.get,
+  })
+  const [defaultsApplied, setDefaultsApplied] = useState(false)
+  useEffect(() => {
+    if (!settings?.data || defaultsApplied) return
+    const defaults = settings.data.searchDefaults
+    if (defaults.keywords.length > 0) setQuery(defaults.keywords.join(' '))
+    if (defaults.location) setLocation(defaults.location)
+    if (defaults.remote) setRemote(true)
+    setDefaultsApplied(true)
+  }, [settings, defaultsApplied])
 
   const debouncedQuery = useDebouncedValue(query, 400)
   const shouldFetch = !!debouncedQuery || !!seniority || !!remote || !!location

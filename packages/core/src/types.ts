@@ -167,6 +167,29 @@ export interface TailorResult {
   fallbackApplied: boolean;
 }
 
+// ---------- User settings ----------
+export interface SearchDefaults {
+  keywords: string[];
+  location: string;
+  remote: boolean;
+}
+
+export interface LlmSettings {
+  provider: string;
+  model: string;
+}
+
+/**
+ * Settings of one user. The alert webhook URL is write-only: only the
+ * `hasAlertWebhook` flag is exposed, never the URL itself.
+ */
+export interface UserSettings {
+  searchDefaults: SearchDefaults;
+  llm: LlmSettings;
+  hasAlertWebhook: boolean;
+  updatedAt: string | null;
+}
+
 // ---------- Operations ----------
 export type ConnectorStatus = "running" | "ok" | "degraded" | "failed";
 
