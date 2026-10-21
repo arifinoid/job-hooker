@@ -186,6 +186,8 @@ export interface LlmSettings {
 export interface UserSettings {
   searchDefaults: SearchDefaults;
   llm: LlmSettings;
+  /** Application answers (the "answers.json"), validated by @jh/tracking. */
+  answers: Record<string, unknown>;
   hasAlertWebhook: boolean;
   updatedAt: string | null;
 }

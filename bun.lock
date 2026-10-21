@@ -212,7 +212,7 @@
         "pdf-lib": "^1.17.1",
       },
       "devDependencies": {
-        "@types/node": "^22.7.0",
+        "@types/node": "^22.7.5",
       },
     },
     "packages/tailor": {
@@ -229,6 +229,9 @@
     "packages/tracking": {
       "name": "@jh/tracking",
       "version": "0.1.0",
+      "dependencies": {
+        "zod": "^3.23.0",
+      },
       "devDependencies": {
         "@types/bun": "^1.1.0",
         "typescript": "^5.6.0",

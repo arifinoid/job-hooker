@@ -32,6 +32,7 @@ import {
   MasterCvEditError,
 } from "../application/use-cases";
 import { ensureDefaultUser, getUserSettings, saveUserSettings } from "@jh/db";
+import { parseAnswers } from "@jh/tracking";
 import { TailorPreconditionError } from "@jh/pipeline";
 import { enqueue, queueEnabled, queueStats } from "@jh/queue";
 import {
@@ -581,6 +582,29 @@ app.put("/api/settings", async (c) => {
     alertWebhook: patch.alertWebhook,
   });
   return c.json({ data: settings });
+});
+
+// ============ APPLICATION ANSWERS ============
+
+// Read the application answers (the "answers.json") of the current user.
+app.get("/api/answers", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const settings = await getUserSettings(sql, userId);
+  return c.json({ data: parseAnswers(settings.answers) });
+});
+
+// Update the application answers. The schema is the only source of truth, so an
+// unknown key or a bad value is rejected instead of silently stored.
+app.put("/api/answers", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (body === null) return c.json({ error: "Invalid JSON body" }, 400);
+  const answers = parseAnswers(body);
+
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const settings = await saveUserSettings(sql, userId, { answers });
+  return c.json({ data: parseAnswers(settings.answers) });
 });
 
 // Exchange the API token for an HttpOnly session cookie (used by the web UI).

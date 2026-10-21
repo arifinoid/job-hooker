@@ -266,6 +266,18 @@ LLM notes: the model must be available for your account, otherwise the provider
 answers 404 and tailoring falls back to the deterministic path. `LLM_TIMEOUT_MS`
 (default 60s) should be raised for reasoning models.
 
+### Application Answers
+
+```bash
+# The answers ATS forms ask that the CV cannot answer (work authorization,
+# notice period, salary expectation, relocation, ...).
+bun run cli answers                       # show
+bun run cli answers --json=answers.json   # replace from a file
+
+# API: GET /api/answers, PUT /api/answers (invalid payload -> 400)
+# Edit them in the UI: Settings -> Application Answers.
+```
+
 ### Role Playbook
 ```bash
 bun run cli playbook seed       # Seed the taxonomy playbooks into the DB

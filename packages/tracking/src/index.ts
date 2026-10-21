@@ -1,3 +1,4 @@
+export * from "./answers.ts";
 /**
  * Tracking CRM: application lifecycle + outcome events.
  * Tables: application, outcome_event (from migration 0001_core.sql)
