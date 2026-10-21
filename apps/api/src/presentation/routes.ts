@@ -55,8 +55,9 @@ const applySchema = z.object({
   channel: z.enum(["url", "email", "manual"]).optional(),
 });
 
-const outcomeSchema = z.object({
-  applicationId: z.string().uuid(),
+export const outcomeSchema = z.object({
+  // Opsional: ID utama diambil dari path. Body tetap menerima ID untuk kompatibilitas.
+  applicationId: z.string().uuid().optional(),
   kind: z.enum(["applied", "replied", "interview", "offer", "rejected", "ghosted"]),
   raw: z.record(z.unknown()).optional(),
 });
@@ -291,14 +292,14 @@ app.get("/api/applications/followup", async (c) => {
 
 // Record outcome
 app.post("/api/applications/:id/outcome", async (c) => {
-  const applicationId = c.req.param("id");
+  const applicationId = z.string().uuid().parse(c.req.param("id"));
   const body = outcomeSchema.parse(await c.req.json());
-  if (body.applicationId !== applicationId) {
+  if (body.applicationId && body.applicationId !== applicationId) {
     return c.json({ error: "applicationId mismatch" }, 400);
   }
   const sql = getSql();
   try {
-    const event = await recordOutcomeUseCase(sql, body);
+    const event = await recordOutcomeUseCase(sql, { ...body, applicationId });
     return c.json({ data: event });
   } finally {
   }
