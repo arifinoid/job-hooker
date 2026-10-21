@@ -25,6 +25,46 @@ const FACTS: CvFact[] = [
 ];
 
 describe("anti-fabrication verifier", () => {
+  test("does not invent an organisation out of a degree field and an institution", () => {
+    const tailored = cv({
+      education: [
+        {
+          institution: "University of Brawijaya",
+          degree: "Bachelor",
+          field: "of Applied Science - BASc. Fisheries Sciences and Technologies",
+        },
+      ],
+    });
+    const facts: CvFact[] = [
+      ...FACTS,
+      {
+        id: "f9",
+        masterCvId: "m",
+        kind: "edu",
+        text: "Bachelor of Applied Science - BASc. Fisheries Sciences and Technologies, University of Brawijaya",
+        entities: ["University of Brawijaya"],
+        numbers: [],
+        provenance: { section: "education", index: 0 },
+      },
+    ];
+
+    const outcome = verifyTailoredCv(tailored, facts);
+    expect(outcome.violations.filter((v) => v.kind === "unknown_entity")).toEqual([]);
+    expect(outcome.blocked).toBe(false);
+  });
+
+  test("still blocks a genuinely invented organisation", () => {
+    const tailored = cv({
+      experience: [
+        { company: "Acme Corp", title: "Backend Engineer", bullets: ["Worked at Globex University on payments."] },
+      ],
+    });
+    const outcome = verifyTailoredCv(tailored, FACTS);
+    const entityViolation = outcome.violations.find((v) => v.kind === "unknown_entity");
+    expect(entityViolation).toBeDefined();
+    expect(outcome.blocked).toBe(true);
+  });
+
   test("accepts paraphrases that preserve the numbers", () => {
     const tailored = cv({
       experience: [{ company: "Acme Corp", title: "Backend Engineer", bullets: ["Reduced deploy time by 65% using Kubernetes orchestration."] }],

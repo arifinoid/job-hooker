@@ -58,8 +58,10 @@ export const jobsApi = {
   shortlist: (params: SearchJobsParams) =>
     api.get<{ data: ShortlistJob[]; count: number }>('/jobs/shortlist', { params }),
 
+  // Tailoring calls the LLM, which can take over a minute; the default 30s
+  // axios timeout would abort the request while the server is still working.
   tailor: (data: TailorRequest) =>
-    api.post<{ data: TailorResponse | QueuedJob }>('/tailor', data),
+    api.post<{ data: TailorResponse | QueuedJob }>('/tailor', data, { timeout: 180_000 }),
 
   feedback: (jobId: string, kind: Extract<MatchFeedback, 'saved' | 'dismissed'>) =>
     api.post<{ data: MatchInfo }>(`/jobs/${jobId}/feedback`, { kind }),

@@ -168,7 +168,9 @@ export function Jobs() {
           <CardTitle>Search & Filter</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSearch} className="space-y-4 sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* `gap-4` (not `space-y-4`): the space utility adds a top margin to
+              every child but the first, which misaligned the filters. */}
+          <form onSubmit={handleSearch} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 items-center">
             <div className="sm:col-span-2 lg:col-span-2">
               <label htmlFor="query" className="sr-only">Search query</label>
               <div className="relative">
@@ -376,6 +378,11 @@ export function Jobs() {
                         <span className="text-muted-foreground">
                           Variant: {tailorResults[job.jobId]!.variantId.slice(0, 8)}...
                         </span>
+                        <Badge variant={tailorResults[job.jobId]!.fallbackReason ? 'secondary' : 'success'}>
+                          {tailorResults[job.jobId]!.fallbackReason
+                            ? `Deterministic (${tailorResults[job.jobId]!.fallbackReason})`
+                            : 'AI-tailored'}
+                        </Badge>
                       </div>
                       {tailorResults[job.jobId]!.coverage.items.some((i) => i.bucket === 'missing') && (
                         <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">

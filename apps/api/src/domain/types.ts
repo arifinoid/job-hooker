@@ -71,6 +71,8 @@ export interface TailorJobOutput {
   violations: { kind: string; detail: string; blocking: boolean }[];
   variantId: string;
   llmUsed: boolean;
+  /** Set when the result was not (fully) produced by the LLM, e.g. "http_error". */
+  fallbackReason?: string;
 }
 
 // Rendering

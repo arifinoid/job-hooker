@@ -77,6 +77,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `TODO` | JH-002 |
 | JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
 | JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
+| JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
 
 ---
 
@@ -961,6 +962,53 @@ tetap valid dan tidak ada pekerjaan yang terbuang.
 
 ---
 
+### JH-047 — Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI
+
+**Status:** `DONE` (2026-10-21)
+
+**Masalah:** tailor CV hasil unduhan looked broken:
+1. Banyak bullet terpotong ("...built with Java Spring Boot, React.js," + "and
+   PostgreSQL, maintaining a 99.99% SLA for clients." jadi 2 bullet).
+2. Banyak point hilang: selector membuang semua bullet selain 5 pertama per role.
+3. Hasil 3 halaman.
+4. Hasilnya **bukan** hasil generate AI (`model = deterministic-v1`) tanpa
+   indikasi apa pun di UI.
+
+**Akar masalah & perbaikan:**
+- **Parser (0.2.0 → 0.3.0):** PDF extraction mempertahankan line break visual,
+  jadi bullet yang wrap jadi 2 baris → 2 bullet. Parser sekarang gabungkan
+  baris lanjutan ke bullet sebelumnya kalau bullet sebelumnya tidak diakhiri
+  tanda baca kalimat.
+- **CLI `cv repair`:** CV yang sudah terpecah (parse lama) bisa diperbaiki tanpa
+  upload ulang → menyimpan versi baru.
+- **Selector:** tidak ada lagi batas 5 bullet per role untuk isi CV. AI hanya
+  diminta memoles 5 bullet teratas per role, sisanya tetap utuh (verbatim).
+- **Renderer:** layout lebih rapat (10pt, line-height 1.26, margin 11–12mm,
+  `break-inside: avoid`) → CV 2 halaman, isi tetap lengkap (dicek via
+  ekstraksi teks PDF).
+- **LLM:** `LLM_MODEL` lama (`nemotron-3-super-120b-a12b`) balas 404 di akun
+  free tier → `nvidia/nemotron-3-ultra-550b-a55b` (terverifikasi 200).
+  `maxTokens` 1500 → 4000 (JSON sempat kepotong), `LLM_TIMEOUT_MS` 180s,
+  axios timeout web 180s.
+- **Retry:** tech spec §7 ("retry maks 2× dengan instruksi lebih ketat") kini
+  diimplementasikan; attempt berikutnya menerima detail violation.
+- **Verifier bug:** field pendidikan digabung jadi satu string sehingga
+  "…Fisheries Sciences and Technologies" + "University of Brawijaya" dibaca
+  sebagai organisasi palsu "Technologies University" → jalur AI selalu diblokir.
+  Field pendidikan kini dicek satu-satu, dan kandidat yang mengandung "and"
+  diabaikan.
+- **Transparansi:** API mengembalikan `fallbackReason` dan UI menampilkan badge
+  **AI-tailored** vs **Deterministic (alasan)**. Fallback diam-diam tidak lagi
+  mungkin.
+
+**Acceptance:**
+- [x] Bullet pada CV master utuh (tidak terpotong).
+- [x] Tidak ada bullet yang hilang dari CV tailored (34/34 bulut pertahankan).
+- [x] PDF tailored 2 halaman.
+- [x] Hasil tailor benar-benar AI (badge "AI-tailored", `fallbackReason` kosong).
+
+---
+
 ---
 
 ## Jebakan yang sudah diketahui (jangan diulang)
@@ -1040,6 +1088,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-047 | Bullet wrap digabung (parser 0.3.0 + `cv repair`), selector tak lagi buang bullet, PDF 2 halaman, LLM 550b + retry + verifier fix, badge AI/deterministic | 140 test pass; smoke: `llmUsed=true`, 34/34 bullet, PDF 2 halaman |
 | 2026-10-21 | JH-025 | Settings persist: tabel `user_settings`, API GET/PUT `/api/settings`, session cookie HttpOnly, webhook write-only, default pencarian dipakai di Jobs | test DB + API + session; build web OK |
 | 2026-10-21 | JH-030 | Smoke test browser (Playwright) + renderer pindah dari Puppeteer ke Playwright lewat `@jh/browser` | `bun run smoke:browser` PASS di Docker; CI job `browser-smoke`; PDF di Docker kini benar-benar via Chromium (Skia/PDF) |
 | 2026-10-21 | JH-013 | Role playbook: seed 5 role family + repo `role_playbook` + CLI `playbook`; label `taxonomy-based` | test format/label + DB CRUD; CLI `playbook seed/list/backend` |

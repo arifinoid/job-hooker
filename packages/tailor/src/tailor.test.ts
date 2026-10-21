@@ -98,6 +98,173 @@ describe("tailorCv", () => {
     expect(out.fallbackApplied).toBe(true);
   });
 
+  test("a reasoning preamble before the JSON is tolerated", async () => {
+    const fake = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content:
+                  'We need to rewrite 3 bullets.\n\n{"bullets": {"experience[0].bullets": ["Reduced deploy time by 65% using Kubernetes orchestration."]}}',
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+
+    const out = await tailorCv(CV, FACTS, KWS, COVERAGE, {
+      deps: { fetchImpl: fake, config: { apiKey: "test", baseUrl: "http://x", model: "m", timeoutMs: 1000 } },
+    });
+    expect(out.fallbackApplied).toBe(false);
+    expect(out.data.experience[0]!.bullets[0]).toContain("65%");
+  });
+
+  test("a single-bullet key is applied to the right role", async () => {
+    const fake = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  bullets: { "experience[0].bullets[1]": "Wrote internal wiki pages and onboarding guides." },
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+
+    const out = await tailorCv(CV, FACTS, KWS, COVERAGE, {
+      deps: { fetchImpl: fake, config: { apiKey: "test", baseUrl: "http://x", model: "m", timeoutMs: 1000 } },
+    });
+    expect(out.fallbackApplied).toBe(false);
+    expect(out.data.experience[0]!.bullets[1]).toBe("Wrote internal wiki pages and onboarding guides.");
+  });
+
+  test("JSON that touches no bullet is treated as unusable, not as success", async () => {
+    const fake = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ bullets: { summary: ["something else"] } }) } }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+
+    const out = await tailorCv(CV, FACTS, KWS, COVERAGE, {
+      deps: { fetchImpl: fake, config: { apiKey: "test", baseUrl: "http://x", model: "m", timeoutMs: 1000 } },
+    });
+    expect(out.fallbackApplied).toBe(true);
+    expect(out.fallbackReason).toBe("unparseable_llm_response");
+  });
+
+  test("bullets the LLM does not touch are kept in the CV", async () => {
+    const manyBullets: MasterCv = {
+      ...CV,
+      experience: [
+        {
+          ...CV.experience[0]!,
+          bullets: [
+            "Cut deploy time 65% with Kubernetes.",
+            "Wrote internal wiki pages.",
+            "Built event pipeline on Kafka handling 2M events per day.",
+            "Mentored three junior engineers.",
+            "Cut cloud spend by 12%.",
+            "Owned the on-call rotation.",
+          ],
+        },
+      ],
+    };
+    const manyFacts: CvFact[] = FACTS.concat(
+      ["Mentored three junior engineers.", "Cut cloud spend by 12%.", "Owned the on-call rotation."].map(
+        (text, index) => ({
+          id: `f${index + 5}`,
+          masterCvId: "m",
+          kind: "bullet" as const,
+          text,
+          entities: [],
+          numbers: index === 1 ? ["12%"] : [],
+          provenance: { section: "experience[0].bullets", index: index + 3 },
+        }),
+      ),
+    );
+
+    const fake = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  bullets: { "experience[0].bullets[0]": "Reduced deploy time by 65% using Kubernetes." },
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+
+    const out = await tailorCv(manyBullets, manyFacts, KWS, COVERAGE, {
+      deps: { fetchImpl: fake, config: { apiKey: "test", baseUrl: "http://x", model: "m", timeoutMs: 1000 } },
+    });
+
+    const bullets = out.data.experience[0]!.bullets;
+    expect(bullets[0]).toContain("65%");
+    // The bullets that were not rewritten are still there.
+    expect(bullets).toContain("Owned the on-call rotation.");
+    expect(bullets).toContain("Mentored three junior engineers.");
+  });
+
+  test("a rejected answer is retried with stricter feedback", async () => {
+    let call = 0;
+    const fake = async () => {
+      call += 1;
+      if (call === 1) {
+        // First attempt invents an entity → blocked by the verifier.
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    bullets: { "experience[0].bullets[0]": "Built the Acme University platform." },
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      // Second attempt complies.
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  bullets: { "experience[0].bullets[0]": "Cut deploy time by 65% using Kubernetes." },
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
+
+    const out = await tailorCv(CV, FACTS, KWS, COVERAGE, {
+      deps: { fetchImpl: fake, config: { apiKey: "test", baseUrl: "http://x", model: "m", timeoutMs: 1000 } },
+    });
+    expect(call).toBe(2);
+    expect(out.fallbackApplied).toBe(false);
+    expect(out.data.experience[0]!.bullets[0]).toContain("65%");
+  });
+
   test("HTTP error → deterministic fallback", async () => {
     const fake = async () => new Response("nope", { status: 500 });
     const out = await tailorCv(CV, FACTS, KWS, COVERAGE, {

@@ -337,7 +337,7 @@ export function Settings() {
                     <Label htmlFor="llm-model">LLM model</Label>
                     <Input
                       id="llm-model"
-                      placeholder="nvidia/nemotron-3-super-120b-a12b"
+                      placeholder="nvidia/nemotron-3-ultra-550b-a55b"
                       value={llmModel}
                       onChange={(e) => setLlmModel(e.target.value)}
                     />
