@@ -34,6 +34,16 @@ import {
 import { ensureDefaultUser } from "@jh/db";
 import { TailorPreconditionError } from "@jh/pipeline";
 import { enqueue, queueEnabled, queueStats } from "@jh/queue";
+import {
+  createRateLimiter,
+  extractApiToken,
+  parseCorsOrigins,
+  positiveInt,
+  rateLimitKey,
+  resolveCorsOrigin,
+  sanitizeUploadFilename,
+  tokenMatches,
+} from "./security";
 
 // Validation schemas
 const searchSchema = z.object({
@@ -154,7 +164,75 @@ const followupSchema = z.object({
 });
 
 const app = new Hono();
-app.use("*", cors());
+
+const allowedOrigins = parseCorsOrigins(process.env.CORS_ORIGINS);
+const apiToken = () => process.env.API_TOKEN?.trim() ?? "";
+const authDisabled = () => process.env.AUTH_DISABLED === "1";
+const rateLimiter = createRateLimiter({
+  max: positiveInt(process.env.RATE_LIMIT_MAX, 120),
+  windowMs: positiveInt(process.env.RATE_LIMIT_WINDOW_MS, 60_000),
+});
+const mutationMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+app.use(
+  "*",
+  cors({
+    origin: (origin) => resolveCorsOrigin(origin, allowedOrigins),
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization", "X-API-Token"],
+    exposeHeaders: [
+      "X-RateLimit-Limit",
+      "X-RateLimit-Remaining",
+      "X-RateLimit-Reset",
+      "Retry-After",
+    ],
+    maxAge: 600,
+  })
+);
+
+app.use("/api/*", async (c, next) => {
+  if (c.req.method === "OPTIONS") return next();
+
+  const result = rateLimiter(rateLimitKey(c.req.raw.headers));
+  c.header("X-RateLimit-Limit", String(result.limit));
+  c.header("X-RateLimit-Remaining", String(result.remaining));
+  c.header("X-RateLimit-Reset", String(Math.ceil(result.resetAt / 1000)));
+
+  if (!result.allowed) {
+    c.header("Retry-After", String(result.retryAfter));
+    return c.json({ error: "Terlalu banyak permintaan. Coba lagi nanti." }, 429);
+  }
+
+  await next();
+});
+
+app.use("/api/*", async (c, next) => {
+  if (!mutationMethods.has(c.req.method) || authDisabled()) return next();
+
+  const expectedToken = apiToken();
+  if (!expectedToken) {
+    return c.json(
+      {
+        error:
+          "API belum dikonfigurasi. Set API_TOKEN, atau AUTH_DISABLED=1 untuk dev lokal.",
+      },
+      503
+    );
+  }
+
+  const supplied = extractApiToken(
+    c.req.header("authorization"),
+    c.req.header("x-api-token")
+  );
+  if (!supplied) {
+    return c.json({ error: "Token API wajib dikirim" }, 401);
+  }
+  if (!tokenMatches(expectedToken, supplied)) {
+    return c.json({ error: "Token API tidak valid" }, 403);
+  }
+
+  await next();
+});
 
 app.onError((err, c) => {
   if (err instanceof z.ZodError) {
@@ -168,11 +246,8 @@ app.onError((err, c) => {
     const warnings = err instanceof CvParseError ? err.warnings : undefined;
     return c.json({ error: err.message, ...(warnings ? { warnings } : {}) }, 422);
   }
-  console.error(err);
-  return c.json(
-    { error: err instanceof Error ? err.message : "Internal Server Error" },
-    500
-  );
+  console.error("[api] unhandled error", err);
+  return c.json({ error: "Internal Server Error" }, 500);
 });
 
 // Prometheus metrics
@@ -258,7 +333,8 @@ app.post("/api/cv/:id/activate", async (c) => {
 
 // Upload + parse a master CV (PDF/DOCX/JSON/TXT)
 app.post("/api/cv", async (c) => {
-  const form = await c.req.formData();
+  const form = await c.req.formData().catch(() => null);
+  if (!form) return c.json({ error: "Form multipart tidak valid" }, 400);
   const file = form.get("file");
   if (!file || typeof file === "string") {
     return c.json({ error: "Berkas CV wajib diunggah (field: file)" }, 400);
@@ -271,7 +347,7 @@ app.post("/api/cv", async (c) => {
   const userId = await ensureDefaultUser(sql);
   const result = await parseCvUploadUseCase(sql, userId, {
     bytes: new Uint8Array(await file.arrayBuffer()),
-    filename: file.name,
+    filename: sanitizeUploadFilename(file.name),
   });
   return c.json({ data: result }, 201);
 });

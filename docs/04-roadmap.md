@@ -63,7 +63,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `DONE` | JH-002 |
 | JH-024 | Jobs page: URL asli, coverage, detail tailor | P2 | `DONE` | JH-012, JH-021 |
 | JH-025 | Settings yang benar-benar menyimpan konfigurasi | P3 | `TODO` | JH-023 |
-| JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `TODO` | JH-002 |
+| JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `DONE` | JH-002 |
 | JH-027 | Sinkronkan README/compose/.env.example | P2 | `DONE` | — |
 | JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `READY` | JH-001 |
 | JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `BLOCKED` | JH-030, JH-014 |
@@ -604,24 +604,33 @@ tombol refresh. Tidak ada penyimpanan preferensi.
 
 ### JH-026 — Auth/CORS/rate-limit/PII hardening
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-21)
 
 **Masalah:** API memakai `cors()` tanpa origin restriction, tidak ada auth,
 tidak ada rate limit, dan CV adalah PII (NFR-5). `ensureDefaultUser` membuat user
 dev otomatis.
 
-**Scope:**
-- API key/session sederhana via env (`API_TOKEN`) untuk endpoint mutasi.
-- CORS allowlist (`CORS_ORIGINS`).
-- Rate limit dasar (mis. per IP/token).
-- Batas ukuran upload CV dan sanitasi filename.
-- Jangan log isi CV/API key.
+**Selesai:**
+- Auth token untuk semua `POST/PUT/PATCH/DELETE /api/*` via `API_TOKEN`
+  (`Authorization: Bearer ...` atau `X-API-Token`). Bypass hanya jika
+  `AUTH_DISABLED=1`; tanpa token dan tanpa bypass API menolak `503`.
+- CORS allowlist via `CORS_ORIGINS`; origin di luar daftar tidak mendapat header
+  CORS. Kosong berarti hanya same-origin.
+- Rate limit in-memory per IP (`RATE_LIMIT_MAX`, default 120/menit) dengan header
+  `X-RateLimit-*` dan `Retry-After` saat `429`.
+- Upload CV tetap dibatasi 10 MB; nama file disanitasi (path traversal/karakter
+  aneh dibuang) sebelum masuk DB/log. Token dan isi CV tidak dilog.
+- Error `500` dibalas generik (detail hanya di log server), dan multipart rusak
+  dibalas `400`, bukan `500`.
+- `docker-compose.yml` memakai `AUTH_DISABLED=1` untuk dev; deploy wajib
+  `AUTH_DISABLED=0` + `API_TOKEN`.
+- Test unit security + test HTTP auth/CORS; CI integration mengirim token.
 
 **Acceptance:**
-- [ ] Endpoint mutasi menolak request tanpa token (kecuali dev mode eksplisit).
-- [ ] CORS hanya mengizinkan origin terdaftar.
-- [ ] Upload besar/berbahaya ditolak.
-- [ ] Dokumentasi env diperbarui.
+- [x] Endpoint mutasi menolak request tanpa token (kecuali dev mode eksplisit).
+- [x] CORS hanya mengizinkan origin terdaftar.
+- [x] Upload besar/berbahaya ditolak.
+- [x] Dokumentasi env diperbarui.
 
 ---
 
@@ -872,7 +881,7 @@ upload CV → cari/ingest lowongan → tailor → download → apply/track.
 5. ~~`match_id` selalu null saat apply~~ — selesai di JH-012; apply menghitung/menyimpan match dan mengisi `match_id`.
 6. **Render menulis file lokal container:** web tidak bisa mengakses
    `./var/artifacts`. Perbaiki di JH-021.
-7. **`cors()` terbuka + tanpa auth:** jangan deploy publik sebelum JH-026.
+7. ~~`cors()` terbuka + tanpa auth~~ — selesai di JH-026: token mutasi, CORS allowlist, rate limit.
 8. **Migrasi 0002 di-skip default:** jangan asumsikan pgvector aktif.
 9. **README/compose tidak sinkron:** service `app` tidak ada; gunakan `api`.
 10. **Jangan commit `.env`, API key, atau isi CV.**
@@ -935,6 +944,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-014 | Edit CV → versi baru + fakta recompute; API/CLI/UI versioning | `PUT /api/cv/current`; test DB versioning + patch; Master CV page edit/history |
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
+| 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |

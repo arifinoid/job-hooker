@@ -73,6 +73,16 @@ REDIS_URL=redis://localhost:6379
 # curl-impersonate (REQUIRED for Bayt)
 CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 
+# API security
+# Token untuk semua POST/PUT/PATCH/DELETE /api/* (Bearer atau X-API-Token)
+API_TOKEN=
+# Dev lokal saja: 1 = auth mutasi mati. Deploy publik: 0 + API_TOKEN.
+AUTH_DISABLED=1
+# Origin cross-origin yang diizinkan, dipisah koma. Kosong = same-origin saja.
+CORS_ORIGINS=http://localhost:5173
+RATE_LIMIT_MAX=120
+RATE_LIMIT_WINDOW_MS=60000
+
 # Job board tokens (optional - connector skipped if empty)
 GREENHOUSE_TOKENS=figma,stripe
 ASHBY_ORGS=ramp
@@ -332,6 +342,25 @@ docker compose exec redis redis-cli ping
 
 ---
 
+## API security
+
+Semua request mutasi (`POST`/`PUT`/`PATCH`/`DELETE`) ke `/api/*` wajib membawa
+token. Untuk dev lokal, set `AUTH_DISABLED=1` (default `docker-compose.yml`).
+Untuk deploy, set `AUTH_DISABLED=0` dan isi `API_TOKEN`:
+
+```bash
+curl -X POST http://localhost:3000/api/tailor \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"jobId":"<uuid>"}'
+```
+
+CORS hanya mengirim header untuk origin di `CORS_ORIGINS`. Rate limit default
+120 request/menit per IP; ubah lewat `RATE_LIMIT_MAX` dan `RATE_LIMIT_WINDOW_MS`.
+Upload CV dibatasi 10 MB dan nama file disanitasi sebelum menyentuh log/DB.
+
+---
+
 ## Testing
 
 ```bash
@@ -351,14 +380,15 @@ bun run typecheck
 bun run eval
 
 # DB integration tests (butuh DATABASE_URL + migrasi)
-RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
+API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
+  RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
 ```
 
 Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **89 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **91 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 

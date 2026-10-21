@@ -5,6 +5,7 @@ import app from "./routes";
 import { closeSql, getSql } from "../infrastructure/db";
 
 const dbDescribe = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
+const auth = { Authorization: "Bearer test-token" };
 
 const resume = {
   basics: {
@@ -59,7 +60,11 @@ dbDescribe("CV API routes", () => {
       "file",
       new File([JSON.stringify(resume)], "resume.json", { type: "application/json" })
     );
-    const uploadRes = await app.request("/api/cv", { method: "POST", body: form });
+    const uploadRes = await app.request("/api/cv", {
+      method: "POST",
+      headers: auth,
+      body: form,
+    });
     expect(uploadRes.status).toBe(201);
     const upload = (await uploadRes.json()) as {
       data: { id: string; version: number; warnings: string[] };
@@ -85,7 +90,7 @@ dbDescribe("CV API routes", () => {
 
     const editRes = await app.request("/api/cv/current", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify({
         contact: { name: "Route Test Edited" },
         summary: "Senior backend engineer",
@@ -110,6 +115,7 @@ dbDescribe("CV API routes", () => {
 
     const activateRes = await app.request(`/api/cv/${upload.data.id}/activate`, {
       method: "POST",
+      headers: auth,
     });
     expect(activateRes.status).toBe(200);
     const afterActivate = (await (await app.request("/api/cv/versions")).json()) as {
@@ -122,15 +128,81 @@ dbDescribe("CV API routes", () => {
   it("menolak upload tanpa file dan edit kosong", async () => {
     const emptyUpload = await app.request("/api/cv", {
       method: "POST",
+      headers: auth,
       body: new FormData(),
     });
     expect(emptyUpload.status).toBe(400);
 
     const emptyEdit = await app.request("/api/cv/current", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
     expect(emptyEdit.status).toBe(400);
+
+    const malformed = await app.request("/api/cv", {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "multipart/form-data" },
+      body: "bukan-form",
+    });
+    expect(malformed.status).toBe(400);
+  });
+
+  it("menolak mutasi tanpa token atau dengan token salah", async () => {
+    const previousDisabled = process.env.AUTH_DISABLED;
+    const previousToken = process.env.API_TOKEN;
+    process.env.AUTH_DISABLED = "0";
+    process.env.API_TOKEN = "test-token";
+
+    try {
+      const missing = await app.request("/api/cv", {
+        method: "POST",
+        body: new FormData(),
+      });
+      expect(missing.status).toBe(401);
+
+      const invalid = await app.request("/api/cv", {
+        method: "POST",
+        headers: { Authorization: "Bearer token-salah" },
+        body: new FormData(),
+      });
+      expect(invalid.status).toBe(403);
+    } finally {
+      process.env.AUTH_DISABLED = previousDisabled;
+      process.env.API_TOKEN = previousToken;
+    }
+  });
+
+  it("menolak mutasi saat API belum dikonfigurasi", async () => {
+    const previousDisabled = process.env.AUTH_DISABLED;
+    const previousToken = process.env.API_TOKEN;
+    process.env.AUTH_DISABLED = "0";
+    delete process.env.API_TOKEN;
+
+    try {
+      const response = await app.request("/api/cv", {
+        method: "POST",
+        body: new FormData(),
+      });
+      expect(response.status).toBe(503);
+    } finally {
+      process.env.AUTH_DISABLED = previousDisabled;
+      if (previousToken === undefined) delete process.env.API_TOKEN;
+      else process.env.API_TOKEN = previousToken;
+    }
+  });
+
+  it("hanya mengirim header CORS untuk origin terdaftar", async () => {
+    const allowed = await app.request("/api/health", {
+      headers: { Origin: "https://allowed.example" },
+    });
+    expect(allowed.headers.get("access-control-allow-origin")).toBe(
+      "https://allowed.example"
+    );
+
+    const denied = await app.request("/api/health", {
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(denied.headers.get("access-control-allow-origin")).toBeNull();
   });
 });

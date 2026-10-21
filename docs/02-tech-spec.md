@@ -562,6 +562,13 @@ DATABASE_URL=postgres://postgres:pass@localhost:5432/jobhooker
 REDIS_URL=redis://localhost:6379
 CURL_IMPERSONATE_DIR=/nix/store/.../bin        # dari: nix build nixpkgs#curl-impersonate
 
+# Keamanan API
+API_TOKEN=                                     # wajib untuk mutasi saat AUTH_DISABLED=0
+AUTH_DISABLED=1                                # dev lokal saja
+CORS_ORIGINS=http://localhost:5173             # allowlist, dipisah koma
+RATE_LIMIT_MAX=120
+RATE_LIMIT_WINDOW_MS=60000
+
 # Sumber ber-token (kosong = connector di-skip, bukan error)
 GREENHOUSE_TOKENS=figma,stripe,...
 ASHBY_ORGS=ramp,...
