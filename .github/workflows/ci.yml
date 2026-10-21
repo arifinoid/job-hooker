@@ -89,7 +89,7 @@ jobs:
         run: bun run migrate
 
       - name: DB integration tests
-        run: RUN_DB_TESTS=1 bun test packages/db
+        run: RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
 
       - name: Verify database
         run: bun run cli stats

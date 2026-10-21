@@ -57,7 +57,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `DONE` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
 | JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DONE` | JH-002 |
-| JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
+| JH-020 | Endpoint CV + halaman upload/parse | P1 | `DONE` | JH-014 |
 | JH-021 | Wiring render/download + simpan `renders` | P1 | `DONE` | JH-015, JH-020 |
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
 | JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `DONE` | JH-002 |
@@ -339,8 +339,8 @@ lama, tetapi belum ada jalur edit. FR-CV-2 belum terpenuhi.
   plus `cv versions` dan `cv activate <versi|uuid>`.
 - API: `GET /api/cv/current`, `GET /api/cv/versions`, `PUT /api/cv/current`,
   `POST /api/cv/:id/activate`; semua input edit divalidasi Zod.
-- UI Settings: form edit nama/email/ringkasan/skill + riwayat versi dan tombol
-  **Jadikan current**.
+- UI Master CV (`/cv`): form edit nama/email/ringkasan/skill + riwayat versi dan
+  tombol **Jadikan current**.
 - Edit memakai `currentMasterCv` + `applyCvEdit`, menghitung ulang `extractFacts`,
   lalu `saveMasterCv` (versi baru, versi lama tetap ada).
 
@@ -426,7 +426,7 @@ kehilangan peran/fakta yang tidak pernah masuk master CV.
 
 ### JH-020 — Endpoint CV + halaman upload/parse
 
-**Status:** `DOING` (2026-10-20)
+**Status:** `DONE` (2026-10-21)
 
 **Masalah:** Web UI tidak punya halaman CV dan API tidak punya endpoint CV.
 Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
@@ -434,14 +434,16 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 **Sudah jalan (2026-10-20):**
 - API `POST /api/cv` (multipart PDF/DOCX/JSON/TXT, maks 10 MB) dan `GET /api/cv`.
 - Parsing memakai `extractDocument` + `parseCv` + `saveMasterCv`; fakta atomik ikut tersimpan.
-- Kartu **Settings → Master CV**: upload, status versi, jumlah pengalaman/skill/fakta.
+- Kartu **Master CV** (kini di `/cv`): upload, status versi, jumlah pengalaman/skill/fakta.
 - Error parse/format tidak didukung dibalas 422 dengan pesan jelas.
 - Diverifikasi manual: upload PDF/JSON → master CV tersimpan → tailor berhasil.
 
-**Sisa:**
-- Halaman CV khusus (JH-014 sudah menyediakan edit + daftar versi di Settings).
-- Tampilkan warning parseability/lint secara detail di UI.
-- Test endpoint otomatis (mock DB atau integrasi).
+**Selesai (2026-10-21):**
+- Halaman khusus **Master CV** di `/cv` (satu-satunya entry point di UI).
+- Warning parser ditampilkan detail setelah upload (bukan hanya toast).
+- Test endpoint HTTP: upload → summary/detail → edit → versions → activate, plus
+  validasi upload kosong dan edit kosong.
+- CI integration menjalankan test route CV terhadap Postgres.
 
 **Scope awal:**
 - API:
@@ -449,15 +451,14 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
   - `GET /api/cv` — ✅
   - `GET /api/cv/versions` — ✅ (JH-014)
   - `PUT /api/cv/current` — ✅ (JH-014)
-- Web: upload + preview parse + daftar versi + tombol jadikan current.
-  Upload/status sudah ada di Settings; halaman khusus & versi belum.
-- Tampilkan warning parseability/lint.
+- Web: upload + preview parse + daftar versi + tombol jadikan current — ✅
+- Tampilkan warning parseability/lint — ✅
 
 **Acceptance:**
 - [x] Upload PDF valid → master CV + fakta tersimpan.
 - [x] File scan/gambar/format salah ditolak dengan pesan jelas.
 - [x] Error validasi ditampilkan di UI (toast).
-- [ ] Ada test endpoint (mock DB atau integrasi).
+- [x] Ada test endpoint (mock DB atau integrasi).
 
 ---
 
@@ -844,7 +845,7 @@ kondisi UI hasil tailor).
 upload CV → cari/ingest lowongan → tailor → download → apply/track.
 
 **Scope:**
-- Tour first-run dengan step highlight: Settings → Master CV, pencarian/filter
+- Tour first-run dengan step highlight: halaman Master CV (`/cv`), pencarian/filter
   Jobs, tombol Tailor, tombol download PDF/DOCX, lalu Apply + tracking.
 - Bisa `Next`, `Skip`, dan dijalankan ulang dari tombol **Tour** di Settings/Help.
 - Simpan status selesai di `localStorage`; jangan tampil terus-menerus.
@@ -931,8 +932,9 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-021 | Partial: download PDF/DOCX in-memory, gap keywords, Apply menyimpan `variantId`; metadata `renders` belum | `GET /api/variants/:id/render/:format`; smoke PDF 2.6 KB + DOCX 8.5 KB |
 | 2026-10-20 | JH-016 | Parser `0.2.0`: layout multi-baris, baris kosong hasil ekstraksi PDF, pendidikan, email; CV asli 6/6 pengalaman → master CV v3 | `bun test packages/` 68 pass; PR #12 |
 | 2026-10-20 | JH-021 | Perbaiki 404 download setelah tailor: merge PR #10 ke image API yang lama, rebuild container | PDF 200 (4.6 KB), DOCX 200 (9.8 KB) |
-| 2026-10-21 | JH-014 | Edit CV → versi baru + fakta recompute; API/CLI/UI versioning | `PUT /api/cv/current`; test DB versioning + patch; Settings edit/history |
+| 2026-10-21 | JH-014 | Edit CV → versi baru + fakta recompute; API/CLI/UI versioning | `PUT /api/cv/current`; test DB versioning + patch; Master CV page edit/history |
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
+| 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |
