@@ -132,6 +132,23 @@ export interface LintFinding {
   locator?: { section: string; index?: number };
 }
 
+// ---------- Role playbook ----------
+export interface PlaybookKeyword {
+  term: string;
+  weight: number;
+  kind: "must" | "nice";
+}
+
+export interface RolePlaybook {
+  roleFamily: string;
+  /** Taxonomy reference (e.g. an O*NET SOC code); null when the family is not mapped yet. */
+  taxonomyRef: string | null;
+  keywords: PlaybookKeyword[];
+  /** Number of job descriptions mined for this family; 0 means the list is taxonomy-based. */
+  corpusSize: number;
+  updatedAt?: string;
+}
+
 // ---------- Tailoring ----------
 export interface Violation {
   kind: "unknown_entity" | "unknown_number" | "seniority_inflation";

@@ -54,7 +54,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-010 | Enrich job keyword → `job_keyword` | P1 | `DONE` | JH-002 |
 | JH-011 | Embedding + hybrid search (pgvector) | P1 | `DONE` | JH-002, JH-010 |
 | JH-012 | Match scoring + persist + feedback/dismiss | P1 | `DONE` | JH-010, JH-011 |
-| JH-013 | Role playbook | P2 | `TODO` | JH-010 |
+| JH-013 | Role playbook | P2 | `DONE` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `DONE` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
 | JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DONE` | JH-002 |
@@ -304,7 +304,7 @@ terpenuhi: belum ada `score` 0–100, `subscores`, `reasons`, dan feedback dismi
 
 ### JH-013 — Role playbook
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-21)
 
 **Masalah:** Tabel `role_playbook` (`0001_core.sql:159`) tidak dipakai.
 FR-ATS-4 belum ada.
@@ -316,10 +316,23 @@ FR-ATS-4 belum ada.
 - CLI `bun run cli playbook <role>`.
 - Bila `corpus_size = 0`, tampilkan label **"berbasis taksonomi"**, bukan data.
 
+**Selesai (2026-10-21):**
+- `packages/cv/src/playbook-seed.ts`: 5 role family (backend, frontend,
+  fullstack, data, devops) dengan referensi taksonomi O*NET, keyword berbobot
+  (must = 3, nice = 1.5), dan `corpus_size = 0`.
+- `packages/cv/src/playbook.ts`: `playbookSourceLabel` + formatter CLI.
+  `corpus_size = 0` → **"taxonomy-based"**; `corpus_size > 0` →
+  **"corpus-based (N postings)"** (FR-ATS-4 AC2).
+- `packages/db/src/playbook.ts`: `saveRolePlaybook` / `getRolePlaybook` /
+  `listRolePlaybooks` (upsert per `role_family`).
+- CLI: `bun run cli playbook seed | list | <role>`.
+- Test: `packages/cv/src/playbook.test.ts` (format + label) dan
+  `packages/db/src/playbook.test.ts` (CRUD, gated `RUN_DB_TESTS=1`).
+
 **Acceptance:**
-- [ ] Playbook bisa dibaca via CLI/DB.
-- [ ] Label sumber data benar.
-- [ ] Ada test untuk format output.
+- [x] Playbook bisa dibaca via CLI/DB.
+- [x] Label sumber data benar.
+- [x] Ada test untuk format output.
 
 ---
 
@@ -991,6 +1004,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-013 | Role playbook: seed 5 role family + repo `role_playbook` + CLI `playbook`; label `taxonomy-based` | test format/label + DB CRUD; CLI `playbook seed/list/backend` |
 | 2026-10-21 | JH-046 | Rencana i18n ringan (en/id) untuk web UI + error code API; ditunda, English jadi fallback locale | task baru di roadmap §JH-046 |
 | 2026-10-21 | — | Standarisasi seluruh kode ke bahasa Inggris (komentar, pesan API/CLI, label UI, judul test); bucket coverage `kurang/lemah/cukup` → `missing/weak/covered` | typecheck clean; 106 test pass; eval PASS; build web OK |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
