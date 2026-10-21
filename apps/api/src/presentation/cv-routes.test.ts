@@ -1,0 +1,136 @@
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import type { Sql } from "@jh/db";
+import { ensureDefaultUser, listMasterCvVersions } from "@jh/db";
+import app from "./routes";
+import { closeSql, getSql } from "../infrastructure/db";
+
+const dbDescribe = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
+
+const resume = {
+  basics: {
+    name: "Route Test",
+    email: "route.test@example.com",
+    summary: "Backend engineer",
+    profiles: [{ url: "https://github.com/route-test" }],
+  },
+  work: [
+    {
+      name: "Acme",
+      position: "Engineer",
+      startDate: "2020-01",
+      highlights: ["Built API", "Cut latency 40%"],
+    },
+  ],
+  skills: [{ name: "TypeScript", keywords: ["TypeScript", "Postgres"] }],
+};
+
+dbDescribe("CV API routes", () => {
+  let sql: Sql;
+  let userId: string;
+  let beforeIds: Set<string>;
+  let beforeCurrent: string | null;
+
+  beforeAll(async () => {
+    sql = getSql();
+    userId = await ensureDefaultUser(sql);
+    const versions = await listMasterCvVersions(sql, userId);
+    beforeIds = new Set(versions.map((version) => version.id));
+    beforeCurrent = versions.find((version) => version.isCurrent)?.id ?? null;
+  });
+
+  afterAll(async () => {
+    if (sql) {
+      const versions = await listMasterCvVersions(sql, userId);
+      for (const version of versions) {
+        if (!beforeIds.has(version.id)) {
+          await sql`DELETE FROM master_cv WHERE id = ${version.id}`;
+        }
+      }
+      if (beforeCurrent) {
+        await sql`UPDATE master_cv SET is_current = true WHERE id = ${beforeCurrent}`;
+      }
+    }
+    await closeSql();
+  });
+
+  it("upload, baca, edit, dan aktivasi versi lewat HTTP", async () => {
+    const form = new FormData();
+    form.append(
+      "file",
+      new File([JSON.stringify(resume)], "resume.json", { type: "application/json" })
+    );
+    const uploadRes = await app.request("/api/cv", { method: "POST", body: form });
+    expect(uploadRes.status).toBe(201);
+    const upload = (await uploadRes.json()) as {
+      data: { id: string; version: number; warnings: string[] };
+    };
+    expect(upload.data.version).toBeGreaterThan(0);
+    expect(upload.data.warnings).toEqual([]);
+
+    const summaryRes = await app.request("/api/cv");
+    expect(summaryRes.status).toBe(200);
+    const summary = (await summaryRes.json()) as {
+      data: { version: number; name: string; facts: number };
+    };
+    expect(summary.data).toMatchObject({ version: upload.data.version, name: "Route Test" });
+    expect(summary.data.facts).toBeGreaterThan(0);
+
+    const detailRes = await app.request("/api/cv/current");
+    expect(detailRes.status).toBe(200);
+    const detail = (await detailRes.json()) as {
+      data: { data: { contact: { name: string }; skills: string[] } };
+    };
+    expect(detail.data.data.contact.name).toBe("Route Test");
+    expect(detail.data.data.skills).toContain("TypeScript");
+
+    const editRes = await app.request("/api/cv/current", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contact: { name: "Route Test Edited" },
+        summary: "Senior backend engineer",
+      }),
+    });
+    expect(editRes.status).toBe(201);
+    const edited = (await editRes.json()) as {
+      data: { version: number; data: { contact: { name: string } }; facts: number };
+    };
+    expect(edited.data.version).toBe(upload.data.version + 1);
+    expect(edited.data.data.contact.name).toBe("Route Test Edited");
+
+    const versionsRes = await app.request("/api/cv/versions");
+    expect(versionsRes.status).toBe(200);
+    const versions = (await versionsRes.json()) as {
+      data: { id: string; version: number; isCurrent: boolean; facts: number }[];
+    };
+    const current = versions.data.filter((version) => version.isCurrent);
+    expect(current).toHaveLength(1);
+    expect(current[0]!.version).toBe(edited.data.version);
+    expect(current[0]!.facts).toBe(edited.data.facts);
+
+    const activateRes = await app.request(`/api/cv/${upload.data.id}/activate`, {
+      method: "POST",
+    });
+    expect(activateRes.status).toBe(200);
+    const afterActivate = (await (await app.request("/api/cv/versions")).json()) as {
+      data: { id: string; isCurrent: boolean }[];
+    };
+    expect(afterActivate.data.filter((version) => version.isCurrent)).toHaveLength(1);
+    expect(afterActivate.data.find((version) => version.isCurrent)?.id).toBe(upload.data.id);
+  });
+
+  it("menolak upload tanpa file dan edit kosong", async () => {
+    const emptyUpload = await app.request("/api/cv", {
+      method: "POST",
+      body: new FormData(),
+    });
+    expect(emptyUpload.status).toBe(400);
+
+    const emptyEdit = await app.request("/api/cv/current", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(emptyEdit.status).toBe(400);
+  });
+});

@@ -158,9 +158,9 @@ otherwise it falls back to FTS without errors.
 
 ### CV Management
 ```bash
-# Web UI: Settings → Master CV → Upload & Parse / Edit
+# Web UI: Master CV page (/cv)
 # Supports PDF/DOCX/JSON/TXT, max 10 MB. Upload or edit creates a new master CV version.
-# Version history is shown below the edit form; older versions can be made current.
+# Parser warnings, version history, and activate-current are available on the page.
 # After tailoring, download the tailored variant as PDF/DOCX/TXT from the Jobs page.
 
 # Parse CV via CLI → master CV + atomic facts
@@ -351,7 +351,7 @@ bun run typecheck
 bun run eval
 
 # DB integration tests (butuh DATABASE_URL + migrasi)
-RUN_DB_TESTS=1 bun test packages/db
+RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
 ```
 
 Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
