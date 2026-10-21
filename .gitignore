@@ -4,3 +4,4 @@ node_modules/
 *.log
 .DS_Store
 # catatan: docs/probes/ HARUS ikut ter-commit (probe reproducible, §13 brainstorm)
+apps/web/dist/
