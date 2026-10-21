@@ -14,6 +14,7 @@ export * from "./repo.ts";
 export * from "./match.ts";
 export * from "./playbook.ts";
 export * from "./settings.ts";
+export * from "./pii.ts";
 
 export interface DbOptions {
   url?: string;

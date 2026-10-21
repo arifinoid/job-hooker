@@ -583,6 +583,28 @@ OLLAMA_HOST=http://localhost:11434
 
 **Aturan:** tidak ada kredensial hardcoded. Connector yang butuh token tapi tokennya kosong → **di-skip dengan log jelas**, bukan gagal (supaya developer baru bisa menjalankan tanpa 10 API key).
 
+### 11.1 Enkripsi PII at-rest (NFR-5, keputusan JH-043)
+
+CV adalah PII, jadi payload yang memuat isi CV dienkripsi sebelum ditulis ke
+database: `master_cv.data`, `cv_fact.text`, `cv_variant.data`,
+`llm_cache.response`.
+
+- **Algoritma:** AES-256-GCM, envelope `v1.<iv>.<tag>.<ciphertext>` (self
+  describing, jadi algoritmanya bisa diganti tanpa merusak baris lama).
+  Implementasi: `packages/pii/src/index.ts`.
+- **Key dari file, bukan dari environment.** `PII_KEY_FILE` (default
+  `var/pii-key`, mode 0600, gitignored, tidak pernah masuk Docker image) adalah
+  sumber kebenaran. `PII_ENCRYPTION_KEY` hanya fallback untuk deployment yang
+  tidak memakai file. Alasannya: key yang hanya hidup di variabel shell hilang
+  bersama shell, dan baris yang terenkripsi tidak punya recovery.
+- **Opt-in:** tanpa key, payload disimpan apa adanya, jadi checkout baru tetap
+  jalan. CLI menolak `--encrypt`/`--rotate` kalau key tidak berasal dari file.
+- **Rotate:** `bun run cli pii --rotate` mendekripsi semua baris dengan key
+  lama, mengenkripsi ulang dengan key baru, lalu menulis key baru ke file.
+  API dan worker harus di-restart karena key di-cache per proses.
+- **Gagal keras:** key hilang atau salah → error, tidak pernah data separuh
+  terbaca. API menjawab 503 dengan pesan yang bisa ditindaklanjuti.
+
 ## 12. Live-View / Observability
 
 - `connector_run` → dashboard kesehatan sumber (NFR-4).

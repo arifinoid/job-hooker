@@ -5,6 +5,12 @@
  */
 import type { ConnectorRunSummary, ConnectorStatus, NormalizedJob } from "@jh/core";
 import type { Sql, TransactionSql } from "postgres";
+import {
+  decodePiiPayload,
+  decodePiiText,
+  encodePiiPayload,
+  encodePiiText,
+} from "./pii.ts";
 
 /** JSONB params must go through `sql.json()` so they are not stored as a string. */
 type JsonInput = Parameters<Sql["json"]>[0];
@@ -189,7 +195,7 @@ export async function saveMasterCv(
     const inserted = await tx`
       INSERT INTO master_cv (user_id, version, is_current, source_path, source_kind, data)
       VALUES (${userId}, ${version}, true, ${options.sourcePath ?? null}, ${sourceKind},
-              ${tx.json(data as JsonInput)})
+              ${tx.json((await encodePiiPayload(data)) as JsonInput)})
       RETURNING id`;
     const masterId = inserted[0]!.id as string;
 
@@ -197,7 +203,7 @@ export async function saveMasterCv(
     for (const fact of facts) {
       await tx`
         INSERT INTO cv_fact (master_cv_id, kind, text, entities, numbers, provenance)
-        VALUES (${masterId}, ${fact.kind}, ${fact.text},
+        VALUES (${masterId}, ${fact.kind}, ${await encodePiiText(fact.text)},
                 ${fact.entities}, ${fact.numbers}, ${tx.json(fact.provenance as JsonInput)})`;
     }
     return { id: masterId, version, factsCount: facts.length };
@@ -237,7 +243,7 @@ export async function currentMasterCv(sql: Sql, userId: string): Promise<{
   return {
     id: row.id as string,
     version: Number(row.version),
-    data: parseStoredJson<MasterCvJson>(row.data),
+    data: (await decodePiiPayload(row.data)) as MasterCvJson,
     sourceKind: row.source_kind as string,
     sourcePath: (row.source_path as string | null) ?? null,
     createdAt: (row.created_at as Date).toISOString(),
@@ -327,7 +333,7 @@ export async function saveCvVariant(sql: Sql, input: SaveVariantInput): Promise<
   const rows = await sql`
     INSERT INTO cv_variant (master_cv_id, job_id, template, data, fact_map, diff_summary, violation_log)
     VALUES (${input.masterCvId}, ${input.jobId}, ${input.template ?? "ats-classic"},
-            ${sql.json(input.data as JsonInput)}, ${sql.json(input.factMap as JsonInput)},
+            ${sql.json((await encodePiiPayload(input.data)) as JsonInput)}, ${sql.json(input.factMap as JsonInput)},
             ${sql.json(input.diffSummary as JsonInput)}, ${sql.json(input.violationLog as JsonInput)})
     RETURNING id`;
   return rows[0]!.id as string;
@@ -462,11 +468,15 @@ export async function factsForMasterCv(sql: Sql, masterCvId: string): Promise<Cv
   const rows = await sql`
     SELECT kind, text, entities, numbers, provenance FROM cv_fact
     WHERE master_cv_id = ${masterCvId} ORDER BY id`;
-  return rows.map((r) => ({
-    kind: r.kind as string,
-    text: r.text as string,
-    entities: (r.entities as string[]) ?? [],
-    numbers: (r.numbers as string[]) ?? [],
-    provenance: (r.provenance as Record<string, unknown>) ?? {},
-  }));
+  const facts: CvFactInput[] = [];
+  for (const r of rows) {
+    facts.push({
+      kind: r.kind as string,
+      text: await decodePiiText(r.text),
+      entities: (r.entities as string[]) ?? [],
+      numbers: (r.numbers as string[]) ?? [],
+      provenance: (r.provenance as Record<string, unknown>) ?? {},
+    });
+  }
+  return facts;
 }

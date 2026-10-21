@@ -4,6 +4,7 @@
  * Usage: bun run cli <command> [options]
  */
 import { buildRegistry, registryFromEnv } from "@jh/connectors";
+import type { MasterCv } from "@jh/core";
 import {
   applyCvEdit,
   buildCoverageReport,
@@ -23,6 +24,11 @@ import {
 import {
   activateMasterCv,
   currentMasterCv,
+  decodePiiPayload,
+  encodePiiPayload,
+  encodePiiPayloadWith,
+  encodePiiText,
+  encodePiiTextWith,
   getUserSettings,
   saveUserSettings,
   ensureDefaultUser,
@@ -37,10 +43,21 @@ import { TailorPreconditionError, tailorForJob } from "@jh/pipeline";
 import { parseAnswers } from "@jh/tracking";
 import { ALLOWED_HOSTS, buildFieldValues, fillApplicationForm } from "@jh/autofill";
 import { llmUseAllowed } from "@jh/llm";
+import {
+  generateKey,
+  generateKeyBytes,
+  keyFilePath,
+  readKeyFile,
+  resolveKey,
+  writeKeyFile,
+} from "@jh/pii";
 import type { Connector } from "@jh/connectors";
 import { connectDb, countJobs, countSources, migrate, sourceHealth } from "@jh/db";
 import type { Sql } from "@jh/db";
 import { runIngest } from "@jh/pipeline";
+
+/** JSONB params must go through `sql.json()` so they are not stored as a string. */
+type JsonValue = Parameters<Sql["json"]>[0];
 
 interface Flags {
   [key: string]: string | boolean;
@@ -132,6 +149,10 @@ const USAGE = `Job Hooker CLI
   outcome <job> <kind>        Record an outcome: applied|replied|interview|offer|rejected|ghosted
   sources                     Health of all connectors
   stats                       Summary of the database contents
+  pii                        Show the PII encryption status
+        --init-key              Create the key file (var/pii-key) and print where it is
+        --encrypt               Encrypt the rows that are still plaintext
+        --rotate                Re-encrypt every row with a new key
   llm                        Show the LLM opt-in status
         --enable               Allow sending CV content to the LLM provider
         --disable              Forbid it again (the deterministic path is used)
@@ -567,8 +588,8 @@ async function cmdRender(flags: Flags, positional: string[]): Promise<void> {
     }
     const variant = rows[0]!;
 
-    // cv_variant.data is stored as JSON string (escaped), parse it
-    const cv = typeof variant.data === "string" ? JSON.parse(variant.data) : variant.data;
+    // cv_variant.data is stored encrypted (or as a JSON string), decode it
+    const cv = (await decodePiiPayload(variant.data)) as MasterCv;
 
     const { renderTxt, renderDocx, renderDocxAndLint, renderPdf, renderPdfAndLint } = await import("@jh/renderer");
 
@@ -941,6 +962,167 @@ async function cmdStats(): Promise<void> {
   });
 }
 
+async function cmdPii(flags: Flags): Promise<void> {
+  const encrypt = flags.encrypt === true;
+  const initKey = flags["init-key"] === true;
+  const rotate = flags.rotate === true;
+
+  if (initKey) {
+    await cmdPiiInitKey();
+    return;
+  }
+
+  const path = keyFilePath();
+  const { key, source } = await resolveKey();
+
+  await withDb(async (sql) => {
+    if (!encrypt && !rotate) {
+      const [masters, variants, facts, cache] = await Promise.all([
+        sql`SELECT count(*)::int AS n FROM master_cv`,
+        sql`SELECT count(*)::int AS n FROM cv_variant`,
+        sql`SELECT count(*)::int AS n FROM cv_fact`,
+        sql`SELECT count(*)::int AS n FROM llm_cache`,
+      ]);
+      console.log("PII ENCRYPTION");
+      console.log(`  key file        : ${path} (${source === "file" ? "in use" : "not used"})`);
+      console.log(`  key configured  : ${key ? "yes" : "no"}`);
+      console.log(`  master_cv rows  : ${masters[0]!.n}`);
+      console.log(`  cv_variant rows : ${variants[0]!.n}`);
+      console.log(`  cv_fact rows    : ${facts[0]!.n}`);
+      console.log(`  llm_cache rows  : ${cache[0]!.n}`);
+      if (!key) {
+        console.log("  No key: payloads are stored in the clear.");
+        console.log("  Create a key with: bun run cli pii --init-key");
+      }
+      return;
+    }
+
+    // A key that only lives in the environment is lost with the shell, and
+    // every row encrypted with it becomes unreadable. So encryption and
+    // rotation require a key file.
+    if (source !== "file") {
+      console.error(
+        `No key file at ${path}. Encryption needs a key that survives a restart.`,
+      );
+      console.error("Create one with: bun run cli pii --init-key");
+      process.exitCode = 1;
+      return;
+    }
+
+    if (rotate) {
+      await cmdPiiRotate(sql, key!, path);
+      return;
+    }
+
+    // Encrypt the rows that are still in the clear.
+    const masters = await sql`
+      SELECT id, data FROM master_cv WHERE NOT (data #>> '{}' LIKE 'v1.%')`;
+    for (const row of masters) {
+      const data = await decodePiiPayload(row.data);
+      await sql`
+        UPDATE master_cv SET data = ${sql.json((await encodePiiPayload(data)) as JsonValue)}
+        WHERE id = ${row.id}`;
+    }
+
+    const variants = await sql`
+      SELECT id, data FROM cv_variant WHERE NOT (data #>> '{}' LIKE 'v1.%')`;
+    for (const row of variants) {
+      const data = await decodePiiPayload(row.data);
+      await sql`
+        UPDATE cv_variant SET data = ${sql.json((await encodePiiPayload(data)) as JsonValue)}
+        WHERE id = ${row.id}`;
+    }
+
+    const factRows = await sql`
+      SELECT id, text FROM cv_fact WHERE text NOT LIKE 'v1.%'`;
+    for (const row of factRows) {
+      await sql`UPDATE cv_fact SET text = ${await encodePiiText(String(row.text))} WHERE id = ${row.id}`;
+    }
+
+    const cacheRows = await sql`
+      SELECT key, response FROM llm_cache WHERE NOT (response #>> '{}' LIKE 'v1.%')`;
+    for (const row of cacheRows) {
+      const response = await decodePiiPayload(row.response);
+      await sql`
+        UPDATE llm_cache SET response = ${sql.json((await encodePiiPayload(response)) as JsonValue)}
+        WHERE key = ${row.key}`;
+    }
+
+    console.log(
+      `✔ Encrypted ${masters.length} master CV rows, ${variants.length} variants, ` +
+        `${factRows.length} facts, ${cacheRows.length} LLM cache rows.`,
+    );
+    console.log("  Restart the API and the worker so they pick up the key.");
+  });
+}
+
+/** Creates the key file the deployment encrypts with. */
+async function cmdPiiInitKey(): Promise<void> {
+  const path = keyFilePath();
+  const existing = await readKeyFile(path);
+  if (existing) {
+    console.error(
+      `A key already exists at ${path}. Rotating it makes every encrypted row unreadable,`,
+    );
+    console.error("so it needs the current key: bun run cli pii --rotate");
+    process.exitCode = 1;
+    return;
+  }
+  const key = generateKey();
+  await writeKeyFile(path, key);
+  console.log(`✔ Created ${path} (owner-only permissions).`);
+  console.log("  Back this file up together with the database: without it the CV data");
+  console.log("  in the database cannot be read.");
+  console.log("  Then encrypt the rows with: bun run cli pii --encrypt");
+}
+
+/**
+ * Re-encrypts every row with a new key.
+ *
+ * The old key is needed to read the rows, so the new key is only written to
+ * the key file after every row was re-encrypted.
+ */
+async function cmdPiiRotate(sql: Sql, oldKey: Buffer, path: string): Promise<void> {
+  const newKey = generateKeyBytes();
+
+  const masters = await sql`SELECT id, data FROM master_cv`;
+  for (const row of masters) {
+    const data = await decodePiiPayload(row.data);
+    await sql`
+      UPDATE master_cv SET data = ${sql.json(encodePiiPayloadWith(data, newKey) as JsonValue)}
+      WHERE id = ${row.id}`;
+  }
+
+  const variants = await sql`SELECT id, data FROM cv_variant`;
+  for (const row of variants) {
+    const data = await decodePiiPayload(row.data);
+    await sql`
+      UPDATE cv_variant SET data = ${sql.json(encodePiiPayloadWith(data, newKey) as JsonValue)}
+      WHERE id = ${row.id}`;
+  }
+
+  const facts = await sql`SELECT id, text FROM cv_fact`;
+  for (const row of facts) {
+    await sql`UPDATE cv_fact SET text = ${encodePiiTextWith(String(row.text), newKey)} WHERE id = ${row.id}`;
+  }
+
+  const cache = await sql`SELECT key, response FROM llm_cache`;
+  for (const row of cache) {
+    const response = await decodePiiPayload(row.response);
+    await sql`
+      UPDATE llm_cache SET response = ${sql.json(encodePiiPayloadWith(response, newKey) as JsonValue)}
+      WHERE key = ${row.key}`;
+  }
+
+  await writeKeyFile(path, newKey.toString("hex"));
+  console.log(
+    `✔ Rotated the key: ${masters.length} master CV rows, ${variants.length} variants, ` +
+      `${facts.length} facts and ${cache.length} LLM cache rows were re-encrypted.`,
+  );
+  console.log(`  The new key is in ${path}. The old key is gone.`);
+  console.log("  Restart the API and the worker so they pick up the new key.");
+}
+
 async function cmdLlm(flags: Flags): Promise<void> {
   const enable = flags.enable === true;
   const disable = flags.disable === true;
@@ -1140,6 +1322,7 @@ try {
     case "answers": await cmdAnswers(flags); break;
     case "autofill": await cmdAutofill(flags, positional); break;
     case "llm": await cmdLlm(flags); break;
+    case "pii": await cmdPii(flags); break;
     case "playbook": await cmdPlaybook(positional[0] ?? "", positional.slice(1)); break;
     default: console.log(USAGE); break;
   }

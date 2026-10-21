@@ -33,6 +33,7 @@ import {
 import {
   findJobForTailoring,
   ensureDefaultUser,
+  decodePiiPayload,
   getUserSettings,
   currentMasterCv,
   factsForMasterCv,
@@ -185,7 +186,7 @@ async function loadVariantCv(sql: Sql, variantId: string): Promise<MasterCv> {
   `;
   const row = rows[0];
   if (!row) throw new Error(`cv_variant not found: ${variantId}`);
-  return (typeof row.data === "string" ? JSON.parse(row.data) : row.data) as MasterCv;
+  return (await decodePiiPayload(row.data)) as MasterCv;
 }
 
 async function renderVariantBytes(
