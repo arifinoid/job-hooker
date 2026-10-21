@@ -137,6 +137,11 @@ export async function tailorJobUseCase(
     },
   });
 
+  if (result.fallbackReason && result.fallbackReason !== "deterministicOnly") {
+    // The LLM path failed silently otherwise: log it so the reason is visible in the server logs.
+    console.warn(`[tailor] LLM output not used (${result.fallbackReason}); deterministic path applied.`);
+  }
+
   const scored = await scoreMatchForJob(sql, userId, result.job.id);
 
   return {
@@ -160,6 +165,7 @@ export async function tailorJobUseCase(
     })),
     variantId: result.variantId,
     llmUsed: result.llmUsed,
+    fallbackReason: result.fallbackReason,
   };
 }
 

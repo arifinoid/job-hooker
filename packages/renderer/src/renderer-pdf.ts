@@ -20,18 +20,18 @@ function buildHtml(cv: MasterCv): string {
 
   parts.push(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:11pt;line-height:1.5;color:#111;padding:40px;max-width:800px;margin:0 auto}
-.section{margin-bottom:24px}
-.section-title{font-size:13pt;font-weight:600;color:#222;border-bottom:1px solid #ddd;padding-bottom:4px;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px}
-.contact-line{margin:2px 0}.contact-line a{color:inherit;text-decoration:none}
-.experience-item,.education-item,.project-item,.cert-item{margin-bottom:16px}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:10pt;line-height:1.26;color:#111;padding:28px;max-width:800px;margin:0 auto}
+.section{margin-bottom:11px}
+.section-title{font-size:11.5pt;font-weight:600;color:#222;border-bottom:1px solid #ddd;padding-bottom:3px;margin-bottom:7px;text-transform:uppercase;letter-spacing:.5px}
+.contact-line{margin:1px 0}.contact-line a{color:inherit;text-decoration:none}
+.experience-item,.education-item,.project-item,.cert-item{margin-bottom:8px;break-inside:avoid;page-break-inside:avoid}
 .exp-header,.edu-header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .exp-title,.edu-degree{font-weight:600}.exp-company,.edu-institution{color:#444}
-.exp-dates,.edu-dates{color:#666;font-size:10pt;white-space:nowrap}
-.bullets{margin-top:8px;padding-left:20px}.bullets li{margin-bottom:4px}
-.skills-list{display:flex;flex-wrap:wrap;gap:6px}
-.skill-tag{background:#f0f0f0;padding:2px 8px;border-radius:3px;font-size:10pt}
-.projects-list,.certs-list{display:flex;flex-direction:column;gap:8px}
+.exp-dates,.edu-dates{color:#666;font-size:9.5pt;white-space:nowrap}
+.bullets{margin-top:5px;padding-left:16px}.bullets li{margin-bottom:2px}
+.skills-list{display:flex;flex-wrap:wrap;gap:5px}
+.skill-tag{background:#f0f0f0;padding:1px 7px;border-radius:3px;font-size:9.5pt}
+.projects-list,.certs-list{display:flex;flex-direction:column;gap:6px}
 .project-name,.cert-name{font-weight:600}
 .project-desc,.cert-issuer{color:#444;font-size:10pt}
 .project-links,.cert-date{font-size:9pt;color:#666}
@@ -277,7 +277,7 @@ export async function renderPdf(cv: MasterCv): Promise<Uint8Array> {
       const pdf = await page.pdf({
         format: 'A4',
         printBackground: true,
-        margin: { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' },
+        margin: { top: '11mm', right: '12mm', bottom: '11mm', left: '12mm' },
       });
       return new Uint8Array(pdf);
     } finally {

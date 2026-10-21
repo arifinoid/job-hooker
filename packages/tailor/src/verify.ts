@@ -88,7 +88,10 @@ export function verifyTailoredCv(
   const allTexts: string[] = [
     ...(tailored.summary ? [tailored.summary] : []),
     ...tailored.experience.flatMap((e) => [e.title, e.company, ...e.bullets]),
-    ...tailored.education.map((e) => [e.degree, e.field, e.institution].filter(Boolean).join(" ")),
+    // Education fields are checked one by one: joining them creates fake entity
+    // names ("...Sciences and Technologies" + "University of Brawijaya" would
+    // otherwise look like an organisation called "Technologies University").
+    ...tailored.education.flatMap((e) => [e.degree, e.field, e.institution].filter(Boolean) as string[]),
     ...tailored.skills,
     ...tailored.certifications.map((c) => c.name),
   ];
@@ -122,6 +125,9 @@ export function verifyTailoredCv(
       const entity = m[0].trim();
       if (factEntitySet.has(entity.toLowerCase()) || factsBlob.includes(entity.toLowerCase())) continue;
       if (allowlist.has(entity.toLowerCase())) continue;
+      // A phrase like "Sciences and Technologies" is a subject, not an
+      // organisation: "and" inside the candidate means two unrelated words met.
+      if (/\band\b/i.test(entity)) continue;
       violations.push({
         kind: "unknown_entity",
         detail: `Entity "${entity}" does not exist in the source facts.`,

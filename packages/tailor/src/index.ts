@@ -41,7 +41,9 @@ export function selectFacts(
   keywords: Keyword[],
   options: SelectOptions = {},
 ): Selection {
-  const maxBullets = options.maxBulletsPerRole ?? 5;
+  // These are the bullets the LLM may rewrite (the most relevant ones per role).
+  // The remaining bullets are kept verbatim in the final CV, so nothing is lost.
+  const maxBullets = options.maxBulletsPerRole ?? FOCUS_BULLETS_PER_ROLE;
 
   const scored = facts.map((fact) => {
     const matched: string[] = [];
@@ -143,15 +145,20 @@ export async function tailorCv(
   const selection = selectFacts(facts, keywords, options);
   const rebuilt = rebuildCv(masterCv, selection);
 
+  // The bullets the LLM does not touch stay in the CV, verbatim, after the
+  // rewritten ones. Dropping them would silently remove content from the CV.
+  const keptBullets = keepUntouchedBullets(masterCv, rebuilt.data);
+
   // Facts that are genuinely missing are reported as-is — never filled in by the LLM (FR-ATS-2).
   const gaps = coverage.items.filter((i) => i.bucket === "missing").map((i) => i.term);
   void gaps;
 
   if (options.deterministicOnly) {
+    const data = withKeptBullets(rebuilt.data, keptBullets);
     return {
-      data: rebuilt.data,
+      data,
       factMap: rebuilt.factMap,
-      diffSummary: diffSummary(masterCv, rebuilt.data),
+      diffSummary: diffSummary(masterCv, data),
       violations: [],
       fallbackApplied: true,
       fallbackReason: "deterministicOnly",
@@ -159,94 +166,188 @@ export async function tailorCv(
     };
   }
 
-  const prompt = buildPrompt(rebuilt.data, keywords, coverage);
-  const result = await complete(
-    {
-      task: "tailor-cv-bullets",
-      temperature: 0.2,
-      maxTokens: 1500,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You rewrite CV resume bullets to emphasise the job's keywords. HARD RULES:\n" +
-            "1. NEVER invent numbers, metrics, companies, universities, or technologies.\n" +
-            "2. Keep every number EXACTLY as in the source bullet.\n" +
-            "3. Keep the same meaning; only rephrase wording and ordering.\n" +
-            "4. Do not upgrade seniority in titles.\n" +
-            "Return JSON only: {\"bullets\": {\"experience[0].bullets\": [\"...\"]}} keyed by the section ids given.",
-        },
-        { role: "user", content: prompt },
-      ],
-    },
-    options.deps,
-  );
+  // Tech spec §7: a rejected answer is retried at most twice with a stricter
+  // instruction. Only after that the deterministic path is used.
+  let feedback: PromptFeedback | undefined;
+  let lastViolations: Violation[] = [];
+  let lastReason = "verifier_blocked";
 
-  if (!result.ok) {
-    return {
-      data: rebuilt.data,
-      factMap: rebuilt.factMap,
-      diffSummary: diffSummary(masterCv, rebuilt.data),
-      violations: [],
-      fallbackApplied: true,
-      fallbackReason: result.reason,
-      llmUsed: false,
-    };
-  }
+  for (let attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
+    const prompt = buildPrompt(rebuilt.data, keywords, coverage, feedback);
+    const result = await complete(
+      {
+        task: "tailor-cv-bullets",
+        temperature: attempt === 1 ? 0.2 : 0,
+        // Reasoning models spend tokens before the JSON; too small a budget truncates
+        // the answer and silently falls back to the deterministic path.
+        maxTokens: 4000,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You rewrite CV resume bullets to emphasise the job's keywords. " +
+              "Output ONE JSON object and nothing else: no preamble, no commentary, no markdown fence. " +
+              "HARD RULES:\n" +
+              "1. NEVER invent numbers, metrics, companies, universities, or technologies.\n" +
+              "2. Keep every number EXACTLY as in the source bullet.\n" +
+              "3. Keep the same meaning; only rephrase wording and ordering.\n" +
+              "4. Do not upgrade seniority in titles.\n" +
+              "5. NEVER translate, translate-like reword, or rename proper nouns: " +
+              "company names, university names, product and technology names must be copied " +
+              "EXACTLY as they appear in the source bullet.\n" +
+              "6. Prefer minimal edits: keep the original wording and only surface the target keywords.\n" +
+              "Return JSON only: {\"bullets\": {\"experience[0].bullets\": [\"...\"]}} keyed by the section ids given.",
+          },
+          { role: "user", content: prompt },
+        ],
+      },
+      options.deps,
+    );
 
-  const parsed = parseBullets(result.text);
-  if (!parsed) {
-    // The response cannot be parsed: 0 changes is better than guessing.
-    return {
-      data: rebuilt.data,
-      factMap: rebuilt.factMap,
-      diffSummary: diffSummary(masterCv, rebuilt.data),
-      violations: [],
-      fallbackApplied: true,
-      fallbackReason: "unparseable_llm_response",
-      llmUsed: true,
-    };
-  }
-  const candidate: MasterCv = applyBullets(rebuilt.data, parsed);
-  const outcome = verifyTailoredCv(candidate, facts);
+    if (!result.ok) {
+      // The provider itself failed: retrying will not help.
+      const data = withKeptBullets(rebuilt.data, keptBullets);
+      return {
+        data,
+        factMap: rebuilt.factMap,
+        diffSummary: diffSummary(masterCv, data),
+        violations: [],
+        fallbackApplied: true,
+        fallbackReason: result.reason,
+        llmUsed: false,
+      };
+    }
 
-  if (outcome.blocked) {
+    const parsed = parseBullets(result.text);
+    if (!parsed) {
+      // The response cannot be parsed: ask again, the model may have rambled.
+      lastReason = "unparseable_llm_response";
+      feedback = {
+        reason: lastReason,
+        details: ["The previous answer was not valid JSON with a \"bullets\" object."],
+      };
+      continue;
+    }
+
+    const candidate: MasterCv = applyBullets(rebuilt.data, parsed);
+    const outcome = verifyTailoredCv(candidate, facts);
+
+    if (!outcome.blocked) {
+      const data = withKeptBullets(candidate, keptBullets);
+      return {
+        data,
+        factMap: rebuilt.factMap,
+        diffSummary: diffSummary(masterCv, data),
+        violations: outcome.violations,
+        fallbackApplied: false,
+        llmUsed: true,
+      };
+    }
+
     // The LLM result is DISCARDED ENTIRELY. There is no partial application — see the notes in verify.ts.
-    return {
-      data: rebuilt.data,
-      factMap: rebuilt.factMap,
-      diffSummary: diffSummary(masterCv, rebuilt.data),
-      violations: outcome.violations,
-      fallbackApplied: true,
-      fallbackReason: "verifier_blocked",
-      llmUsed: true,
+    lastViolations = outcome.violations;
+    lastReason = "verifier_blocked";
+    feedback = {
+      reason: lastReason,
+      details: outcome.violations.map((v) => `${v.kind}: ${v.detail}`),
     };
   }
 
+  const fallbackData = withKeptBullets(rebuilt.data, keptBullets);
   return {
-    data: candidate,
+    data: fallbackData,
     factMap: rebuilt.factMap,
-    diffSummary: diffSummary(masterCv, candidate),
-    violations: outcome.violations,
-    fallbackApplied: false,
+    diffSummary: diffSummary(masterCv, fallbackData),
+    violations: lastViolations,
+    fallbackApplied: true,
+    fallbackReason: lastReason,
     llmUsed: true,
   };
 }
 
-function buildPrompt(cv: MasterCv, keywords: Keyword[], coverage: CoverageReport): string {
+/** Initial attempt + 2 retries, as specified in the tech spec (§7). */
+const MAX_LLM_ATTEMPTS = 3;
+
+/** How many bullets per role the LLM is asked to rewrite. The rest stay verbatim. */
+const FOCUS_BULLETS_PER_ROLE = 5;
+
+export interface PromptFeedback {
+  /** Why the previous attempt was rejected. */
+  reason: string;
+  /** Details of the violations, so the model can fix exactly those. */
+  details: string[];
+}
+
+/**
+ * Returns the bullets of every role that the selection did not pick, so they can
+ * be appended to the tailored CV unchanged.
+ */
+function keepUntouchedBullets(
+  masterCv: MasterCv,
+  rebuiltCv: MasterCv,
+): Map<number, string[]> {
+  const byRole = new Map<number, string[]>();
+  for (const [roleIndex, exp] of (masterCv.experience ?? []).entries()) {
+    const rebuiltRole = rebuiltCv.experience[roleIndex];
+    if (!rebuiltRole) continue;
+    const selectedText = new Set(rebuiltRole.bullets);
+    const remaining = (exp.bullets ?? []).filter((b) => !selectedText.has(b));
+    if (remaining.length > 0) byRole.set(roleIndex, remaining);
+  }
+  return byRole;
+}
+
+/** Appends the untouched bullets to every role of the tailored CV. */
+function withKeptBullets(cv: MasterCv, kept: Map<number, string[]>): MasterCv {
+  if (kept.size === 0) return cv;
+  return {
+    ...cv,
+    experience: cv.experience.map((exp, index) => {
+      const remaining = kept.get(index);
+      return remaining && remaining.length > 0 ? { ...exp, bullets: [...exp.bullets, ...remaining] } : exp;
+    }),
+  };
+}
+
+function buildPrompt(
+  cv: MasterCv,
+  keywords: Keyword[],
+  coverage: CoverageReport,
+  feedback?: PromptFeedback,
+): string {
   const must = keywords.filter((k) => k.kind === "must").map((k) => k.term);
   return JSON.stringify(
     {
       target_keywords: must,
       missing: coverage.items.filter((i) => i.bucket === "missing").map((i) => i.term),
       experience: cv.experience.map((e, i) => ({ id: `experience[${i}].bullets`, title: e.title, company: e.company, bullets: e.bullets })),
+      ...(feedback
+        ? {
+            rejected_previous_attempt: {
+              reason: feedback.reason,
+              details: feedback.details,
+              instruction:
+                "Your previous answer was rejected. Fix exactly the problems listed, " +
+                "keep every other bullet unchanged, and answer with the JSON object only.",
+            },
+          }
+        : {}),
     },
     null,
     2,
   );
 }
 
-function parseBullets(text: string): Record<string, string[]> | null {
+const BULLET_KEY = /^experience\[(\d+)\]\.bullets(?:\[(\d+)\])?$/;
+
+interface ParsedBullets {
+  /** Whole-role replacement: "experience[0].bullets" -> ["...","..."]. */
+  roles: Record<string, string[]>;
+  /** Single-bullet replacement: "experience[0].bullets[2]" -> "...". */
+  singles: Record<string, string>;
+}
+
+function parseBullets(text: string): ParsedBullets | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
   const body = fenced?.[1] ?? text;
   const start = body.indexOf("{");
@@ -255,22 +356,49 @@ function parseBullets(text: string): Record<string, string[]> | null {
   try {
     const obj = JSON.parse(body.slice(start, end + 1)) as { bullets?: Record<string, unknown> };
     if (!obj.bullets || typeof obj.bullets !== "object") return null;
-    const out: Record<string, string[]> = {};
+
+    const roles: Record<string, string[]> = {};
+    const singles: Record<string, string> = {};
     for (const [k, v] of Object.entries(obj.bullets)) {
-      if (Array.isArray(v) && v.every((x) => typeof x === "string")) out[k] = v as string[];
+      const match = BULLET_KEY.exec(k);
+      if (!match) continue;
+      if (Array.isArray(v) && v.every((x) => typeof x === "string")) {
+        roles[k] = v as string[];
+      } else if (typeof v === "string" && match[2] !== undefined) {
+        singles[k] = v;
+      }
     }
-    return Object.keys(out).length > 0 ? out : null;
+
+    // A JSON object that does not touch a single bullet is not usable: treating it
+    // as success would hide the failure behind a "successful" tailor run.
+    if (Object.keys(roles).length === 0 && Object.keys(singles).length === 0) return null;
+    return { roles, singles };
   } catch {
     return null;
   }
 }
 
-function applyBullets(cv: MasterCv, bullets: Record<string, string[]>): MasterCv {
+function applyBullets(cv: MasterCv, parsed: ParsedBullets): MasterCv {
   return {
     ...cv,
     experience: cv.experience.map((exp, i) => {
-      const replacement = bullets[`experience[${i}].bullets`];
-      return replacement ? { ...exp, bullets: replacement } : exp;
+      const roleKey = `experience[${i}].bullets`;
+      const replacement = parsed.roles[roleKey];
+      if (replacement) return { ...exp, bullets: replacement };
+
+      const bulletIndex = new Map<number, string>();
+      for (const [key, value] of Object.entries(parsed.singles)) {
+        const match = BULLET_KEY.exec(key);
+        if (!match || Number(match[1]) !== i) continue;
+        bulletIndex.set(Number(match[2]), value);
+      }
+      if (bulletIndex.size === 0) return exp;
+
+      const bullets = [...exp.bullets];
+      for (const [index, value] of bulletIndex) {
+        if (index >= 0 && index < bullets.length) bullets[index] = value;
+      }
+      return { ...exp, bullets };
     }),
   };
 }

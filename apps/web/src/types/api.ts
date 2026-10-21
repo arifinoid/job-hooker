@@ -70,6 +70,8 @@ export interface TailorResponse {
   violations: { kind: string; detail: string; blocking: boolean }[]
   variantId: string
   llmUsed: boolean
+  /** Present when the result was not fully produced by the LLM. */
+  fallbackReason?: string
 }
 
 export interface QueuedJob {

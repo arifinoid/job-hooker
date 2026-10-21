@@ -77,6 +77,49 @@ describe("CV parser", () => {
     expect(acme!.bullets[0]).toContain("Kubernetes");
   });
 
+  test("merges a wrapped bullet back into one bullet", () => {
+    const text = `Rohmad Arifin
+rohmad@example.com
+
+SUMMARY
+Seasoned software engineer.
+
+EXPERIENCE
+AIA Indonesia, Senior Software Engineer October 2024 – March 2026 | Jakarta, Indonesia
+• Led the development and maintenance of legacy B2B dashboards built with Java Spring Boot, React.js,
+and PostgreSQL, maintaining a 99.99% SLA for clients.
+• Designed and implemented proactive system monitoring and logging strategies to detect, diagnose, and
+resolve issues before they impacted end-users.
+
+EDUCATION
+Universitas Indonesia, S.Kom 2016 – 2020
+`;
+    const result = parseCv(text, "pdf");
+    const [exp] = result.masterCv.experience;
+    expect(exp!.bullets).toHaveLength(2);
+    expect(exp!.bullets[0]).toBe(
+      "Led the development and maintenance of legacy B2B dashboards built with Java Spring Boot, React.js, and PostgreSQL, maintaining a 99.99% SLA for clients.",
+    );
+    expect(exp!.bullets[1]).toBe(
+      "Designed and implemented proactive system monitoring and logging strategies to detect, diagnose, and resolve issues before they impacted end-users.",
+    );
+  });
+
+  test("keeps separate sentences apart instead of merging them", () => {
+    const text = `Rohmad Arifin
+rohmad@example.com
+
+EXPERIENCE
+AIA Indonesia, Senior Software Engineer October 2024 – March 2026 | Jakarta, Indonesia
+• First bullet ends here.
+Second line is a full sentence on its own.
+`;
+    const result = parseCv(text, "pdf");
+    const [exp] = result.masterCv.experience;
+    expect(exp!.bullets).toHaveLength(2);
+    expect(exp!.bullets[1]).toBe("Second line is a full sentence on its own.");
+  });
+
   test("multi-line PDF layout: all experience & education detected", () => {
     const text = `Rohmad Arifin
 +6281318414457

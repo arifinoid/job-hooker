@@ -100,7 +100,7 @@ BAYT_COUNTRIES=uae
 LLM_PROVIDER=nvidia
 LLM_API_KEY=
 LLM_BASE_URL=https://integrate.api.nvidia.com/v1
-LLM_MODEL=nvidia/nemotron-3-super-120b-a12b
+LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b
 OLLAMA_HOST=http://localhost:11434
 
 # Embedding hybrid search (optional; FTS-only without a key)
@@ -248,6 +248,23 @@ bun run cli outcome <job_id|title> <kind>
 bun run cli sources
 # Shows per-source: status, records, runs (7d), failures (7d), last run
 ```
+
+### CV Tailoring
+
+```bash
+# Tailor a CV for a posting. With an LLM key the bullets are rewritten by the
+# model; without one the deterministic path is used (the API response and the UI
+# then say so, via fallbackReason / the "Deterministic" badge).
+bun run cli tailor <job_id|title_fragment>
+
+# Repair a CV parsed by an older parser: bullets that were split over two PDF
+# lines are merged back and stored as a new version.
+bun run cli cv repair
+```
+
+LLM notes: the model must be available for your account, otherwise the provider
+answers 404 and tailoring falls back to the deterministic path. `LLM_TIMEOUT_MS`
+(default 60s) should be raised for reasoning models.
 
 ### Role Playbook
 ```bash

@@ -18,7 +18,7 @@ import type {
 } from "@jh/core";
 import type { SourceKind } from "./extract.ts";
 
-export const PARSER_VERSION = "0.2.0";
+export const PARSER_VERSION = "0.3.0";
 
 export interface ParseOptions {
   now?: Date;
@@ -68,6 +68,29 @@ function normalizeHeading(line: string): string | null {
 
 function isBullet(line: string): boolean {
   return /^\s*[-*•·‣▪–—]\s+/.test(line);
+}
+
+/**
+ * True when a line ends a sentence, so the next line starts a new bullet.
+ * PDF extraction keeps the visual line breaks of a wrapped bullet, so a bullet
+ * that continues on the next line usually does NOT end with punctuation.
+ */
+export function endsSentence(line: string): boolean {
+  return /[.!?;][)"'\u2019\u201d]?$/.test(line.trim());
+}
+
+/**
+ * Appends a continuation line to the previous bullet instead of creating a new
+ * one. Without this, a bullet wrapped over two PDF lines becomes two broken
+ * bullets (one cut off mid-sentence, one a stray fragment).
+ */
+function appendContinuation(bullets: string[], line: string): void {
+  const previous = bullets[bullets.length - 1];
+  if (previous !== undefined && !endsSentence(previous)) {
+    bullets[bullets.length - 1] = `${previous} ${line}`.trim();
+    return;
+  }
+  bullets.push(line);
 }
 
 function stripBullet(line: string): string {
@@ -567,8 +590,9 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
       continue;
     }
 
-    // Description continuation without a bullet.
-    if (currentExp) currentExp.bullets.push(line);
+    // Description continuation without a bullet: either a wrapped bullet or a
+    // plain description line.
+    if (currentExp) appendContinuation(currentExp.bullets, line);
     i++;
   }
 

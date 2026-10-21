@@ -15,6 +15,7 @@ import {
   lintCv,
   parseCv,
   playbookSourceLabel,
+  repairMasterCv,
   TAXONOMY_PLAYBOOKS,
   type CvEditPatch,
   type SourceKind as CvSourceKind,
@@ -100,6 +101,7 @@ const USAGE = `Job Hooker CLI
         --skills=a,b            Replace the entire skill list
         --add-skill=x           Add a single skill
         --remove-skill=x        Remove a single skill
+  cv repair                   Merge bullets that were split by an older parser
   cv versions                 Master CV version history
   cv activate <version|uuid>   Make an older version current
   cv gap <file> [--job=<n>]    Match a CV against a posting: gap report + lint
@@ -329,7 +331,45 @@ async function cmdCvEdit(flags: Flags): Promise<void> {
   });
 }
 
+async function cmdCvRepair(): Promise<void> {
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    const master = await currentMasterCv(sql, userId);
+    if (!master) {
+      console.error("No master CV yet. Upload one first: bun run cli cv parse <file>");
+      process.exitCode = 1;
+      return;
+    }
+
+    const { cv, merged } = repairMasterCv(master.data as Parameters<typeof repairMasterCv>[0]);
+    if (merged === 0) {
+      console.log("Nothing to repair: no split bullets found.");
+      return;
+    }
+
+    const facts = extractFacts(cv, master.sourceKind as CvSourceKind);
+    const saved = await saveMasterCv(sql, userId, cv, master.sourceKind, {
+      sourcePath: "bullet-repair",
+      facts: facts.map((fact) => ({
+        kind: fact.kind,
+        text: fact.text,
+        entities: fact.entities,
+        numbers: fact.numbers,
+        provenance: fact.provenance as Record<string, unknown>,
+      })),
+    });
+    console.log(
+      `✔ Repaired ${merged} split bullets and saved master CV v${saved.version} ` +
+        `(${saved.factsCount} facts). The previous version is still available.`
+    );
+  });
+}
+
 async function cmdCv(sub: string, flags: Flags, positional: string[]): Promise<void> {
+  if (sub === "repair") {
+    await cmdCvRepair();
+    return;
+  }
   if (sub === "versions") {
     await cmdCvVersions();
     return;

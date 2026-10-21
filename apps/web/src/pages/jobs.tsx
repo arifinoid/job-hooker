@@ -376,6 +376,11 @@ export function Jobs() {
                         <span className="text-muted-foreground">
                           Variant: {tailorResults[job.jobId]!.variantId.slice(0, 8)}...
                         </span>
+                        <Badge variant={tailorResults[job.jobId]!.fallbackReason ? 'secondary' : 'success'}>
+                          {tailorResults[job.jobId]!.fallbackReason
+                            ? `Deterministic (${tailorResults[job.jobId]!.fallbackReason})`
+                            : 'AI-tailored'}
+                        </Badge>
                       </div>
                       {tailorResults[job.jobId]!.coverage.items.some((i) => i.bucket === 'missing') && (
                         <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
