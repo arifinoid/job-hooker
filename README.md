@@ -244,6 +244,14 @@ bun run cli sources
 # Shows per-source: status, records, runs (7d), failures (7d), last run
 ```
 
+### Role Playbook
+```bash
+bun run cli playbook seed       # Seed the taxonomy playbooks into the DB
+bun run cli playbook list       # List the stored role playbooks
+bun run cli playbook backend    # Show keywords, weights, and the source label
+# Source is "taxonomy-based" for a curated list, "corpus-based (N postings)" when mined from postings.
+```
+
 ---
 
 ## Architecture

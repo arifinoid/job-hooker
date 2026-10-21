@@ -10,8 +10,12 @@ import {
   extractDocument,
   extractFacts,
   extractKeywords,
+  formatPlaybook,
+  formatPlaybookSummary,
   lintCv,
   parseCv,
+  playbookSourceLabel,
+  TAXONOMY_PLAYBOOKS,
   type CvEditPatch,
   type SourceKind as CvSourceKind,
 } from "@jh/cv";
@@ -20,8 +24,11 @@ import {
   currentMasterCv,
   ensureDefaultUser,
   findJobForTailoring,
+  getRolePlaybook,
   listMasterCvVersions,
+  listRolePlaybooks,
   saveMasterCv,
+  saveRolePlaybook,
 } from "@jh/db";
 import { TailorPreconditionError, tailorForJob } from "@jh/pipeline";
 import type { Connector } from "@jh/connectors";
@@ -118,6 +125,9 @@ const USAGE = `Job Hooker CLI
   outcome <job> <kind>        Record an outcome: applied|replied|interview|offer|rejected|ghosted
   sources                     Health of all connectors
   stats                       Summary of the database contents
+  playbook seed               Seed the taxonomy role playbooks into the DB
+  playbook list               List the stored role playbooks
+  playbook <role>             Show the keyword playbook for one role family
 
   Note: Tier-2 connectors (bayt) require CURL_IMPERSONATE_DIR.
 `;
@@ -877,6 +887,64 @@ async function cmdStats(): Promise<void> {
   });
 }
 
+async function cmdPlaybookSeed(): Promise<void> {
+  await withDb(async (sql) => {
+    for (const playbook of TAXONOMY_PLAYBOOKS) {
+      await saveRolePlaybook(sql, playbook);
+    }
+    console.log(`✔ Seeded ${TAXONOMY_PLAYBOOKS.length} taxonomy playbooks:`);
+    for (const playbook of TAXONOMY_PLAYBOOKS) {
+      console.log(`  ${playbook.roleFamily.padEnd(14)} ${playbook.keywords.length} keywords (${playbookSourceLabel(playbook)})`);
+    }
+  });
+}
+
+async function cmdPlaybookList(): Promise<void> {
+  await withDb(async (sql) => {
+    const playbooks = await listRolePlaybooks(sql);
+    if (playbooks.length === 0) {
+      console.log("No playbooks stored yet. Run: bun run cli playbook seed");
+      return;
+    }
+    console.log("ROLE FAMILY     KEYWORDS  SOURCE");
+    for (const playbook of playbooks) {
+      console.log(formatPlaybookSummary(playbook));
+    }
+  });
+}
+
+async function cmdPlaybookShow(roleFamily: string): Promise<void> {
+  await withDb(async (sql) => {
+    const playbook = await getRolePlaybook(sql, roleFamily);
+    if (!playbook) {
+      const known = (await listRolePlaybooks(sql)).map((p) => p.roleFamily);
+      console.error(`Unknown role family: ${roleFamily}`);
+      if (known.length > 0) console.error(`Known roles: ${known.join(", ")}`);
+      console.error("Seed the playbooks first: bun run cli playbook seed");
+      process.exitCode = 1;
+      return;
+    }
+    console.log(formatPlaybook(playbook));
+  });
+}
+
+async function cmdPlaybook(sub: string, positional: string[]): Promise<void> {
+  if (sub === "seed") {
+    await cmdPlaybookSeed();
+    return;
+  }
+  if (sub === "list") {
+    await cmdPlaybookList();
+    return;
+  }
+  const role = sub || positional[0];
+  if (!role) {
+    console.error("Specify a role family: bun run cli playbook <role> | list | seed");
+    process.exit(1);
+  }
+  await cmdPlaybookShow(role);
+}
+
 const { command, flags, positional } = parseArgs(process.argv.slice(2));
 
 try {
@@ -898,6 +966,7 @@ try {
     case "list": await cmdList(flags); break;
     case "sources": await cmdSources(positional); break;
     case "stats": await cmdStats(); break;
+    case "playbook": await cmdPlaybook(positional[0] ?? "", positional.slice(1)); break;
     default: console.log(USAGE); break;
   }
 } catch (err) {
