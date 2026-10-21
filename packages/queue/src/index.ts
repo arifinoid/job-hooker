@@ -1,8 +1,8 @@
 /**
  * BullMQ producer + shared queue definitions.
  *
- * Worker selalu boleh mengonsumsi queue. Producer (API/CLI) hanya men-enqueue
- * bila QUEUE_ENABLED=1, supaya instalasi tanpa Redis tetap berjalan sinkron.
+ * Workers may always consume from the queue. Producers (API/CLI) only enqueue
+ * when QUEUE_ENABLED=1, so installs without Redis keep running synchronously.
  */
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
@@ -78,7 +78,7 @@ export interface EnqueueOptions {
   attempts?: number;
 }
 
-/** Null berarti queue dimatikan; pemanggil harus punya jalur sinkron. */
+/** Null means the queue is disabled; the caller must have a synchronous path. */
 export async function enqueue<N extends QueueName>(
   name: N,
   data: QueueJobMap[N],
@@ -99,8 +99,8 @@ export async function enqueue<N extends QueueName>(
 }
 
 /**
- * Repeatable jobs dijalankan oleh worker. Default hanya healthcheck; ingest
- * otomatis harus diopt-in lewat INGEST_CRON karena bisa memakan kuota sumber.
+ * Repeatable jobs are run by the worker. By default only healthcheck; automatic
+ * ingest must be opted into via INGEST_CRON because it can eat source quota.
  */
 export async function scheduleRepeatableJobs(
   env: Record<string, string | undefined> = process.env,

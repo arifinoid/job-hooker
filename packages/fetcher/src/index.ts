@@ -1,10 +1,10 @@
 /**
- * HTTP layer. Sumber kebenaran: docs/02-tech-spec.md §5.
+ * HTTP layer. Source of truth: docs/02-tech-spec.md §5.
  *
- * Kenapa ada 3 mode: probe §6.2 membuktikan Bayt/Indeed MEMBLOKIR berdasarkan
- * TLS fingerprint. `fetch` biasa (dan curl lama) mendapat 403 selamanya,
- * sedangkan curl-impersonate dengan profil browser modern mendapat 200.
- * Jadi impersonasi bukan optimisasi — itu syarat agar connector Tier-2 hidup.
+ * Why there are 3 modes: probe §6.2 proved Bayt/Indeed BLOCK based on the
+ * TLS fingerprint. Plain `fetch` (and old curl) always gets 403, while
+ * curl-impersonate with a modern browser profile gets 200.
+ * So impersonation is not an optimization — it is a requirement for Tier-2 connectors to work.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -12,9 +12,9 @@ import { join } from "node:path";
 export type FetchMode = "plain" | "impersonate" | "browser";
 
 /**
- * HANYA profil yang sudah diverifikasi lolos Cloudflare (probe 2026-10-07).
- * JANGAN tambahkan chrome99..chrome116 atau edge99/101: semuanya 403.
- * v0.6.1 hanya punya: chrome116, ff117, safari15_5
+ * ONLY profiles verified to pass Cloudflare (probe 2026-10-07).
+ * DO NOT add chrome99..chrome116 or edge99/101: they all return 403.
+ * v0.6.1 only has: chrome116, ff117, safari15_5
  */
 export type ImpersonateProfile =
   | "chrome116"
@@ -61,9 +61,9 @@ export class FetchError extends Error {
 }
 
 /**
- * Dilempar bila sumber membalas sukses tapi tanpa data (atau 403).
- * Ini yang mencegah jebakan §6.3: SmartRecruiters mengembalikan HTTP 200
- * dengan `totalFound: 0` untuk token yang salah. Status code TIDAK bisa dipercaya.
+ * Thrown when a source replies successfully but without data (or with 403).
+ * This is what prevents the §6.3 trap: SmartRecruiters returns HTTP 200
+ * with `totalFound: 0` for a wrong token. The status code CANNOT be trusted.
  */
 export class DegradedSourceError extends Error {
   override name = "DegradedSourceError";
@@ -79,16 +79,16 @@ export function resolveImpersonateBin(profile: ImpersonateProfile): string {
   const dir = process.env.CURL_IMPERSONATE_DIR;
   if (!dir) {
     throw new ConfigError(
-      "CURL_IMPERSONATE_DIR tidak diset. Connector Tier-2 (bayt/indeed) tidak bisa jalan.\n" +
-        "Dapatkan dengan: nix build --no-link --print-out-paths nixpkgs#curl-impersonate",
+      "CURL_IMPERSONATE_DIR is not set. Tier-2 connectors (bayt/indeed) cannot run.\n" +
+        "Get it with: nix build --no-link --print-out-paths nixpkgs#curl-impersonate",
     );
   }
   const bin = join(dir, `curl_${profile}`);
-  if (!existsSync(bin)) throw new ConfigError(`Binary curl-impersonate tidak ditemukan: ${bin}`);
+  if (!existsSync(bin)) throw new ConfigError(`curl-impersonate binary not found: ${bin}`);
   return bin;
 }
 
-/** Dipanggil saat startup aplikasi: gagal keras, jangan gagal diam-diam. */
+/** Called at application startup: fail hard, do not fail silently. */
 export function assertImpersonateAvailable(profiles: readonly ImpersonateProfile[] = VERIFIED_PROFILES): void {
   for (const p of profiles) resolveImpersonateBin(p);
 }
@@ -155,7 +155,7 @@ export function createFetcher(profile: ImpersonateProfile = "chrome116"): Fetche
       const mode = req.mode ?? "plain";
       if (mode === "browser") {
         throw new ConfigError(
-          "FetchMode 'browser' belum diimplementasi. Butuh Chromium; lihat blocker di docs/01-prd.md §9.",
+          "FetchMode 'browser' is not implemented yet. It needs Chromium; see the blocker in docs/01-prd.md §9.",
         );
       }
       const timeoutMs = req.timeoutMs ?? 20_000;
@@ -169,11 +169,11 @@ export function createFetcher(profile: ImpersonateProfile = "chrome116"): Fetche
               ? await impersonateFetch(req, req.profile ?? profile, timeoutMs)
               : await plainFetch(req, timeoutMs);
 
-          // 403 = diblokir. Retry tidak menolong (fingerprint/IP), jadi gagalkan cepat
-          // dengan pesan yang menunjuk penyebabnya — supaya tidak jadi teka-teki.
+          // 403 = blocked. Retrying does not help (fingerprint/IP), so fail fast
+          // with a message that points at the cause — so it is not guesswork.
           if (res.status === 403) {
             throw new FetchError(
-              `HTTP 403 (Cloudflare). Sumber ini butuh mode 'impersonate' dengan profil browser modern.`,
+              `HTTP 403 (Cloudflare). This source needs 'impersonate' mode with a modern browser profile.`,
               403, req.url, res.mode,
             );
           }
@@ -193,7 +193,7 @@ export function createFetcher(profile: ImpersonateProfile = "chrome116"): Fetche
       }
       throw lastError instanceof Error
         ? lastError
-        : new FetchError(`gagal setelah ${maxAttempts} percobaan`, 0, req.url, mode);
+        : new FetchError(`failed after ${maxAttempts} attempts`, 0, req.url, mode);
     },
   };
 }
@@ -204,8 +204,8 @@ export function parseJson<T>(res: FetchResponse, source: string): T {
   } catch {
     throw new DegradedSourceError(
       source,
-      `Respons bukan JSON (status ${res.status}, ${res.body.length} byte). ` +
-        `Kemungkinan diblokir atau endpoint berubah.`,
+      `Response is not JSON (status ${res.status}, ${res.body.length} bytes). ` +
+        `Likely blocked or the endpoint changed.`,
     );
   }
 }

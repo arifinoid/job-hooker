@@ -22,23 +22,23 @@ const base: MasterCv = {
 };
 
 describe("applyCvEdit", () => {
-  it("menggabungkan contact tanpa menghapus field lain", () => {
+  it("merges contact without dropping other fields", () => {
     const next = applyCvEdit(base, { contact: { name: "Budi Santoso" } });
     expect(next.contact).toEqual({ ...base.contact, name: "Budi Santoso" });
     expect(base.contact.name).toBe("Budi");
   });
 
-  it("mengganti skills, menormalkan spasi, dan membuang duplikat", () => {
+  it("replaces skills, trims whitespace, and drops duplicates", () => {
     const next = applyCvEdit(base, { skills: [" Go ", "go", "Rust", ""] });
     expect(next.skills).toEqual(["Go", "Rust"]);
   });
 
-  it("summary kosong menghapus ringkasan", () => {
+  it("an empty summary removes the summary", () => {
     const next = applyCvEdit(base, { summary: "   " });
     expect(next.summary).toBeUndefined();
   });
 
-  it("mempertahankan field yang tidak diedit", () => {
+  it("preserves fields that were not edited", () => {
     const next = applyCvEdit(base, { summary: "Senior backend engineer" });
     expect(next.experience).toEqual(base.experience);
     expect(next.education).toEqual(base.education);
@@ -47,12 +47,12 @@ describe("applyCvEdit", () => {
 });
 
 describe("hasCvEdit", () => {
-  it("mendeteksi patch kosong", () => {
+  it("detects an empty patch", () => {
     expect(hasCvEdit({})).toBe(false);
     expect(hasCvEdit({ summary: undefined })).toBe(false);
   });
 
-  it("mendeteksi patch berisi", () => {
+  it("detects a non-empty patch", () => {
     expect(hasCvEdit({ contact: { name: "Budi" } })).toBe(true);
     expect(hasCvEdit({ skills: [] })).toBe(true);
   });

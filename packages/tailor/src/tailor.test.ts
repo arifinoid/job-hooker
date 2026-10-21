@@ -25,23 +25,23 @@ const FACTS: CvFact[] = [
 ];
 
 const KWS = extractKeywords("We need Kubernetes and Kafka for our streaming platform.", {});
-const COVERAGE = { score: 1, mustHaveScore: 1, items: KWS.map((k) => ({ term: k.term, bucket: "cukup" as const, weight: k.weight })) };
+const COVERAGE = { score: 1, mustHaveScore: 1, items: KWS.map((k) => ({ term: k.term, bucket: "covered" as const, weight: k.weight })) };
 
-describe("selector deterministik", () => {
-  test("mengurutkan bullet relevan ke atas, bullet tak relevan ke bawah", () => {
+describe("deterministic selector", () => {
+  test("sorts relevant bullets first and irrelevant ones last", () => {
     const sel = selectFacts(FACTS, KWS, { maxBulletsPerRole: 3 });
     const bullets = sel.facts.filter((f) => f.kind === "bullet").map((f) => f.id);
     expect(bullets.indexOf("f3")).toBe(bullets.length - 1);
     expect(bullets.slice(0, 2)).toContain("f2");
   });
 
-  test("membatasi jumlah bullet per peran", () => {
+  test("limits the number of bullets per role", () => {
     const sel = selectFacts(FACTS, KWS, { maxBulletsPerRole: 2 });
     const bullets = sel.facts.filter((f) => f.provenance.section === "experience[0].bullets");
     expect(bullets).toHaveLength(2);
   });
 
-  test("rebuildCv mempertahankan teks asli persis dan mengisi factMap", () => {
+  test("rebuildCv preserves the original text exactly and fills factMap", () => {
     const sel = selectFacts(FACTS, KWS, {});
     const { data, factMap } = rebuildCv(CV, sel);
     expect(data.experience[0]!.bullets.every((b) => CV.experience[0]!.bullets.includes(b))).toBe(true);
@@ -50,14 +50,14 @@ describe("selector deterministik", () => {
 });
 
 describe("tailorCv", () => {
-  test("tanpa API key tetap menghasilkan CV (fallback), bukan gagal", async () => {
+  test("without an API key it still produces a CV (fallback) instead of failing", async () => {
     const out = await tailorCv(CV, FACTS, KWS, COVERAGE, { deterministicOnly: true });
     expect(out.fallbackApplied).toBe(true);
     expect(out.data.experience[0]!.bullets.length).toBeGreaterThan(0);
     expect(out.data.contact.name).toBe("Jane");
   });
 
-  test("LLM yang mengarang angka → hasilnya DIBUANG TOTAL, CV asli dipakai", async () => {
+  test("an LLM that invents numbers → the result is DISCARDED ENTIRELY, the original CV is used", async () => {
     const fake = async () =>
       new Response(JSON.stringify({
         choices: [{ message: { content: JSON.stringify({ bullets: { "experience[0].bullets": ["Tripled revenue by 300% with Kubernetes."] } }) } }],
@@ -70,11 +70,11 @@ describe("tailorCv", () => {
     expect(out.fallbackApplied).toBe(true);
     expect(out.fallbackReason).toBe("verifier_blocked");
     expect(out.violations.some((v) => v.blocking)).toBe(true);
-    // Tidak ada penerapan sebagian: teks karangan tidak boleh muncul.
+    // No partial application: the fabricated text must not appear.
     expect(out.data.experience[0]!.bullets.join(" ")).not.toContain("300%");
   });
 
-  test("LLM yang patuh → hasil dipakai, terverifikasi", async () => {
+  test("an LLM that complies → the result is used and verified", async () => {
     const fake = async () =>
       new Response(JSON.stringify({
         choices: [{ message: { content: JSON.stringify({ bullets: { "experience[0].bullets": ["Reduced deploy time by 65% using Kubernetes orchestration."] } }) } }],
@@ -89,16 +89,16 @@ describe("tailorCv", () => {
     expect(out.diffSummary.added.length).toBe(1);
   });
 
-  test("respons LLM rusak → fallback, tidak melempar", async () => {
+  test("a broken LLM response → fallback, no throw", async () => {
     const fake = async () =>
-      new Response(JSON.stringify({ choices: [{ message: { content: "maaf saya tidak bisa" } }] }), { status: 200 });
+      new Response(JSON.stringify({ choices: [{ message: { content: "sorry, I can't" } }] }), { status: 200 });
     const out = await tailorCv(CV, FACTS, KWS, COVERAGE, {
       deps: { fetchImpl: fake, config: { apiKey: "test", baseUrl: "http://x", model: "m", timeoutMs: 1000 } },
     });
     expect(out.fallbackApplied).toBe(true);
   });
 
-  test("HTTP error → fallback deterministik", async () => {
+  test("HTTP error → deterministic fallback", async () => {
     const fake = async () => new Response("nope", { status: 500 });
     const out = await tailorCv(CV, FACTS, KWS, COVERAGE, {
       deps: { fetchImpl: fake, config: { apiKey: "test", baseUrl: "http://x", model: "m", timeoutMs: 1000 } },

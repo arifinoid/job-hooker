@@ -1,13 +1,13 @@
 /**
  * Bayt.com — HTML + Cloudflare.
  *
- * Dua hal yang SUDAH diverifikasi dan wajib dipertahankan:
- * 1. Butuh mode `impersonate` dengan profil modern. curl biasa → 403 (§6.2 brainstorm).
- *    Per 2026-10, hanya profil `safari15_5` yang lolos Cloudflare; chrome116/ff117 → 403.
- * 2. WAJIB pakai query-param `?text=`, BUKAN path slug. `/en/uae/jobs/software-engineer-jobs/`
- *    → 403, sedangkan `/en/uae/jobs/?text=software+engineer` → 200 (§6.3).
+ * Two things are ALREADY verified and must be preserved:
+ * 1. Requires `impersonate` mode with a modern profile. Plain curl → 403 (§6.2 brainstorm).
+ *    As of 2026-10, only the `safari15_5` profile passes Cloudflare; chrome116/ff117 → 403.
+ * 2. MUST use the `?text=` query param, NOT a slug path. `/en/uae/jobs/software-engineer-jobs/`
+ *    → 403, whereas `/en/uae/jobs/?text=software+engineer` → 200 (§6.3).
  *
- * Struktur kartu (terverifikasi 2026-10-07, tercatat di docs/02-tech-spec.md §14):
+ * Card structure (verified 2026-10-07, recorded in docs/02-tech-spec.md §14):
  *   <li data-js-job data-job-id="5491797">
  *     <img class="jb-logo" title="Michael Page logo">
  *     <a data-js-link href="/en/uae/jobs/sap-technical-project-manager-5491797/"
@@ -64,8 +64,8 @@ export function baytCountryForLocation(location?: string): string | undefined {
 const META: ConnectorMeta = {
   kind: "html",
   requiresImpersonate: true,
-  // Hasil uji: 30 job untuk satu query. Ambang 5 menangkap degradasi tanpa
-  // false-positive saat query memang sempit.
+  // Test result: 30 jobs for one query. A threshold of 5 catches degradation without
+  // false positives when the query is genuinely narrow.
   expectedMinRecords: 5,
   rateLimit: { rps: 0.5 },
 };
@@ -73,9 +73,9 @@ const META: ConnectorMeta = {
 export interface ParsedBaytJob extends RawJob {}
 
 /**
- * Parser murni (tanpa I/O) — bisa diuji dengan fixture HTML.
- * Regex dipakai (bukan parser DOM) karena strukturnya stabil dan menghasilkan
- * nol dependensi; ini pilihan sadar, bukan karena malas.
+ * Pure parser (no I/O) — testable with HTML fixtures.
+ * Regex is used (not a DOM parser) because the structure is stable and it yields
+ * zero dependencies; this is a deliberate choice, not laziness.
  */
 export function parseBaytJobs(html: string): ParsedBaytJob[] {
   const jobs: ParsedBaytJob[] = [];
@@ -101,7 +101,7 @@ export function parseBaytJobs(html: string): ParsedBaytJob[] {
       ?.replace(/\s*logo$/i, "")
       .trim();
 
-    // Lokasi berada di dalam <span> bersarang, BUKAN teks langsung.
+    // The location is inside nested <span>s, NOT direct text.
     const locationBlock = seg.match(/<dt[^>]*jb-label-location[^>]*>([\s\S]*?)<\/dt>/)?.[1];
     const location = locationBlock
       ? [...locationBlock.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]!.trim()).join(", ")
@@ -137,7 +137,7 @@ export function bayt(countries: string[]): Connector {
       const targets = requested ? [requested] : countries;
       for (const country of targets) {
         for (const keyword of keywords) {
-          // fan-out terkendali: kombinasi negara × keyword, masing-masing 1 request.
+          // controlled fan-out: country × keyword combinations, one request each.
           const params = new URLSearchParams();
           if (keyword) params.set("text", keyword);
           if (query.remote) params.set("remote", "1");
@@ -150,12 +150,12 @@ export function bayt(countries: string[]): Connector {
             timeoutMs: 30_000,
           });
           if (res.status !== 200) {
-            ctx.log(`bayt/${country}: HTTP ${res.status} (butuh mode impersonate)`, { status: res.status });
+            ctx.log(`bayt/${country}: HTTP ${res.status} (requires impersonate mode)`, { status: res.status });
             continue;
           }
           const parsed = parseBaytJobs(res.body);
           if (parsed.length === 0) {
-            ctx.log(`bayt/${country}/${keyword || "*"}: HTTP 200 tapi 0 kartu — struktur HTML mungkin berubah`);
+            ctx.log(`bayt/${country}/${keyword || "*"}: HTTP 200 but 0 cards — HTML structure may have changed`);
             continue;
           }
           ctx.log(`bayt/${country}/${keyword || "*"}: ${parsed.length} job`);

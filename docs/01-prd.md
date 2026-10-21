@@ -91,8 +91,8 @@ Ditegaskan supaya tidak bocor scope:
 - **AC3:** Given JD kosong/null, then sistem mengembalikan error eksplisit, bukan daftar kosong.
 
 **FR-ATS-2** — Coverage & gap report.
-- **AC1:** Given CV + JD, when dibandingkan, then dihasilkan tiga kategori: `kurang` (tidak ada), `lemah` (ada tapi tersembunyi), `cukup`.
-- **AC2:** Given skill yang ada di CV tapi berada di dalam tabel/footer, then dikategorikan `lemah`, bukan `cukup`.
+- **AC1:** Given CV + JD, when dibandingkan, then dihasilkan tiga kategori: `missing` (tidak ada), `weak` (ada tapi tersembunyi), `covered`.
+- **AC2:** Given skill yang ada di CV tapi berada di dalam tabel/footer, then dikategorikan `weak`, bukan `covered`.
 
 **FR-ATS-3** — Parseability linter.
 - **AC1:** Given CV dengan skill di dalam tabel 2 kolom, when di-lint, then muncul peringatan spesifik menyebut lokasi masalah.

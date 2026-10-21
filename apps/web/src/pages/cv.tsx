@@ -6,7 +6,7 @@ export function Cv() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Master CV</h1>
         <p className="text-sm text-muted-foreground">
-          Upload, edit, dan kelola versi CV yang dipakai untuk tailoring.
+          Upload, edit, and manage the CV versions used for tailoring.
         </p>
       </div>
       <CvManager />

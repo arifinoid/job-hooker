@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Klaster Postgres dev lokal (tanpa Docker) — lihat .env.example.
-# Dipakai selama colima/Docker daemon belum jalan.
+# Local dev Postgres cluster (without Docker) — see .env.example.
+# Used while the colima/Docker daemon is not running.
 #
-# Pakai: bash scripts/pg-dev.sh <init|start|stop|psql|reset>
-# Port 55432 (bukan 5432) supaya tidak bentrok dengan service sistem.
+# Usage: bash scripts/pg-dev.sh <init|start|stop|psql|reset>
+# Port 55432 (not 5432) so it does not clash with system services.
 #
-# Catatan Nix: wrapper `initdb`/`postgres` di PATH tidak menemukan share/postgresql
-# dan menolak jalan (symlink profile dianggap binary "dipindahkan"). Karena itu
-# skrip ini memakai toolchain dari store path langsung bila tersedia.
+# Nix note: the `initdb`/`postgres` wrappers in PATH cannot find share/postgresql
+# and refuse to run (the profile symlink is treated as a relocated binary). That is
+# why this script uses the toolchain straight from the store path when available.
 set -euo pipefail
 
 PGDATA="${PGDATA:-$(cd "$(dirname "$0")/.." && pwd)/var/pg}"
@@ -27,10 +27,10 @@ fi
 
 case "${1:-start}" in
   init)
-    [ -d "$PGDATA" ] && { echo "sudah ada: $PGDATA"; exit 0; }
+    [ -d "$PGDATA" ] && { echo "already exists: $PGDATA"; exit 0; }
     mkdir -p "$(dirname "$PGDATA")"
     "$INITDB" -D "$PGDATA" -U postgres --auth=trust --encoding=UTF8 --locale=C $SHARE >/dev/null
-    echo "klaster dibuat: $PGDATA"
+    echo "cluster created: $PGDATA"
     ;;
   start)
     "$PGCTL" -D "$PGDATA" -o "-p $PORT -k /tmp -c listen_addresses=127.0.0.1" -l "$LOG" start
@@ -38,10 +38,10 @@ case "${1:-start}" in
     "$PSQL" -h 127.0.0.1 -p "$PORT" -U postgres -tAc \
       "SELECT 1 FROM pg_database WHERE datname='$DB'" | grep -q 1 \
       || "$CREATEDB" -h 127.0.0.1 -p "$PORT" -U postgres "$DB"
-    echo "postgres siap di 127.0.0.1:$PORT (db=$DB)"
+    echo "postgres is ready on 127.0.0.1:$PORT (db=$DB)"
     ;;
   stop)  "$PGCTL" -D "$PGDATA" stop -m fast ;;
   psql)  "$PSQL" -h 127.0.0.1 -p "$PORT" -U postgres -d "$DB" ;;
-  reset) "$PGCTL" -D "$PGDATA" stop -m immediate 2>/dev/null || true; rm -rf "$PGDATA"; echo "dihapus" ;;
-  *) echo "pakai: $0 <init|start|stop|psql|reset>"; exit 1 ;;
+  reset) "$PGCTL" -D "$PGDATA" stop -m immediate 2>/dev/null || true; rm -rf "$PGDATA"; echo "deleted" ;;
+  *) echo "usage: $0 <init|start|stop|psql|reset>"; exit 1 ;;
 esac

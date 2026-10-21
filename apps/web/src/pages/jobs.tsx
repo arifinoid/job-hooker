@@ -18,7 +18,7 @@ const matchVariant = (score: number) =>
   score >= 80 ? 'success' : score >= 60 ? 'warning' : 'secondary'
 
 const matchTitle = (match: MatchInfo) =>
-  `Skill ${formatScore(match.subscores.skill)} · Seniority ${formatScore(match.subscores.seniority)} · Lokasi ${formatScore(match.subscores.location)} · Recency ${formatScore(match.subscores.recency)}
+  `Skill ${formatScore(match.subscores.skill)} · Seniority ${formatScore(match.subscores.seniority)} · Location ${formatScore(match.subscores.location)} · Recency ${formatScore(match.subscores.recency)}
 ${match.reasons.join('\n')}`
 
 export function Jobs() {
@@ -48,7 +48,7 @@ export function Jobs() {
       try {
         return await jobsApi.shortlist(params)
       } catch (err) {
-        // Tanpa master CV, tetap tampilkan hasil search (tanpa match score).
+        // Without a master CV, still show search results (without match score).
         if (err instanceof Error && /master cv/i.test(err.message)) {
           return (await jobsApi.search(params)) as { data: ShortlistJob[]; count: number }
         }
@@ -71,7 +71,7 @@ export function Jobs() {
     try {
       const result = await jobsApi.tailor({ jobId, deterministicOnly: true })
       if ('queued' in result.data) {
-        toast({ title: 'Tailoring queued', description: `Job ${result.data.jobId} masuk antrean worker` })
+        toast({ title: 'Tailoring queued', description: `Job ${result.data.jobId} queued for a worker` })
       } else {
         setTailorResults((prev) => ({ ...prev, [jobId]: result.data as TailorResponse }))
         toast({ title: 'CV tailored', description: `Variant ${result.data.variantId.slice(0, 8)}... created` })
@@ -87,15 +87,15 @@ export function Jobs() {
       await jobsApi.feedback(jobId, kind)
       await refetch()
       toast({
-        title: kind === 'saved' ? 'Lowongan disimpan' : 'Lowongan di-dismiss',
+        title: kind === 'saved' ? 'Job saved' : 'Job dismissed',
         description:
           kind === 'saved'
-            ? 'Match ditandai saved.'
-            : 'Lowongan tidak akan muncul lagi di shortlist.',
+            ? 'Match marked as saved.'
+            : 'This job will no longer appear in the shortlist.',
       })
     } catch (err) {
       toast({
-        title: 'Gagal menyimpan feedback',
+        title: 'Failed to save feedback',
         description: err instanceof Error ? err.message : 'Unknown error',
         variant: 'destructive',
       })
@@ -130,10 +130,10 @@ export function Jobs() {
       anchor.click()
       anchor.remove()
       URL.revokeObjectURL(url)
-      toast({ title: 'CV siap', description: `${filename} diunduh` })
+      toast({ title: 'CV ready', description: `${filename} downloaded` })
     } catch (err) {
       toast({
-        title: 'Gagal render CV',
+        title: 'Failed to render CV',
         description: err instanceof Error ? err.message : 'Unknown error',
         variant: 'destructive',
       })
@@ -266,7 +266,7 @@ export function Jobs() {
                             variant={matchVariant(match.score)}
                             className="ml-2"
                             title={matchTitle(match)}
-                            aria-label={`Match score ${match.score} dari 100`}
+                            aria-label={`Match score ${match.score} out of 100`}
                           >
                             Match {match.score}
                           </Badge>
@@ -279,8 +279,8 @@ export function Jobs() {
                           <Button
                             variant={match.feedback === 'saved' ? 'secondary' : 'outline'}
                             size="icon"
-                            title={match.feedback === 'saved' ? 'Sudah disimpan' : 'Simpan match'}
-                            aria-label={match.feedback === 'saved' ? 'Sudah disimpan' : 'Simpan match'}
+                            title={match.feedback === 'saved' ? 'Already saved' : 'Save match'}
+                            aria-label={match.feedback === 'saved' ? 'Already saved' : 'Save match'}
                             onClick={() => handleFeedback(job.jobId, 'saved')}
                             disabled={savePending || dismissPending}
                           >
@@ -293,8 +293,8 @@ export function Jobs() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title="Dismiss: sembunyikan dari shortlist"
-                            aria-label="Dismiss lowongan"
+                            title="Dismiss: hide from shortlist"
+                            aria-label="Dismiss job"
                             onClick={() => handleFeedback(job.jobId, 'dismissed')}
                             disabled={savePending || dismissPending}
                           >
@@ -336,7 +336,7 @@ export function Jobs() {
                         }
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={job.url ? 'Buka lowongan asli' : 'Cari lowongan di web'}
+                        title={job.url ? 'Open original job posting' : 'Search for this job on the web'}
                       >
                         <Button variant="ghost" size="icon">
                           <ExternalLink className="h-4 w-4" />
@@ -362,11 +362,11 @@ export function Jobs() {
                           Variant: {tailorResults[job.jobId]!.variantId.slice(0, 8)}...
                         </span>
                       </div>
-                      {tailorResults[job.jobId]!.coverage.items.some((i) => i.bucket === 'kurang') && (
+                      {tailorResults[job.jobId]!.coverage.items.some((i) => i.bucket === 'missing') && (
                         <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
                           <span className="text-muted-foreground">Gap:</span>
                           {tailorResults[job.jobId]!.coverage.items
-                            .filter((i) => i.bucket === 'kurang')
+                            .filter((i) => i.bucket === 'missing')
                             .sort((a, b) => b.weight - a.weight)
                             .slice(0, 10)
                             .map((i) => (
@@ -377,9 +377,9 @@ export function Jobs() {
                                 {i.term}
                               </span>
                             ))}
-                          {tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'kurang').length > 10 && (
+                          {tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'missing').length > 10 && (
                             <span className="text-muted-foreground">
-                              +{tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'kurang').length - 10} lainnya
+                              +{tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'missing').length - 10} more
                             </span>
                           )}
                         </div>
@@ -428,9 +428,9 @@ export function Jobs() {
       {!isLoading && jobsData && jobsData.data.length === 0 && (
         <div className="text-center py-12">
           <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
-          <h3 className="mt-4 text-lg font-medium">Belum ada lowongan yang cocok</h3>
+          <h3 className="mt-4 text-lg font-medium">No matching jobs yet</h3>
           <p className="mt-2 text-muted-foreground">
-            Database mungkin masih kosong. Jalankan ingest terlebih dahulu:
+            The database may still be empty. Run ingest first:
           </p>
           <code className="mt-3 inline-block rounded bg-muted px-3 py-2 text-sm">
             docker compose exec api bun run cli ingest --limit 50

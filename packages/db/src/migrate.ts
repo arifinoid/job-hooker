@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Entrypoint migrasi database untuk CLI root `bun run migrate`.
- * Bun memuat .env otomatis; connect ke DB lalu jalankan migrasi.
+ * Database migration entrypoint for the root CLI `bun run migrate`.
+ * Bun loads .env automatically; connect to the DB then run the migrations.
  */
 import { connectDb, migrate } from "./index.ts";
 
@@ -10,10 +10,10 @@ async function main(): Promise<void> {
   try {
     const result = await migrate(sql);
     if (result.applied.length === 0) {
-      console.log("tidak ada migrasi baru.");
+      console.log("no new migrations.");
     }
     for (const f of result.applied) console.log(`  ✔ ${f}`);
-    for (const f of result.skipped) console.log(`  ⤼ ${f} (dilewati — opsional)`);
+    for (const f of result.skipped) console.log(`  ⤼ ${f} (skipped — optional)`);
   } finally {
     await sql.end({ timeout: 5 });
   }

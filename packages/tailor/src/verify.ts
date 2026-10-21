@@ -1,17 +1,17 @@
 /**
- * Verifier anti-fabrikasi (FR-TAILOR-3). Ini gerbang keras, bukan saran.
+ * Anti-fabrication verifier (FR-TAILOR-3). This is a hard gate, not advice.
  *
- * Prinsip yang dipegang:
- * - SEMUA angka di CV hasil harus ada di fakta sumber (angka tidak bisa diparafrase).
- * - Entitas besar (nama institusi/universitas/perusahaan ber-sufiks) harus ada sumbernya.
- * - Judul peran/senioritas tidak boleh naik tingkat (mid → senior = blocking).
- * - Kalau ada pelanggaran blocking: hasil LLM DIBUANG TOTAL dan CV asli dipakai apa
- *   adanya. Tidak ada "sebagian diterapkan": mengubah separuh bullet lebih berbahaya
- *   daripada tidak mengubah sama sekali, karena user tidak tahu mana yang diterapkan.
+ * Principles held:
+ * - EVERY number in the resulting CV must exist in the source facts (numbers cannot be paraphrased).
+ * - Large entities (institution/university/company names with suffixes) must have a source.
+ * - Role titles/seniority must not escalate (mid → senior = blocking).
+ * - If there is a blocking violation: the LLM result is DISCARDED ENTIRELY and the original CV
+ *   is used as-is. There is no "partial application": changing half the bullets is more dangerous
+ *   than changing nothing at all, because the user cannot tell which ones were applied.
  */
 import type { CvFact, MasterCv, Violation } from "@jh/core";
 
-/** Suffix organisasi yang cukup kuat untuk dijadikan syarat verifikasi entitas. */
+/** Organization suffixes strong enough to require entity verification. */
 const ORG_SUFFIX_RE =
   /\b([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*)*\s+(?:Inc|LLC|Ltd|GmbH|Corp|Corporation|Company|Group|Technologies|Technology|Systems|Solutions|Labs|Bank|University|Universitas|Institute|Foundation|Studio|Agency|Consulting|Partners|Pte|Sdn|Bhd))\b/g;
 
@@ -19,8 +19,8 @@ const SENIORITY_LADDER = ["intern", "junior", "mid", "senior", "staff", "lead", 
 
 function seniorityRank(title: string): number {
   const lower = title.toLowerCase();
-  // "staff" ambigu (staff engineer = tinggi, "staff member" = netral); hanya hitung
-  // bila berdiri sebagai kata tingkat peran.
+  // "staff" is ambiguous (staff engineer = senior, "staff member" = neutral); only count
+  // it when it stands alone as a role level word.
   for (let i = SENIORITY_LADDER.length - 1; i >= 0; i--) {
     const level = SENIORITY_LADDER[i]!;
     if (level === "staff") {
@@ -33,16 +33,16 @@ function seniorityRank(title: string): number {
 }
 
 /**
- * Normalisasi angka ke bentuk kanonik: digit + satuan.
+ * Normalize numbers to a canonical form: digits + unit.
  * "65%", "65 %", "$2M", "2,000", "3x" → "65%", "65%", "2m", "2000", "3x".
- * Penting: satuan DIPERTAHANKAN, karena "65" (tanpa %) dan "65%" adalah klaim berbeda,
- * tetapi "1,000" dan "1000" adalah angka yang sama.
+ * Important: the unit is PRESERVED, because "65" (without %) and "65%" are different claims,
+ * while "1,000" and "1000" are the same number.
  */
 export function canonicalNumber(raw: string): string {
   const lower = raw.toLowerCase().replace(/\s+/g, "");
   const digits = lower.replace(/[^\d.,]/g, "").replace(/,/g, "");
   const unit = /%/.test(lower) ? "%" : /x$/.test(lower) ? "x" : /([kmb])$/.exec(lower)?.[1] ?? "";
-  // Buang nol desimal yang tidak bermakna: "40.0" == "40".
+  // Drop meaningless decimal zeros: "40.0" == "40".
   const normalized = digits.replace(/\.0+$/, "");
   return `${normalized}${unit}`;
 }
@@ -52,7 +52,7 @@ function numberSet(numbers: string[]): Set<string> {
   for (const n of numbers) {
     const canonical = canonicalNumber(n);
     if (canonical) set.add(canonical);
-    // Bentuk digit-saja sebagai cadangan, agar "$2,000" cocok dengan "2000".
+    // Keep a digits-only form as a fallback so "$2,000" matches "2000".
     const bare = canonical.replace(/[^\d.]/g, "");
     if (bare) set.add(bare);
   }
@@ -60,13 +60,13 @@ function numberSet(numbers: string[]): Set<string> {
 }
 
 export interface VerifyOptions {
-  /** Entitas yang boleh muncul walau tidak ada di fakta (mis. nama teknologi dari profil skill). */
+  /** Entities allowed to appear even when absent from the facts (e.g. technology names from the skill profile). */
   allowlist?: string[];
 }
 
 export interface VerifyOutcome {
   violations: Violation[];
-  /** true = jangan pakai hasil LLM sama sekali */
+  /** true = do not use the LLM result at all */
   blocked: boolean;
 }
 
@@ -93,30 +93,30 @@ export function verifyTailoredCv(
     ...tailored.certifications.map((c) => c.name),
   ];
 
-  // 1) Angka: setiap angka hasil harus ada di sumber. Ini cek paling penting —
-  //    LLM paling sering mengarang persentase.
+  // 1) Numbers: every resulting number must exist in the source. This is the most important check —
+  //    LLMs most often invent percentages.
   for (const text of allTexts) {
     for (const m of text.matchAll(/[$€£]?\d[\d.,]*\s?(?:%|x\b|[kmb]\b)?/gi)) {
       const raw = m[0];
       const canonical = canonicalNumber(raw);
       const bare = canonical.replace(/[^\d.]/g, "");
       if (allowedNumbers.has(canonical) || (bare && allowedNumbers.has(bare))) continue;
-      // Blocking bila angka membawa satuan/kuantitas/mata uang atau punya ≥2 digit.
-      // "$2M", "95%", "1.22" = klaim terukur → blocking. "Kubernetes 1" = bisa jadi
-      // bagian nama versi → peringatan non-blocking.
+      // Blocking when the number carries a unit/quantity/currency or has ≥2 digits.
+      // "$2M", "95%", "1.22" = a measured claim → blocking. "Kubernetes 1" could be
+      // part of a version name → non-blocking warning.
       const hasUnitOrCurrency = /[%xkmb]$/i.test(canonical) || /[$€£]/.test(raw);
       const blocking =
         hasUnitOrCurrency || bare.replace(/\D/g, "").length >= 2 || bare.includes(".");
       violations.push({
         kind: "unknown_number",
-        detail: `Angka "${raw}" tidak ada di fakta sumber.`,
+        detail: `Number "${raw}" does not exist in the source facts.`,
         rejectedText: text.slice(0, 200),
         blocking,
       });
     }
   }
 
-  // 2) Entitas ber-sufiks organisasi: harus ada sumbernya.
+  // 2) Entities with an organization suffix: must have a source.
   for (const text of allTexts) {
     for (const m of text.matchAll(ORG_SUFFIX_RE)) {
       const entity = m[0].trim();
@@ -124,14 +124,14 @@ export function verifyTailoredCv(
       if (allowlist.has(entity.toLowerCase())) continue;
       violations.push({
         kind: "unknown_entity",
-        detail: `Entitas "${entity}" tidak ada di fakta sumber.`,
+        detail: `Entity "${entity}" does not exist in the source facts.`,
         rejectedText: text.slice(0, 200),
         blocking: true,
       });
     }
   }
 
-  // 3) Inflasi senioritas: judul peran baru tidak boleh lebih tinggi dari sumbernya.
+  // 3) Seniority inflation: the new role title must not be higher than its source.
   const sourceRoles = facts.filter((f) => f.kind === "role");
   const maxSourceRank = sourceRoles.reduce(
     (max, f) => Math.max(max, seniorityRank(f.text)),
@@ -142,7 +142,7 @@ export function verifyTailoredCv(
     if (Number.isFinite(maxSourceRank) && rank > maxSourceRank) {
       violations.push({
         kind: "seniority_inflation",
-        detail: `Judul "${exp.title}" (tingkat ${SENIORITY_LADDER[rank]}) melebihi tingkat tertinggi di sumber (${SENIORITY_LADDER[maxSourceRank]}).`,
+        detail: `Title "${exp.title}" (level ${SENIORITY_LADDER[rank]}) exceeds the highest level in the source (${SENIORITY_LADDER[maxSourceRank]}).`,
         rejectedText: exp.title,
         blocking: true,
       });

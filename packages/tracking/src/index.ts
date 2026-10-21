@@ -4,7 +4,7 @@
  */
 import type { Sql } from "@jh/db";
 
-/** Parameter JSONB harus lewat `sql.json()` agar tidak tersimpan sebagai string. */
+/** JSONB params must go through `sql.json()` so they are not stored as a string. */
 type JsonInput = Parameters<Sql["json"]>[0];
 
 export interface ApplicationStatus {

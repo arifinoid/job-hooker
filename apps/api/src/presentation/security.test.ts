@@ -9,13 +9,13 @@ import {
 } from "./security";
 
 describe("CORS allowlist", () => {
-  it("memisahkan, merapikan, dan mendeduplikasi origin", () => {
+  it("splits, trims, and deduplicates origins", () => {
     expect(
       parseCorsOrigins(" https://a.example, https://b.example ,https://a.example,, ")
     ).toEqual(["https://a.example", "https://b.example"]);
   });
 
-  it("hanya mengembalikan origin yang terdaftar", () => {
+  it("only returns registered origins", () => {
     const allowed = parseCorsOrigins("https://a.example");
     expect(resolveCorsOrigin("https://a.example", allowed)).toBe("https://a.example");
     expect(resolveCorsOrigin("https://evil.example", allowed)).toBeUndefined();
@@ -24,34 +24,34 @@ describe("CORS allowlist", () => {
 });
 
 describe("API token", () => {
-  it("menerima Bearer dan X-API-Token", () => {
-    expect(extractApiToken("Bearer rahasia", undefined)).toBe("rahasia");
-    expect(extractApiToken(undefined, "rahasia")).toBe("rahasia");
+  it("accepts Bearer and X-API-Token", () => {
+    expect(extractApiToken("Bearer secret-token", undefined)).toBe("secret-token");
+    expect(extractApiToken(undefined, "secret-token")).toBe("secret-token");
     expect(extractApiToken(undefined, undefined)).toBeNull();
   });
 
-  it("membandingkan token tanpa membocorkan panjang", () => {
-    expect(tokenMatches("rahasia", "rahasia")).toBe(true);
-    expect(tokenMatches("rahasia", "salah")).toBe(false);
-    expect(tokenMatches("rahasia", "rahasia-panjang")).toBe(false);
-    expect(tokenMatches("rahasia", null)).toBe(false);
+  it("compares tokens without leaking length", () => {
+    expect(tokenMatches("secret-token", "secret-token")).toBe(true);
+    expect(tokenMatches("secret-token", "wrong-token")).toBe(false);
+    expect(tokenMatches("secret-token", "secret-token-longer")).toBe(false);
+    expect(tokenMatches("secret-token", null)).toBe(false);
   });
 });
 
 describe("sanitizeUploadFilename", () => {
-  it("membuang path dan karakter berbahaya", () => {
+  it("strips paths and dangerous characters", () => {
     expect(sanitizeUploadFilename("../../etc/passwd")).toBe("passwd");
     expect(sanitizeUploadFilename("cv Budi (final)!.pdf")).toBe("cv Budi (final)_.pdf");
     expect(sanitizeUploadFilename("")).toBe("cv");
   });
 
-  it("membatasi panjang nama berkas", () => {
+  it("limits filename length", () => {
     expect(sanitizeUploadFilename("a".repeat(200))).toHaveLength(128);
   });
 });
 
 describe("rate limiter", () => {
-  it("membatasi per key dan reset setelah window", () => {
+  it("limits per key and resets after the window", () => {
     let now = 1_000;
     const limit = createRateLimiter({ max: 2, windowMs: 1_000, now: () => now });
 

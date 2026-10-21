@@ -275,8 +275,8 @@ export interface CvFact {
   provenance: { section: string; index: number; sourceSpan?: [number, number] };
 }
 
-// ---- Lowongan ----
-export interface RawJob {                    // keluaran mentah connector
+// ---- Job postings ----
+export interface RawJob {                    // raw connector output
   source: string;
   sourceJobId: string;
   url: string;
@@ -297,7 +297,7 @@ export interface NormalizedJob extends RawJob {
 
 // ---- Keyword & ATS ----
 export interface Keyword { term: string; termNorm: string; weight: number; kind: 'must'|'nice' }
-export type CoverageBucket = 'kurang' | 'lemah' | 'cukup';
+export type CoverageBucket = 'missing' | 'weak' | 'covered';
 export interface CoverageReport {
   score: number;                              // 0..1
   items: { term: string; bucket: CoverageBucket; weight: number; evidence?: string }[];
@@ -340,7 +340,7 @@ export interface FetchRequest {
 }
 export interface FetchResponse {
   status: number;
-  url: string;                                // URL final setelah redirect
+  url: string;                                // final URL after redirects
   body: string;
   headers: Record<string, string>;
   mode: FetchMode;
@@ -350,28 +350,28 @@ export interface FetchResponse {
 export type ImpersonateProfile =
   | 'chrome119' | 'chrome120' | 'chrome123' | 'chrome124'   // ✅ lolos Cloudflare (terverifikasi)
   | 'ff117' | 'safari17_0';                                  // ✅ lolos Cloudflare (terverifikasi)
-// CATATAN: chrome99..chrome116 dan edge99/101 DIBLOKIR. Jangan dipakai. (§6.2 brainstorm)
+// NOTE: chrome99..chrome116 and edge99/101 are BLOCKED. Do not use them. (§6.2 brainstorm)
 ```
 
 **Implementasi `impersonate`:** shell-out ke binary `curl-impersonate`, bukan binding. Alasan: binary ini sudah tersedia & terverifikasi; binding Python (`curl_cffi`) keluar dari stack TS (keputusan §12-3).
 
 ```ts
-// packages/fetcher/src/impersonate.ts (sketsa)
+// packages/fetcher/src/impersonate.ts (sketch)
 function resolveImpersonateBin(profile: ImpersonateProfile): string {
-  const bin = process.env.CURL_IMPERSONATE_DIR;   // diverifikasi saat startup
-  if (!bin) throw new ConfigError('CURL_IMPERSONATE_DIR tidak diset');
+  const bin = process.env.CURL_IMPERSONATE_DIR;   // verified at startup
+  if (!bin) throw new ConfigError('CURL_IMPERSONATE_DIR is not set');
   const path = join(bin, `curl_${profile}`);
-  if (!existsSync(path)) throw new ConfigError(`Binary tidak ada: ${path}`);
+  if (!existsSync(path)) throw new ConfigError(`Binary not found: ${path}`);
   return path;
 }
 
 export async function impersonateFetch(req: FetchRequest): Promise<FetchResponse> {
   const bin = resolveImpersonateBin(req.profile ?? 'chrome124');
-  // -s silent, -L follow, -w tulis metadata status setelah body
+  // -s silent, -L follow, -w writes status metadata after the body
   const proc = Bun.spawn([bin, '-sL', '--max-time', String((req.timeoutMs ?? 20_000) / 1000),
                           '-w', '\n__META__%{http_code}', req.url]);
   const out = await new Response(proc.stdout).text();
-  // ... split body/meta, bangun FetchResponse
+  // ... split body/meta, build the FetchResponse
 }
 ```
 
@@ -385,24 +385,24 @@ export async function impersonateFetch(req: FetchRequest): Promise<FetchResponse
 export interface ConnectorContext {
   fetch(req: FetchRequest): Promise<FetchResponse>;
   log(msg: string, meta?: Record<string, unknown>): void;
-  /** Token/kredensial dari config (mis. greenhouse board token) */
+  /** Token/credentials from config (e.g. a Greenhouse board token) */
   config: Record<string, unknown>;
 }
 
 export interface Connector {
-  /** ID unik, dipakai sebagai job_source.source */
+  /** Unique ID, stored as job_source.source */
   readonly id: string;
-  /** Sumber apa yang diakses (dokumentasi + health check) */
+  /** Which source is accessed (documentation + health check) */
   readonly meta: {
     kind: 'ats' | 'aggregator' | 'html';
     requiresImpersonate: boolean;
-    /** Jumlah record minimum yang dianggap wajar (0 = boleh kosong) */
+    /** Minimum record count considered healthy (0 = may be empty) */
     expectedMinRecords: number;
     rateLimit: { rps: number; burst?: number };
   };
-  /** Ambil lowongan. Mengembalikan AsyncIterable supaya sumber besar bisa streaming. */
+  /** Fetch postings. Returns an AsyncIterable so large sources can stream. */
   fetchJobs(ctx: ConnectorContext, query: JobQuery): AsyncIterable<RawJob>;
-  /** Normalisasi ke bentuk kanonik. Murni, tidak melakukan I/O. */
+  /** Normalize to the canonical shape. Pure, no I/O. */
   normalize(raw: RawJob): NormalizedJob;
 }
 
@@ -411,7 +411,7 @@ export interface JobQuery {
   location?: string;
   remote?: boolean;
   limit?: number;
-  /** Fan-out: connector boleh memecah 1 query jadi banyak request (FR-JOB-4) */
+  /** Fan-out: the connector may split 1 query into many requests (FR-JOB-4) */
   fanout?: boolean;
 }
 ```
@@ -482,13 +482,13 @@ export interface LlmProvider {
   embed(texts: string[]): Promise<number[][]>;
 }
 
-// Routing berdasarkan jenis task (keputusan §12-4):
+// Routing by task type (decision §12-4):
 export type TaskKind = 'section_split' | 'fact_extract' | 'keyword_extract' | 'tailor' | 'rerank' | 'embed';
 export const routing: Record<TaskKind, { tier: 'small'|'large'|'local'; cache: boolean }> = {
   section_split:   { tier: 'small', cache: false },
   fact_extract:    { tier: 'small', cache: false },   // murah, struktur
   keyword_extract: { tier: 'small', cache: true  },   // cache by description_hash
-  tailor:          { tier: 'large', cache: false },   // kualitas kritis
+  tailor:          { tier: 'large', cache: false },   // quality critical
   rerank:          { tier: 'small', cache: true  },
   embed:           { tier: 'local', cache: true  },   // Ollama
 };

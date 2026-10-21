@@ -93,7 +93,7 @@ export function linkedin(): Connector {
 
           const jobs = parseLinkedInJobs(res.body);
           if (jobs.length === 0) {
-            ctx.log(`linkedin/${keyword || "*"}: HTTP 200 tapi 0 kartu — struktur HTML mungkin berubah`);
+            ctx.log(`linkedin/${keyword || "*"}: HTTP 200 but 0 cards — the HTML structure may have changed`);
             break;
           }
 

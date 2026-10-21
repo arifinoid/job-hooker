@@ -67,7 +67,7 @@ export const jobsApi = {
     if (!res.ok) {
       const payload = await res.json().catch(() => ({}))
       throw new Error(
-        (payload as { error?: string }).error || `Render gagal (HTTP ${res.status})`
+        (payload as { error?: string }).error || `Render failed (HTTP ${res.status})`
       )
     }
     const disposition = res.headers.get('content-disposition') ?? ''
@@ -122,7 +122,7 @@ export const cvApi = {
     const payload = await res.json().catch(() => ({}))
     if (!res.ok) {
       throw new Error(
-        (payload as { error?: string }).error || `Upload gagal (HTTP ${res.status})`
+        (payload as { error?: string }).error || `Upload failed (HTTP ${res.status})`
       )
     }
     return payload as { data: CvUploadResult }

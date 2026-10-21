@@ -1,5 +1,5 @@
 /**
- * Ekstraksi teks dari berkas CV. Output tunggal: teks berbaris.
+ * Text extraction from CV files. Single output shape: line-based text.
  */
 import mammoth from "mammoth";
 import { getDocumentProxy } from "unpdf";
@@ -13,9 +13,9 @@ export interface ExtractedDocument {
 }
 
 /**
- * JANGAN pakai `extractText(..., { mergePages: true })`: opsi itu meratakan seluruh
- * halaman menjadi SATU baris ("a b c d ..."), sehingga heading/struktur CV hilang.
- * Dipakai koordinat Y + hasEOL per item untuk merekonstruksi baris asli.
+ * Do NOT use `extractText(..., { mergePages: true })`: that option flattens every
+ * page into ONE line ("a b c d ..."), losing the CV's headings/structure.
+ * We use Y coordinates + hasEOL per item to reconstruct the original lines.
  */
 export async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {
   const pdf = await getDocumentProxy(bytes);
@@ -37,8 +37,8 @@ interface PositionedItem {
 }
 
 /**
- * Menggabungkan item teks PDF menjadi baris. Dua item dianggap satu baris bila
- * selisih Y < 40% tinggi font (toleransi subscript/superscript).
+ * Group PDF text items into lines. Two items count as one line when the Y gap is
+ * < 40% of the font height (tolerance for subscript/superscript).
  */
 export function reconstructLines(items: unknown[]): string {
   const lines: string[] = [];
@@ -76,7 +76,7 @@ function joinItems(items: PositionedItem[]): string {
       out = str;
       continue;
     }
-    // Sisipkan spasi hanya bila memang ada celah horizontal antar-item.
+    // Insert a space only when there is a real horizontal gap between items.
     const gap = (item.transform?.[4] ?? 0) - 0;
     void gap;
     out += str.startsWith(" ") || out.endsWith(" ") || /^[.,;:)\]}]/.test(str) ? str : ` ${str}`;
@@ -93,7 +93,7 @@ export function extractJsonResume(text: string): ExtractedDocument {
   return { text, kind: "json_resume" };
 }
 
-/** Deteksi format dari nama berkas/magic bytes, lalu ekstrak. */
+/** Detect the format from the filename/magic bytes, then extract. */
 export async function extractDocument(
   bytes: Uint8Array,
   filename: string,
@@ -111,5 +111,5 @@ export async function extractDocument(
   if (lower.endsWith(".txt") || lower.endsWith(".md")) {
     return { text: new TextDecoder().decode(bytes), kind: "docx" };
   }
-  throw new Error(`Format tidak didukung: ${filename} (dukung: .pdf .docx .json .txt)`);
+  throw new Error(`Unsupported format: ${filename} (supported: .pdf .docx .json .txt)`);
 }

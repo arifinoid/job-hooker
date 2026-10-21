@@ -76,7 +76,7 @@ Dua lapis:
 - **Coverage score:** `Σ(bobot_term × ada_di_CV) / Σ(bobot_term)`, dengan penalti untuk term yang cuma muncul 1× atau berada di section yang jarang diparse (footer, tabel).
 - **Playbook v0 tanpa corpus:** bootstrap dari ESCO (skill/occupation taxonomy, gratis, multibahasa) + O*NET. Corpus JD dibangun bertahap dari connector kita sendiri.
 - **Parseability linter** (fitur pembunuh, murah dibuat): simulasi parser "bodoh" (ekstrak teks linear, buang tabel/kolom/header-footer/gambar/ligature) → tampilkan apa yang hilang. Contoh output: *"Nama skill kamu ada di dalam tabel 2 kolom — 60% ATS akan hilang. Pindahkan ke bullet list."*
-- Gap report: `kurang` (belum ada) vs `lemah` (ada tapi tersembunyi) vs `cukup`.
+- Gap report: `missing` (belum ada) vs `weak` (ada tapi tersembunyi) vs `covered`.
 
 ### M4 — Job Aggregation (multi-source)
 Detail di §7. Inti arsitektur: interface `Connector` seragam.
@@ -85,7 +85,7 @@ Detail di §7. Inti arsitektur: interface `Connector` seragam.
 interface Connector {
   id: string;                       // "greenhouse", "lever", "adzuna", ...
   fetch(query: Query): AsyncIterable<RawJob>;
-  normalize(raw: RawJob): Job;      // → schema kanonik
+  normalize(raw: RawJob): Job;      // → canonical schema
   rateLimit: RateLimitPolicy;
 }
 ```

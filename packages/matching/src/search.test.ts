@@ -14,7 +14,7 @@ function fakeSql() {
 }
 
 describe("searchJobs hybrid", () => {
-  it("memakai cosine similarity saat query embedding tersedia", async () => {
+  it("uses cosine similarity when a query embedding is available", async () => {
     const { sql, calls } = fakeSql();
     await searchJobs(sql, {
       query: "typescript",
@@ -29,7 +29,7 @@ describe("searchJobs hybrid", () => {
     expect(params).toEqual(["typescript", "[0.1,0.2,0.3]", 5]);
   });
 
-  it("fallback FTS tanpa query embedding", async () => {
+  it("falls back to FTS without a query embedding", async () => {
     const { sql, calls } = fakeSql();
     await searchJobs(sql, { query: "typescript", limit: 5, queryEmbedding: null });
 
@@ -40,7 +40,7 @@ describe("searchJobs hybrid", () => {
     expect(params).toEqual(["typescript", 5]);
   });
 
-  it("empty query tetap bisa browse tanpa FTS/embedding", async () => {
+  it("empty query can still browse without FTS/embedding", async () => {
     const { sql, calls } = fakeSql();
     await searchJobs(sql, { query: "", remote: true, queryEmbedding: null });
 

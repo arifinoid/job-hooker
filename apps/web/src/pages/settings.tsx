@@ -41,7 +41,7 @@ export function Settings() {
       ingestApi.run(data),
     onSuccess: (result) => {
       if ('queued' in result.data) {
-        toast({ title: 'Ingest queued', description: `Job ${result.data.jobId} masuk antrean worker` })
+        toast({ title: 'Ingest queued', description: `Job ${result.data.jobId} queued for a worker` })
       } else {
         toast({ title: 'Ingest completed', description: `Inserted: ${result.data.inserted}, Updated: ${result.data.updated}, Records: ${result.data.records}` })
       }

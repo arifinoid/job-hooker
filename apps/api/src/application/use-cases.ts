@@ -258,7 +258,7 @@ export async function createApplicationUseCase(
 ): Promise<ApplicationOutput> {
   const { createApplication, getApplication } = await import("@jh/tracking");
 
-  // Match bersifat opsional: aplikasi tetap bisa dicatat tanpa master CV.
+  // Matching is optional: an application can still be recorded without a master CV.
   let matchId: string | undefined;
   try {
     const match = await ensureMatchForJob(sql, userId, input.jobId);
@@ -279,7 +279,7 @@ export async function createApplicationUseCase(
     try {
       await setMatchFeedback(sql, userId, input.jobId, "applied");
     } catch {
-      // Status match tidak boleh menggagalkan pencatatan aplikasi.
+      // Match status must not cause application recording to fail.
     }
   }
   return {
@@ -518,7 +518,7 @@ export async function editMasterCvUseCase(
 ): Promise<MasterCvDetailOutput> {
   const master = await currentMasterCv(sql, userId);
   if (!master) {
-    throw new MasterCvEditError("Belum ada master CV. Upload CV terlebih dahulu.");
+    throw new MasterCvEditError("No master CV yet. Upload a CV first.");
   }
 
   const updated = applyCvEdit(master.data as MasterCv, patch);
@@ -568,14 +568,14 @@ export async function parseCvUploadUseCase(
     doc = await extractDocument(input.bytes, input.filename);
   } catch (err) {
     throw new CvParseError(
-      err instanceof Error ? err.message : "Gagal membaca berkas CV"
+      err instanceof Error ? err.message : "Failed to read CV file"
     );
   }
 
   const parsed = parseCv(doc.text, doc.kind);
   if (!parsed.parseable) {
     throw new CvParseError(
-      "CV tidak bisa diparse menjadi master CV. Coba PDF/DOCX dengan teks yang bisa dipilih.",
+      "CV could not be parsed into a master CV. Try a PDF/DOCX with selectable text.",
       parsed.warnings
     );
   }

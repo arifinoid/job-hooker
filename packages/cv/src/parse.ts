@@ -1,10 +1,10 @@
 /**
- * Parser CV → MasterCv + fakta atomik.
+ * CV parser → MasterCv + atomic facts.
  *
- * Ini bagian paling rapuh di seluruh sistem, jadi strateginya:
- * - Kalau ada JSON Resume, pakai itu (terstruktur, tidak perlu menebak).
- * - Kalau teks: pakai daftar heading TERBATAS, dan kalau gagal, JANGAN menebak.
- *   `parseable: false` lebih baik daripada master CV yang salah (tech spec §7.1).
+ * This is the most fragile part of the whole system, so the strategy is:
+ * - If there is a JSON Resume, use it (structured, no guessing needed).
+ * - For plain text: use a LIMITED list of headings, and if that fails, DO NOT guess.
+ *   `parseable: false` is better than a wrong master CV (tech spec §7.1).
  */
 import type {
   Certification,
@@ -27,12 +27,12 @@ export interface ParseOptions {
 export interface ParseResult {
   masterCv: MasterCv;
   facts: CvFact[];
-  /** true bila format dikenali; false = jangan dipakai untuk tailoring otomatis. */
+  /** true when the format is recognised; false = do not use for automatic tailoring. */
   parseable: boolean;
   warnings: string[];
 }
 
-/** Heading section. Sengaja daftar tertutup: heading tak dikenal diabaikan, bukan ditebak. */
+/** Section headings. Deliberately a closed list: unknown headings are ignored, not guessed. */
 const SECTION_ALIASES: Record<string, string> = {
   summary: "summary", "professional summary": "summary", profile: "summary", about: "summary", objective: "summary",
   experience: "experience", "work experience": "experience", "professional experience": "experience",
@@ -53,7 +53,7 @@ const DATE_RANGE_RE =
 
 const NUMBER_RE = /(?:\$|€|£|usd|idr|rp\.?\s?)?\d[\d.,]*\s?(?:%|k\b|m\b|bn\b|billion|million|juta|miliar|x\b)?/gi;
 
-/** Perusahaan terdaftar sebagai entitas: nama sering bergaya "Acme Corp"/"PT Foo Bar". */
+/** Registered companies as entities: names often look like "Acme Corp"/"PT Foo Bar". */
 const ORG_HINT_RE =
   /\b(?:[A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*)*\s+(?:Inc|LLC|Ltd|GmbH|Corp|Corporation|Company|Co|Group|Technologies|Technology|Systems|Solutions|Labs|Bank|University|Universitas|Institute|Foundation|Studio|Agency|Consulting|Partner|Partners|Pte|Sdn|Bhd|SA|AG|NV|BV))\b/g;
 
@@ -106,7 +106,7 @@ interface Sections {
   [key: string]: string[];
 }
 
-/** Pecah teks menjadi section berdasarkan heading yang dikenal. */
+/** Split text into sections based on recognised headings. */
 export function splitSections(text: string): Sections {
   const sections: Sections = {};
   let current = "_header";
@@ -124,13 +124,13 @@ export function splitSections(text: string): Sections {
 }
 
 function extractContact(header: string[]): Contact {
-  // PDF kadang memberi spasi di sekitar "@".
+  // PDFs sometimes insert spaces around "@".
   const blob = header.join("\n").replace(/\s*@\s*/g, "@");
   const email = EMAIL_RE.exec(blob)?.[0];
   const links = [...blob.matchAll(URL_RE)].map((m) => m[0]);
   const withoutEmailAndLinks = blob.replace(EMAIL_RE, " ").replace(URL_RE, " ");
   const phone = PHONE_RE.exec(withoutEmailAndLinks)?.[0]?.trim();
-  // Nama: baris pertama yang bukan kontak dan tidak memuat pemisah.
+  // Name: first line that is not contact info and contains no separator.
   const name =
     header.find(
       (l) => l.trim() && !EMAIL_RE.test(l) && !PHONE_RE.test(l) && !/https?:\/\//.test(l),
@@ -206,7 +206,7 @@ function splitCompanyTitle(text: string): [string, string] | null {
   return [cleaned, ""];
 }
 
-/** Baris lokasi biasanya "Jakarta, Indonesia (Hybrid)" atau "Remote". */
+/** Location lines are usually "Jakarta, Indonesia (Hybrid)" or "Remote". */
 function looksLikeLocation(line: string | undefined): boolean {
   if (!line) return false;
   const text = line.trim();
@@ -246,7 +246,7 @@ function parseExperiencePipe(line: string): Experience | null {
   const wholeHit = findDateRange(line);
   const firstHit = findDateRange(parts[0]!);
 
-  // Layout hasil ekstraksi PDF: "Company, Title March 2026 – Present | Jakarta"
+  // Layout produced by PDF extraction: "Company, Title March 2026 – Present | Jakarta"
   if (firstHit) {
     const split = splitCompanyTitle(firstHit.before);
     if (!split?.[1]) return null;
@@ -279,7 +279,7 @@ interface ExperienceMatch {
   consumed: number;
 }
 
-/** Layout multi-baris: company / title / date / location. */
+/** Multi-line layout: company / title / date / location. */
 function parseExperienceMultiline(lines: string[], start: number): ExperienceMatch | null {
   const limit = Math.min(lines.length, start + 4);
   for (let dateIndex = start + 1; dateIndex < limit; dateIndex++) {
@@ -305,7 +305,7 @@ function parseExperienceMultiline(lines: string[], start: number): ExperienceMat
       [company, title] = split;
     }
 
-    // Jangan menelan baris deskripsi sebagai company/title.
+    // Do not swallow description lines as company/title.
     if (!ROLE_RE.test(title)) return null;
 
     let location = hit.after || undefined;
@@ -327,8 +327,8 @@ function parseEducationPipe(line: string): Education | null {
   if (parts.length < 2) return null;
 
   const wholeHit = findDateRange(line);
-  // Baris tanggal/lokasi tanpa nama institusi — biarkan parser multi-baris
-  // menggabungkannya dengan baris institusi di atasnya.
+  // Date/location line without an institution name — let the multi-line parser
+  // merge it with the institution line above it.
   if (findDateRange(parts[0]!)) return null;
 
   const [institution, ...rest] = parts;
@@ -361,7 +361,7 @@ function parseEducationMultiline(lines: string[], start: number): EducationMatch
 
     const pre = lines.slice(start, dateIndex).map((l) => l.trim()).filter(Boolean);
     if (pre.length === 0) {
-      // Beberapa PDF menaruh tanggal/lokasi di atas nama institusi.
+      // Some PDFs place the date/location above the institution name.
       const next = lines[dateIndex + 1]?.trim();
       if (!next || findDateRange(next) || !INSTITUTION_RE.test(next)) return null;
       return {
@@ -380,8 +380,8 @@ function parseEducationMultiline(lines: string[], start: number): EducationMatch
       pre[0];
     if (!institutionLine) return null;
 
-    // "University of Brawijaya , Bachelor of Applied" — gelar bisa menempel
-    // di baris institusi, lanjutannya ada di baris berikutnya.
+    // "University of Brawijaya , Bachelor of Applied" — the degree may be glued
+    // to the institution line, with its continuation on the next line.
     const comma = institutionLine.indexOf(",");
     const afterComma = comma > 0 ? cleanLabel(institutionLine.slice(comma + 1)) : "";
     const inlineDegree = DEGREE_RE.test(afterComma) ? afterComma : undefined;
@@ -507,7 +507,7 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
         masterCv: emptyMasterCv(kind, options.now),
         facts: [],
         parseable: false,
-        warnings: ["JSON tidak dapat diparse."],
+        warnings: ["JSON could not be parsed."],
       };
     }
     const parsed = parseJsonResume(raw);
@@ -516,7 +516,7 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
       masterCv: emptyMasterCv(kind, options.now),
       facts: [],
       parseable: false,
-      warnings: ["JSON tidak berisi struktur JSON Resume (butuh `basics` atau `work`)."],
+      warnings: ["JSON does not contain a JSON Resume structure (needs `basics` or `work`)."],
     };
   }
 
@@ -528,8 +528,8 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
 
   const experience: Experience[] = [];
   let currentExp: Experience | null = null;
-  // Ekstraksi PDF sering menyisipkan baris kosong di antara setiap baris.
-  // Buang supaya header multi-baris tetap berjarak dekat saat di-lookahead.
+  // PDF extraction often inserts blank lines between every line.
+  // Drop them so multi-line headers stay close together during lookahead.
   const experienceLines = (sections.experience ?? []).filter((l) => l.trim().length > 0);
   for (let i = 0; i < experienceLines.length; ) {
     const line = experienceLines[i]!.trim();
@@ -541,7 +541,7 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
     if (isBullet(line)) {
       const bullet = stripBullet(line);
       if (currentExp && bullet) currentExp.bullets.push(bullet);
-      else if (!currentExp) warnings.push(`Bullet tanpa header pengalaman: "${line.slice(0, 40)}…"`);
+      else if (!currentExp) warnings.push(`Bullet without an experience header: "${line.slice(0, 40)}…"`);
       i++;
       continue;
     }
@@ -567,7 +567,7 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
       continue;
     }
 
-    // Kelanjutan deskripsi tanpa bullet.
+    // Description continuation without a bullet.
     if (currentExp) currentExp.bullets.push(line);
     i++;
   }
@@ -620,13 +620,13 @@ export function parseCv(text: string, kind: SourceKind, options: ParseOptions = 
     if (name) projects.push({ name, description: rest.join(" | "), links: [] });
   }
 
-  // Gerbang parseability: tanpa kontak ATAU tanpa pengalaman, hasil tidak layak dipercaya.
+  // Parseability gate: without contact info OR without experience, the result is not trustworthy.
   const parseable = Boolean(contact.name) && (experience.length > 0 || education.length > 0);
-  if (!contact.name) warnings.push("Nama tidak terdeteksi di header.");
-  if (experience.length === 0) warnings.push("Tidak ada pengalaman kerja terdeteksi.");
-  if (education.length === 0) warnings.push("Tidak ada pendidikan terdeteksi.");
+  if (!contact.name) warnings.push("Name not detected in the header.");
+  if (experience.length === 0) warnings.push("No work experience detected.");
+  if (education.length === 0) warnings.push("No education detected.");
   if (Object.keys(sections).length <= 2) {
-    warnings.push("Hampir tidak ada heading section yang dikenali — dokumen mungkin gambar/ter-scan.");
+    warnings.push("Almost no section headings recognised — the document may be an image or scanned.");
   }
 
   const masterCv: MasterCv = {
@@ -663,11 +663,11 @@ function emptyMasterCv(kind: SourceKind, now?: Date): MasterCv {
   };
 }
 
-/** Ekstraksi entitas yang disebut dalam teks (untuk verifier anti-fabrikasi). */
+/** Entities mentioned in the text (for the anti-fabrication verifier). */
 export function extractEntities(text: string): string[] {
   const found = new Set<string>();
   for (const m of text.matchAll(ORG_HINT_RE)) found.add(m[0].trim());
-  // Nama produk/teknologi bergaya kapitalisasi berurutan.
+  // Product/tech names written in title case.
   for (const m of text.matchAll(SKILL_HINT_RE)) {
     const token = m[0].trim();
     if (token.length >= 2 && token.length <= 30) found.add(token);
@@ -682,8 +682,8 @@ export function extractNumbers(text: string): string[] {
 }
 
 /**
- * Fakta atomik = unit terkecil yang boleh dipakai ulang CV yang disesuaikan.
- * Tailoring hanya boleh mengubah kata, bukan angka/entitas (FR-TAILOR-3).
+ * Atomic facts = the smallest reusable unit for a tailored CV.
+ * Tailoring may only change words, never numbers/entities (FR-TAILOR-3).
  */
 export function extractFacts(masterCv: MasterCv, kind: SourceKind): CvFact[] {
   const facts: CvFact[] = [];

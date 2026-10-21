@@ -46,8 +46,8 @@ export function CvManager() {
     mutationFn: cvApi.upload,
     onSuccess: (result) => {
       toast({
-        title: 'Master CV tersimpan',
-        description: `v${result.data.version} · ${result.data.experience} pengalaman · ${result.data.facts} fakta`,
+        title: 'Master CV saved',
+        description: `v${result.data.version} · ${result.data.experience} experience · ${result.data.facts} facts`,
       })
       setCvFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -56,7 +56,7 @@ export function CvManager() {
     },
     onError: (err) => {
       toast({
-        title: 'Gagal parse CV',
+        title: 'Failed to parse CV',
         description: err instanceof Error ? err.message : 'Unknown error',
         variant: 'destructive',
       })
@@ -75,14 +75,14 @@ export function CvManager() {
       }),
     onSuccess: (result) => {
       toast({
-        title: `Master CV v${result.data.version} tersimpan`,
-        description: `${result.data.facts} fakta dihitung ulang. Versi lama tetap tersedia.`,
+        title: `Master CV v${result.data.version} saved`,
+        description: `${result.data.facts} facts recalculated. Previous versions remain available.`,
       })
       queryClient.invalidateQueries({ queryKey: ['cv'] })
     },
     onError: (err) => {
       toast({
-        title: 'Gagal menyimpan CV',
+        title: 'Failed to save CV',
         description: err instanceof Error ? err.message : 'Unknown error',
         variant: 'destructive',
       })
@@ -93,14 +93,14 @@ export function CvManager() {
     mutationFn: (id: string) => cvApi.activate(id),
     onSuccess: (result) => {
       toast({
-        title: `Master CV v${result.data.version} aktif`,
-        description: 'Versi lama dijadikan current tanpa membuat versi baru.',
+        title: `Master CV v${result.data.version} activated`,
+        description: 'The previous version was made current without creating a new version.',
       })
       queryClient.invalidateQueries({ queryKey: ['cv'] })
     },
     onError: (err) => {
       toast({
-        title: 'Gagal mengaktifkan versi',
+        title: 'Failed to activate version',
         description: err instanceof Error ? err.message : 'Unknown error',
         variant: 'destructive',
       })
@@ -118,7 +118,7 @@ export function CvManager() {
           </div>
           <div>
             <CardTitle>Master CV</CardTitle>
-            <CardDescription>Upload, edit, dan kelola versi CV untuk tailoring</CardDescription>
+            <CardDescription>Upload, edit, and manage CV versions for tailoring</CardDescription>
           </div>
         </div>
       </CardHeader>
@@ -132,21 +132,21 @@ export function CvManager() {
               <div className="font-semibold">v{cvData.data.version}</div>
             </div>
             <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Nama</div>
+              <div className="text-xs text-muted-foreground">Name</div>
               <div className="truncate font-semibold">{cvData.data.name || '—'}</div>
             </div>
             <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Pengalaman</div>
+              <div className="text-xs text-muted-foreground">Experience</div>
               <div className="font-semibold">{cvData.data.experience}</div>
             </div>
             <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Fakta atomik</div>
+              <div className="text-xs text-muted-foreground">Atomic facts</div>
               <div className="font-semibold">{cvData.data.facts}</div>
             </div>
           </div>
         ) : (
           <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            Belum ada master CV. Upload dulu sebelum menjalankan Tailor CV.
+            No master CV yet. Upload one before running Tailor CV.
           </div>
         )}
 
@@ -154,7 +154,7 @@ export function CvManager() {
           <div className="rounded-lg border border-yellow-300 bg-yellow-50 p-3 text-sm dark:border-yellow-900 dark:bg-yellow-950/30">
             <div className="flex items-center gap-2 font-medium text-yellow-800 dark:text-yellow-300">
               <AlertCircle className="h-4 w-4" />
-              Peringatan parser
+              Parser warnings
             </div>
             <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-yellow-800 dark:text-yellow-300">
               {uploadWarnings.map((warning, index) => (
@@ -170,13 +170,13 @@ export function CvManager() {
               <div>
                 <div className="text-sm font-medium">Edit master CV</div>
                 <div className="text-xs text-muted-foreground">
-                  Setiap simpan membuat versi baru; fakta atomik dihitung ulang.
+                  Each save creates a new version; atomic facts are recalculated.
                 </div>
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="cv-name">Nama</Label>
+                <Label htmlFor="cv-name">Name</Label>
                 <Input
                   id="cv-name"
                   value={cvEdit.name}
@@ -193,7 +193,7 @@ export function CvManager() {
                 />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="cv-summary">Ringkasan</Label>
+                <Label htmlFor="cv-summary">Summary</Label>
                 <Input
                   id="cv-summary"
                   value={cvEdit.summary}
@@ -201,7 +201,7 @@ export function CvManager() {
                 />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="cv-skills">Skill (pisahkan dengan koma)</Label>
+                <Label htmlFor="cv-skills">Skills (comma-separated)</Label>
                 <Input
                   id="cv-skills"
                   value={cvEdit.skills}
@@ -219,7 +219,7 @@ export function CvManager() {
               ) : (
                 <Save className="mr-2 h-4 w-4" />
               )}
-              Simpan sebagai versi baru
+              Save as new version
             </Button>
           </div>
         )}
@@ -228,7 +228,7 @@ export function CvManager() {
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-sm font-medium">
               <History className="h-4 w-4" />
-              Riwayat versi
+              Version history
             </div>
             {cvVersions.data.map((version) => (
               <div
@@ -245,7 +245,7 @@ export function CvManager() {
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {formatDistanceToNow(new Date(version.createdAt), { addSuffix: true })} ·{' '}
-                    {version.facts} fakta
+                    {version.facts} facts
                   </div>
                 </div>
                 {!version.isCurrent && (
@@ -255,7 +255,7 @@ export function CvManager() {
                     onClick={() => cvActivateMutation.mutate(version.id)}
                     disabled={cvActivateMutation.isPending}
                   >
-                    Jadikan current
+                    Make current
                   </Button>
                 )}
               </div>
@@ -283,7 +283,7 @@ export function CvManager() {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Format: PDF/DOCX/JSON/TXT, maksimal 10 MB. Upload baru membuat versi master CV baru.
+          Format: PDF/DOCX/JSON/TXT, max 10 MB. A new upload creates a new master CV version.
         </p>
       </CardContent>
     </Card>

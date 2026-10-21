@@ -1,9 +1,9 @@
 /**
  * SmartRecruiters postings API.
  *
- * PERINGATAN (temuan probe §6.3): endpoint ini membalas HTTP 200 dengan
- * `{"totalFound":0,"content":[]}` untuk company id yang SALAH. Status code
- * tidak bisa dipercaya — kelengkapan harus diverifikasi dari `totalFound`.
+ * WARNING (probe finding §6.3): this endpoint replies with HTTP 200 and
+ * `{"totalFound":0,"content":[]}` for a WRONG company id. The status code
+ * cannot be trusted — completeness must be verified from `totalFound`.
  */
 import type { JobQuery, RawJob } from "@jh/core";
 import type { Connector, ConnectorContext } from "./types.ts";
@@ -34,24 +34,24 @@ export function smartrecruiters(companyIds: string[]): Connector {
     meta: { kind: "ats", requiresImpersonate: false, expectedMinRecords: 1, rateLimit: { rps: 2 } },
     async *fetchJobs(ctx: ConnectorContext, _query: JobQuery): AsyncIterable<RawJob> {
       for (const companyId of companyIds) {
-        // Batas praktis API: limit maksimum 100 per halaman.
+        // Practical API limit: at most 100 records per page.
         const url = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companyId)}/postings?limit=100`;
         const res = await ctx.fetch({ url, headers: { accept: "application/json" } });
         if (res.status !== 200) {
-          ctx.log(`smartrecruiters/${companyId}: HTTP ${res.status} — dilewati`, { status: res.status });
+          ctx.log(`smartrecruiters/${companyId}: HTTP ${res.status} — skipped`, { status: res.status });
           continue;
         }
         let payload: SrResponse;
         try {
           payload = JSON.parse(res.body) as SrResponse;
         } catch {
-          ctx.log(`smartrecruiters/${companyId}: respons bukan JSON — dilewati`);
+          ctx.log(`smartrecruiters/${companyId}: response is not JSON — skipped`);
           continue;
         }
-        // Inilah deteksi silent-failure-nya: 200 tapi totalFound 0 = id salah.
+        // This is the silent-failure detection: 200 but totalFound 0 = wrong id.
         if ((payload.totalFound ?? 0) === 0) {
           ctx.log(
-            `smartrecruiters/${companyId}: HTTP 200 tapi totalFound=0 — kemungkinan company id salah (bukan error network)`,
+            `smartrecruiters/${companyId}: HTTP 200 but totalFound=0 — the company id is probably wrong (not a network error)`,
           );
           continue;
         }

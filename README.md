@@ -74,11 +74,11 @@ REDIS_URL=redis://localhost:6379
 CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 
 # API security
-# Token untuk semua POST/PUT/PATCH/DELETE /api/* (Bearer atau X-API-Token)
+# Token required for all POST/PUT/PATCH/DELETE /api/* (Bearer or X-API-Token)
 API_TOKEN=
-# Dev lokal saja: 1 = auth mutasi mati. Deploy publik: 0 + API_TOKEN.
+# Local dev only: 1 = mutation auth disabled. Public deploy: 0 + API_TOKEN.
 AUTH_DISABLED=1
-# Origin cross-origin yang diizinkan, dipisah koma. Kosong = same-origin saja.
+# Allowed cross-origin origins, comma separated. Empty = same-origin only.
 CORS_ORIGINS=http://localhost:5173
 RATE_LIMIT_MAX=120
 RATE_LIMIT_WINDOW_MS=60000
@@ -176,12 +176,12 @@ otherwise it falls back to FTS without errors.
 # Parse CV via CLI → master CV + atomic facts
 bun run cli cv parse <file.pdf|docx|json>
 
-# Edit CV aktif → versi baru (fakta atomik dihitung ulang)
+# Edit the active CV → saves a new version (atomic facts are recomputed)
 bun run cli cv edit --name="Nama Lengkap" --summary="Backend engineer"
 bun run cli cv edit --skills="TypeScript,Postgres,Redis" --add-skill=Docker
 bun run cli cv edit --json=patch.json
 
-# Riwayat versi + jadikan versi lama sebagai current
+# Version history + promote an older version to current
 bun run cli cv versions
 bun run cli cv activate 2
 
@@ -195,7 +195,7 @@ bun run cli tailor <job_id|title_fragment> [options]
   --no-llm                   # Deterministic only (no LLM)
   --bullets=<n>              # Max bullets per role
 
-# Output: coverage score, buckets (cukup/lemah/kurang), violations, cv_variant UUID
+# Output: coverage score, buckets (covered/weak/missing), violations, cv_variant UUID
 ```
 
 ### Rendering
@@ -344,9 +344,9 @@ docker compose exec redis redis-cli ping
 
 ## API security
 
-Semua request mutasi (`POST`/`PUT`/`PATCH`/`DELETE`) ke `/api/*` wajib membawa
-token. Untuk dev lokal, set `AUTH_DISABLED=1` (default `docker-compose.yml`).
-Untuk deploy, set `AUTH_DISABLED=0` dan isi `API_TOKEN`:
+Every mutating request (`POST`/`PUT`/`PATCH`/`DELETE`) on `/api/*` must carry a
+token. For local dev, set `AUTH_DISABLED=1` (the `docker-compose.yml` default).
+For a deployment, set `AUTH_DISABLED=0` and provide `API_TOKEN`:
 
 ```bash
 curl -X POST http://localhost:3000/api/tailor \
@@ -355,9 +355,10 @@ curl -X POST http://localhost:3000/api/tailor \
   -d '{"jobId":"<uuid>"}'
 ```
 
-CORS hanya mengirim header untuk origin di `CORS_ORIGINS`. Rate limit default
-120 request/menit per IP; ubah lewat `RATE_LIMIT_MAX` dan `RATE_LIMIT_WINDOW_MS`.
-Upload CV dibatasi 10 MB dan nama file disanitasi sebelum menyentuh log/DB.
+CORS only sends headers for the origins in `CORS_ORIGINS`. The default rate
+limit is 120 requests/minute per IP; tune it with `RATE_LIMIT_MAX` and
+`RATE_LIMIT_WINDOW_MS`. CV uploads are capped at 10 MB and the file name is
+sanitized before it reaches the logs or the database.
 
 ---
 
@@ -409,7 +410,7 @@ Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`
 
 ## Troubleshooting
 
-### "CURL_IMPERSONATE_DIR tidak diset"
+### "CURL_IMPERSONATE_DIR is not set"
 ```bash
 export CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 # Verify:

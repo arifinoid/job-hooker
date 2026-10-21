@@ -124,7 +124,7 @@ export const cvPatchSchema = z
   })
   .strict()
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
-    message: "Minimal satu field CV harus diisi",
+    message: "At least one CV field must be provided",
   });
 
 const applySchema = z.object({
@@ -134,7 +134,7 @@ const applySchema = z.object({
 });
 
 export const outcomeSchema = z.object({
-  // Opsional: ID utama diambil dari path. Body tetap menerima ID untuk kompatibilitas.
+  // Optional: the primary ID comes from the path. The body still accepts an ID for compatibility.
   applicationId: z.string().uuid().optional(),
   kind: z.enum(["applied", "replied", "interview", "offer", "rejected", "ghosted"]),
   raw: z.record(z.unknown()).optional(),
@@ -200,7 +200,7 @@ app.use("/api/*", async (c, next) => {
 
   if (!result.allowed) {
     c.header("Retry-After", String(result.retryAfter));
-    return c.json({ error: "Terlalu banyak permintaan. Coba lagi nanti." }, 429);
+    return c.json({ error: "Too many requests. Try again later." }, 429);
   }
 
   await next();
@@ -214,7 +214,7 @@ app.use("/api/*", async (c, next) => {
     return c.json(
       {
         error:
-          "API belum dikonfigurasi. Set API_TOKEN, atau AUTH_DISABLED=1 untuk dev lokal.",
+          "API is not configured. Set API_TOKEN, or AUTH_DISABLED=1 for local dev.",
       },
       503
     );
@@ -225,10 +225,10 @@ app.use("/api/*", async (c, next) => {
     c.req.header("x-api-token")
   );
   if (!supplied) {
-    return c.json({ error: "Token API wajib dikirim" }, 401);
+    return c.json({ error: "API token is required" }, 401);
   }
   if (!tokenMatches(expectedToken, supplied)) {
-    return c.json({ error: "Token API tidak valid" }, 403);
+    return c.json({ error: "Invalid API token" }, 403);
   }
 
   await next();
@@ -312,7 +312,7 @@ app.get("/api/cv/versions", async (c) => {
 // Edit current master CV -> new immutable version
 app.put("/api/cv/current", async (c) => {
   const body = await c.req.json().catch(() => null);
-  if (body === null) return c.json({ error: "Body JSON tidak valid" }, 400);
+  if (body === null) return c.json({ error: "Invalid JSON body" }, 400);
   const patch = cvPatchSchema.parse(body);
 
   const sql = getSql();
@@ -327,20 +327,20 @@ app.post("/api/cv/:id/activate", async (c) => {
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
   const result = await activateMasterCvUseCase(sql, userId, id);
-  if (!result) return c.json({ error: "Versi CV tidak ditemukan" }, 404);
+  if (!result) return c.json({ error: "CV version not found" }, 404);
   return c.json({ data: result });
 });
 
 // Upload + parse a master CV (PDF/DOCX/JSON/TXT)
 app.post("/api/cv", async (c) => {
   const form = await c.req.formData().catch(() => null);
-  if (!form) return c.json({ error: "Form multipart tidak valid" }, 400);
+  if (!form) return c.json({ error: "Invalid multipart form" }, 400);
   const file = form.get("file");
   if (!file || typeof file === "string") {
-    return c.json({ error: "Berkas CV wajib diunggah (field: file)" }, 400);
+    return c.json({ error: "CV file is required (field: file)" }, 400);
   }
   if (file.size > 10 * 1024 * 1024) {
-    return c.json({ error: "Ukuran CV maksimal 10 MB" }, 413);
+    return c.json({ error: "CV size must not exceed 10 MB" }, 413);
   }
 
   const sql = getSql();
@@ -380,7 +380,7 @@ app.get("/api/jobs/shortlist", async (c) => {
     return c.json({ data: results, count: results.length });
   } catch (err) {
     if (err instanceof Error && err.message === "No master CV found") {
-      return c.json({ error: "Belum ada master CV" }, 422);
+      return c.json({ error: "No master CV found" }, 422);
     }
     throw err;
   }
@@ -397,10 +397,10 @@ app.post("/api/jobs/:id/feedback", async (c) => {
     return c.json({ data: match });
   } catch (err) {
     if (err instanceof Error && err.message === "No master CV found") {
-      return c.json({ error: "Belum ada master CV" }, 422);
+      return c.json({ error: "No master CV found" }, 422);
     }
     if (err instanceof Error && err.message.startsWith("Job not found")) {
-      return c.json({ error: "Lowongan tidak ditemukan" }, 404);
+      return c.json({ error: "Job not found" }, 404);
     }
     throw err;
   }
@@ -536,7 +536,7 @@ app.post("/api/ingest", async (c) => {
   }
 });
 
-// Queue status (opsional; producer bisa dimatikan)
+// Queue status (optional; the producer can be disabled)
 app.get("/api/queue/stats", async (c) => {
   if (!queueEnabled()) return c.json({ data: { enabled: false } });
   return c.json({ data: { enabled: true, ...(await queueStats()) } });

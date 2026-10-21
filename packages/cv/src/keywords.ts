@@ -1,13 +1,13 @@
 /**
  * ATS keyword engine (FR-ATS-1) + parseability linter (FR-ATS-3).
- * Sumber bobot: docs/02-tech-spec.md §7.3.
+ * Weight source: docs/02-tech-spec.md §7.3.
  *
- * Prinsip: engine TIDAK mengarang skill. Ia hanya memberi tahu apa yang disebut
- * lowongan dan apa yang TIDAK ada buktinya di master CV (gap report FR-ATS-2).
+ * Principle: the engine does NOT invent skills. It only tells you what the job
+ * posting mentions and what has NO supporting evidence in the master CV (gap report FR-ATS-2).
  */
 import type { CoverageBucket, CoverageItem, CoverageReport, Keyword, LintFinding, MasterCv } from "@jh/core";
 
-/** Stopword Inggris+Indonesia yang tidak pernah jadi keyword ATS. */
+/** English+Indonesian stopwords that never make useful ATS keywords. */
 const STOPWORDS: Record<string, true> = {
   the: true, and: true, for: true, with: true, you: true, our: true, are: true, will: true,
   have: true, this: true, that: true, from: true, your: true, who: true, all: true, not: true,
@@ -20,22 +20,22 @@ const STOPWORDS: Record<string, true> = {
   we: true, us: true, as: true, at: true, in: true, on: true, to: true, of: true, or: true, is: true,
 };
 
-/** Frasa teknologi yang harus dipertahankan sebagai satu token (mis. "node.js", "ci/cd"). */
+/** Tech phrases that must be kept as a single token (e.g. "node.js", "ci/cd"). */
 const TECH_PATTERNS: RegExp =
   /\b(?:node\.js|react\.js|next\.js|vue\.js|express\.js|ci\/cd|s3|ec2|gcp|aws|azure|k8s|graphql|rest|grpc|postgres(?:ql)?|mysql|mongodb|redis|kafka|rabbitmq|elasticsearch|docker|kubernetes|terraform|ansible|jenkins|github actions|typescript|javascript|python|golang|java|kotlin|swift|rust|scala|ruby|php|laravel|django|flask|fastapi|spring|rails|\.net|c\+\+|c#|html|css|tailwind|webpack|vite|jest|pytest|playwright|cypress|cypress\.io|spark|hadoop|airflow|dbt|snowflake|bigquery|redshift|tableau|power bi|figma|jira|confluence|agile|scrum|kanban|tdd|bdd)\b/gi;
 
 export interface ExtractKeywordsOptions {
-  /** Kata kunci "must" dari judul lowongan selalu masuk daftar wajib. */
+  /** "must" keywords from the job title always enter the required list. */
   title?: string;
-  /** Batas jumlah keyword agar UI tidak kebanjiran; terberat dulu. */
+  /** Cap on keyword count so the UI is not flooded; heaviest first. */
   limit?: number;
 }
 
 /**
- * Bobot: term di judul = 3, muncul ≥3x = 2, muncul 2x = 1.5, sekali = 1.
- * Frekuensi tinggi menandakan requirement inti, bukan sekadar sebutan lewat.
+ * Weights: term in title = 3, appears ≥3x = 2, appears 2x = 1.5, once = 1.
+ * High frequency signals a core requirement, not a passing mention.
  */
-/** Bersihkan sisa markup/atribut dari deskripsi mentah agar tidak jadi "keyword". */
+/** Strip leftover markup/attributes from the raw description so they never become "keywords". */
 export function sanitizeDescription(description: string): string {
   return description
     .replace(/<[^>]+>/g, " ")
@@ -61,10 +61,10 @@ export function extractKeywords(description: string, options: ExtractKeywordsOpt
     else counts.set(termNorm, { term: raw.trim(), count: 1 });
   };
 
-  // 1) Frasa teknologi: prioritas tertinggi, dihitung sekali per kemunculan.
+  // 1) Tech phrases: highest priority, counted once per occurrence.
   for (const m of text.matchAll(TECH_PATTERNS)) record(m[0]);
 
-  // 2) Kata tunggal bermakna (>=3 huruf), untuk skill lunak/domain.
+  // 2) Meaningful single words (>=3 chars), for soft/domain skills.
   for (const m of text.matchAll(/\b[a-z][a-z0-9.+#/-]{2,}\b/g)) record(m[0]);
 
   const keywords: Keyword[] = [];
@@ -79,7 +79,7 @@ export function extractKeywords(description: string, options: ExtractKeywordsOpt
   return keywords.slice(0, limit);
 }
 
-/** Indeks bukti dari master CV: term → kalimat yang mendukung. */
+/** Evidence index from the master CV: term → supporting sentence. */
 export function buildEvidenceIndex(masterCv: MasterCv): Map<string, string> {
   const index = new Map<string, string>();
   const add = (text: string) => {
@@ -99,7 +99,7 @@ export function buildEvidenceIndex(masterCv: MasterCv): Map<string, string> {
   return index;
 }
 
-/** Empuk (stemming kasar): cukup memangkas sufiks umum agar "caching" ≈ "cache". */
+/** Crude stemming: trims common suffixes enough so "caching" ≈ "cache". */
 function stem(term: string): string {
   return term
     .replace(/(ing|ed|es|s)$/i, "")
@@ -107,10 +107,10 @@ function stem(term: string): string {
 }
 
 /**
- * Gap report (FR-ATS-2). Bucket:
- * - "cukup": bukti literal ditemukan
- * - "lemah": hanya akar katanya ditemukan (mis. CV bilang "cache", lowongan "caching")
- * - "kurang": tidak ada bukti — inilah gap yang harus ditutup atau diakui
+ * Gap report (FR-ATS-2). Buckets:
+ * - "covered": literal evidence found
+ * - "weak": only the root word was found (e.g. CV says "cache", posting says "caching")
+ * - "missing": no evidence — this is the gap to close or acknowledge
  */
 export function buildCoverageReport(
   masterCv: MasterCv,
@@ -123,22 +123,22 @@ export function buildCoverageReport(
   const items: CoverageItem[] = keywords.map((kw) => {
     const literal = evidence.get(kw.termNorm);
     if (literal) {
-      return { term: kw.term, bucket: "cukup", weight: kw.weight, evidence: truncate(literal) };
+      return { term: kw.term, bucket: "covered", weight: kw.weight, evidence: truncate(literal) };
     }
     const stemHit = stems.has(stem(kw.termNorm));
-    if (stemHit) return { term: kw.term, bucket: "lemah", weight: kw.weight };
-    return { term: kw.term, bucket: "kurang", weight: kw.weight };
+    if (stemHit) return { term: kw.term, bucket: "weak", weight: kw.weight };
+    return { term: kw.term, bucket: "missing", weight: kw.weight };
   });
 
   const total = items.reduce((sum, i) => sum + i.weight, 0);
   const earned = items.reduce(
-    (sum, i) => sum + i.weight * (i.bucket === "cukup" ? 1 : i.bucket === "lemah" ? 0.5 : 0),
+    (sum, i) => sum + i.weight * (i.bucket === "covered" ? 1 : i.bucket === "weak" ? 0.5 : 0),
     0,
   );
   const mustItems = items.filter((i) => i.weight >= 2);
   const mustTotal = mustItems.reduce((s, i) => s + i.weight, 0);
   const mustEarned = mustItems.reduce(
-    (s, i) => s + i.weight * (i.bucket === "cukup" ? 1 : i.bucket === "lemah" ? 0.5 : 0),
+    (s, i) => s + i.weight * (i.bucket === "covered" ? 1 : i.bucket === "weak" ? 0.5 : 0),
     0,
   );
 
@@ -160,81 +160,82 @@ function round2(n: number): number {
 export type BucketOf = (item: CoverageItem) => CoverageBucket;
 
 /**
- * Parseability linter (FR-ATS-3). Cek yang benar-benar membuat ATS gagal membaca:
- * - tabel/kolom (teks berbaris jadi bercampur)
- * - header/footer menyimpang
- * - kontak tidak di area yang dibaca
- * - tanggal tidak konsisten
- * Ini bukan cek selera desain.
+ * Parseability linter (FR-ATS-3). Checks that genuinely make an ATS fail to read:
+ * - tables/columns (side-by-side text gets merged)
+ * - misplaced header/footer
+ * - contact details outside the readable area
+ * - inconsistent dates
+ * This is not a design-taste check.
  */
 export function lintCv(masterCv: MasterCv, rawText: string): LintFinding[] {
   const findings: LintFinding[] = [];
 
-  // 1) Tabel/multi-kolom pada PDF membuat urutan baca kacau.
+  // 1) Tables/multi-column layouts in PDFs scramble the reading order.
   if (/\t{2,}| {4,}\S+ {4,}\S+/.test(rawText)) {
     findings.push({
       severity: "warning",
       code: "MULTI_COLUMN",
       message:
-        "Terdeteksi teks berkolom/tabel. Banyak ATS menggabungkan kolom sehingga urutan kalimat jadi salah.",
+        "Column/table text detected. Many ATS systems merge columns, which scrambles sentence order.",
     });
   }
 
-  // 2) Kontak harus ada dan tidak tersembunyi di footer.
+  // 2) Contact details must exist and must not be hidden in the footer.
   if (!masterCv.contact.email) {
     findings.push({
       severity: "error",
       code: "NO_EMAIL",
-      message: "Email tidak terdeteksi. ATS hampir selalu membutuhkan email di badan dokumen (bukan header/footer).",
+      message:
+        "Email not detected. Most ATS require an email in the document body (not the header/footer).",
     });
   }
   if (!masterCv.contact.phone) {
     findings.push({
       severity: "warning",
       code: "NO_PHONE",
-      message: "Telepon tidak terdeteksi. Isi bila lowongan mensyaratkan kontak langsung.",
+      message: "Phone number not detected. Add one if the posting requires direct contact.",
     });
   }
   if (!masterCv.contact.name) {
     findings.push({
       severity: "error",
       code: "NO_NAME",
-      message: "Nama tidak terdeteksi di bagian atas dokumen.",
+      message: "Name not detected at the top of the document.",
     });
   }
 
-  // 3) Konsistensi tanggal: adanya 'Present' tanpa rentang akan mengacaukan parsing durasi.
+  // 3) Date consistency: a 'Present' without a range confuses duration parsing.
   for (const [i, exp] of masterCv.experience.entries()) {
     if (!exp.start) {
       findings.push({
         severity: "warning",
         code: "EXP_MISSING_DATE",
-        message: `Pengalaman #${i + 1} (${exp.company}) tidak punya tanggal mulai.`,
+        message: `Experience #${i + 1} (${exp.company}) has no start date.`,
         locator: { section: "experience", index: i },
       });
     }
   }
 
-  // 4) Bullet terlalu panjang membuat ATS memotong konteks dan sulit dipindai manusia.
+  // 4) Overly long bullets make ATS truncate context and humans struggle to scan.
   for (const [i, exp] of masterCv.experience.entries()) {
     for (const [j, b] of exp.bullets.entries()) {
       if (b.length > 300) {
         findings.push({
           severity: "info",
           code: "BULLET_TOO_LONG",
-          message: `Bullet ${j + 1} pada ${exp.company} panjangnya ${b.length} karakter (>300).`,
+          message: `Bullet ${j + 1} at ${exp.company} is ${b.length} characters long (>300).`,
           locator: { section: "experience", index: i },
         });
       }
     }
   }
 
-  // 5) Skill section yang hampir kosong = ATS tidak menemukan apa pun untuk dicocokkan.
+  // 5) A near-empty skills section = ATS finds nothing to match against.
   if (masterCv.skills.length < 5) {
     findings.push({
       severity: "warning",
       code: "SKILLS_THIN",
-      message: `Hanya ${masterCv.skills.length} skill terdeteksi. ATS modern mencocokkan skill bagian ini.`,
+      message: `Only ${masterCv.skills.length} skills detected. Modern ATS match against this section.`,
     });
   }
 

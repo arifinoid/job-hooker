@@ -1,7 +1,7 @@
 /**
- * Registry connector. Menambah sumber = tambah 1 baris di sini (FR-JOB-1 AC1).
- * Sumber ber-token yang tokennya kosong otomatis tidak didaftarkan, supaya
- * developer baru bisa menjalankan tanpa menyiapkan 10 API key (tech spec §11).
+ * Connector registry. Adding a source = adding one line here (FR-JOB-1 AC1).
+ * Token-based sources with no token are skipped automatically, so a new
+ * developer can run the app without preparing 10 API keys (tech spec §11).
  */
 import type { Connector } from "./types.ts";
 import { greenhouse } from "./greenhouse.ts";
@@ -20,26 +20,26 @@ export interface RegistryOptions {
   leverSlugs?: string[];
   smartrecruitersIds?: string[];
   baytCountries?: string[];
-  /** Bila false, connector Tier-2 (butuh impersonate) tidak didaftarkan. */
+  /** When false, Tier-2 connectors (which need impersonation) are not registered. */
   enableImpersonate?: boolean;
 }
 
 export function buildRegistry(options: RegistryOptions = {}): Connector[] {
   const list: Connector[] = [];
 
-  // --- Sumber tanpa konfigurasi: selalu aktif ---
+  // --- Sources without configuration: always active ---
   list.push(
     remotive(), remoteok(), arbeitnow(), himalayas(), jobicy(), weworkremotely(), hnHiring(),
     linkedin(), glints(),
   );
 
-  // --- Sumber ber-token: hanya bila token tersedia ---
+  // --- Token-based sources: only when a token is available ---
   if (options.greenhouseTokens?.length) list.push(greenhouse(options.greenhouseTokens));
   if (options.ashbyOrgs?.length) list.push(ashby(options.ashbyOrgs));
   if (options.leverSlugs?.length) list.push(lever(options.leverSlugs));
   if (options.smartrecruitersIds?.length) list.push(smartrecruiters(options.smartrecruitersIds));
 
-  // --- Tier-2: butuh CURL_IMPERSONATE_DIR ---
+  // --- Tier-2: requires CURL_IMPERSONATE_DIR ---
   if (options.enableImpersonate !== false && process.env.CURL_IMPERSONATE_DIR) {
     list.push(bayt(options.baytCountries?.length ? options.baytCountries : ["uae"]));
   }

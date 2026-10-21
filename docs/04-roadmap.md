@@ -37,6 +37,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 - [ ] Dokumentasi/env example diperbarui bila menambah config.
 - [ ] Status board di dokumen ini diperbarui (`READY` → `DOING` → `DONE`).
 - [ ] Tidak ada secret/PII yang di-commit.
+- [ ] Kode (komentar, pesan, label UI, judul test) memakai bahasa Inggris.
 
 **Legenda status:** `DONE` | `READY` | `DOING` | `BLOCKED` | `TODO` (belum siap dimulai).
 
@@ -477,7 +478,7 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
   in-memory dan mengirim file dengan `Content-Disposition`.
 - UI Jobs menampilkan tombol **PDF** dan **DOCX** setelah tailor.
 - Tombol Apply menyertakan `variantId` ke application record.
-- Coverage ditampilkan sebagai persen (0–1 → 31%) dan daftar gap `kurang`
+- Coverage ditampilkan sebagai persen (0–1 → 31%) dan daftar gap `missing`
   ditampilkan di kartu hasil tailor.
 
 **Selesai (2026-10-21):**
@@ -570,7 +571,7 @@ Ganti angka hardcoded dan tampilkan loading/error state.
 **Scope:**
 - Sertakan `url` di hasil search (join `job_source`).
 - Tombol "Open job" membuka URL asli (fallback ke Google hanya bila tidak ada).
-- Setelah tailor, tampilkan coverage, bucket kurang/lemah, violations, dan link
+- Setelah tailor, tampilkan coverage, bucket missing/weak, violations, dan link
   download (JH-021).
 - Tambah pagination atau "load more".
 
@@ -945,6 +946,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | — | Standarisasi seluruh kode ke bahasa Inggris (komentar, pesan API/CLI, label UI, judul test); bucket coverage `kurang/lemah/cukup` → `missing/weak/covered` | typecheck clean; 106 test pass; eval PASS; build web OK |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |

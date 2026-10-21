@@ -2,12 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { cvPatchSchema, outcomeSchema } from "./routes";
 
 describe("outcomeSchema", () => {
-  it("menerima outcome tanpa applicationId karena ID diambil dari path", () => {
+  it("accepts an outcome without applicationId because the ID comes from the path", () => {
     const parsed = outcomeSchema.safeParse({ kind: "rejected" });
     expect(parsed.success).toBe(true);
   });
 
-  it("tetap menerima applicationId untuk kompatibilitas body lama", () => {
+  it("still accepts applicationId for backward-compatible bodies", () => {
     const parsed = outcomeSchema.safeParse({
       applicationId: "be0accf6-6193-4831-af2b-d9dc0b29653b",
       kind: "rejected",
@@ -15,19 +15,19 @@ describe("outcomeSchema", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("menolak kind yang tidak dikenal", () => {
+  it("rejects an unknown kind", () => {
     const parsed = outcomeSchema.safeParse({ kind: "nope" });
     expect(parsed.success).toBe(false);
   });
 
-  it("menolak applicationId yang bukan UUID", () => {
+  it("rejects an applicationId that is not a UUID", () => {
     const parsed = outcomeSchema.safeParse({ applicationId: "abc", kind: "rejected" });
     expect(parsed.success).toBe(false);
   });
 });
 
 describe("cvPatchSchema", () => {
-  it("menerima patch parsial contact dan summary", () => {
+  it("accepts a partial contact and summary patch", () => {
     const parsed = cvPatchSchema.safeParse({
       contact: { name: "Budi Santoso" },
       summary: "Senior backend engineer",
@@ -35,15 +35,15 @@ describe("cvPatchSchema", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("menolak patch kosong", () => {
+  it("rejects an empty patch", () => {
     expect(cvPatchSchema.safeParse({}).success).toBe(false);
   });
 
-  it("menolak email tidak valid", () => {
+  it("rejects an invalid email", () => {
     expect(cvPatchSchema.safeParse({ contact: { email: "bukan-email" } }).success).toBe(false);
   });
 
-  it("menolak field CV yang tidak dikenal", () => {
+  it("rejects an unknown CV field", () => {
     expect(cvPatchSchema.safeParse({ salary: 1000 }).success).toBe(false);
   });
 });

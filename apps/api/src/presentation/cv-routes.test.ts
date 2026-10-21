@@ -54,7 +54,7 @@ dbDescribe("CV API routes", () => {
     await closeSql();
   });
 
-  it("upload, baca, edit, dan aktivasi versi lewat HTTP", async () => {
+  it("upload, read, edit, and activate versions over HTTP", async () => {
     const form = new FormData();
     form.append(
       "file",
@@ -125,7 +125,7 @@ dbDescribe("CV API routes", () => {
     expect(afterActivate.data.find((version) => version.isCurrent)?.id).toBe(upload.data.id);
   });
 
-  it("menolak upload tanpa file dan edit kosong", async () => {
+  it("rejects upload without a file and empty edits", async () => {
     const emptyUpload = await app.request("/api/cv", {
       method: "POST",
       headers: auth,
@@ -148,7 +148,7 @@ dbDescribe("CV API routes", () => {
     expect(malformed.status).toBe(400);
   });
 
-  it("menolak mutasi tanpa token atau dengan token salah", async () => {
+  it("rejects mutations without a token or with a wrong token", async () => {
     const previousDisabled = process.env.AUTH_DISABLED;
     const previousToken = process.env.API_TOKEN;
     process.env.AUTH_DISABLED = "0";
@@ -163,7 +163,7 @@ dbDescribe("CV API routes", () => {
 
       const invalid = await app.request("/api/cv", {
         method: "POST",
-        headers: { Authorization: "Bearer token-salah" },
+        headers: { Authorization: "Bearer wrong-token" },
         body: new FormData(),
       });
       expect(invalid.status).toBe(403);
@@ -173,7 +173,7 @@ dbDescribe("CV API routes", () => {
     }
   });
 
-  it("menolak mutasi saat API belum dikonfigurasi", async () => {
+  it("rejects mutations when the API is not configured", async () => {
     const previousDisabled = process.env.AUTH_DISABLED;
     const previousToken = process.env.API_TOKEN;
     process.env.AUTH_DISABLED = "0";
@@ -192,7 +192,7 @@ dbDescribe("CV API routes", () => {
     }
   });
 
-  it("hanya mengirim header CORS untuk origin terdaftar", async () => {
+  it("only sends CORS headers for registered origins", async () => {
     const allowed = await app.request("/api/health", {
       headers: { Origin: "https://allowed.example" },
     });

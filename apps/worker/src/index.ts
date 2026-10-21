@@ -54,7 +54,7 @@ function createEnrichWorker() {
         const result = await enrichJobs(sql, { jobIds, limit });
         console.log(
           `[enrich] ${result.jobsProcessed} job, ${result.keywordsWritten} keyword, ` +
-            `${result.embeddingsWritten} embedding, ${result.jobsSkipped} dilewati`,
+            `${result.embeddingsWritten} embedding, ${result.jobsSkipped} skipped`,
         );
         return result;
       } finally {
@@ -98,7 +98,7 @@ function createHealthcheckWorker() {
         const health = await sourceHealth(sql);
         const unhealthy = health.filter((h) => h.lastStatus !== "ok");
         if (unhealthy.length > 0) {
-          console.error(`HEALTHCHECK: ${unhealthy.length} sumber tidak sehat`);
+          console.error(`HEALTHCHECK: ${unhealthy.length} unhealthy sources`);
           
           // Send webhook alert if configured
           const webhookUrl = process.env.SLACK_WEBHOOK || process.env.GENERIC_WEBHOOK;

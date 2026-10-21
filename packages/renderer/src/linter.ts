@@ -1,9 +1,9 @@
 /**
- * Linter aturan ATS untuk format: PDF, DOCX, TXT.
- * Pastikan:
- * - Semua angka fakta tersedia di teks render.
- * - Entitas organisasi dan skill hanya yang ada di source.
- * - Tidak ada format aneh (bingkai, watermark, footer).
+ * ATS rule linter for the PDF, DOCX and TXT formats.
+ * Ensures:
+ * - All fact numbers are available in the rendered text.
+ * - Organization and skill entities are only those present in the source.
+ * - No odd formatting (frames, watermark, footer).
  */
 export function lintCv(text: string, violations: string[]): string {
   // Very simple check: strip typical ATS-unfriendly artifacts

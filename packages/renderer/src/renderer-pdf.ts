@@ -125,9 +125,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;f
 }
 
 /**
- * Fallback deterministik saat Chromium tidak tersedia (mis. host tanpa libglib).
- * Bukan pengganti layout HTML, tetapi tetap menghasilkan PDF ATS-friendly dengan
- * teks yang bisa diekstrak.
+ * Deterministic fallback used when Chromium is unavailable (e.g. a host without libglib).
+ * Not a replacement for the HTML layout, but it still produces an ATS-friendly PDF with
+ * extractable text.
  */
 async function renderPdfWithPdfLib(cv: MasterCv): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -287,7 +287,7 @@ export async function renderPdf(cv: MasterCv): Promise<Uint8Array> {
     }
   } catch (err) {
     console.warn(
-      `[renderer] Chromium tidak tersedia, memakai fallback pdf-lib: ${
+      `[renderer] Chromium unavailable, using the pdf-lib fallback: ${
         err instanceof Error ? err.message.split('\n')[0] : String(err)
       }`,
     );
@@ -295,7 +295,7 @@ export async function renderPdf(cv: MasterCv): Promise<Uint8Array> {
   }
 }
 
-/** Render PDF lalu lint (text proxy dari HTML untuk round-trip check) */
+/** Renders the PDF then lints it (text proxy from the HTML for the round-trip check) */
 export async function renderPdfAndLint(
   cv: MasterCv,
 ): Promise<{ pdf: Uint8Array; violations: string[] }> {
