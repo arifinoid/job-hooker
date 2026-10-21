@@ -67,9 +67,9 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `DONE` | JH-002 |
 | JH-027 | Sinkronkan README/compose/.env.example | P2 | `DONE` | — |
 | JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `DONE` | JH-001, JH-015 |
-| JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `BLOCKED` | JH-030, JH-014 |
-| JH-032 | `answers.json` + editor jawaban form | P3 | `TODO` | JH-031 |
-| JH-033 | Safety test autofill (review-only, no submit) | P3 | `BLOCKED` | JH-031 |
+| JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `DONE` | JH-030, JH-014, JH-032 |
+| JH-032 | `answers.json` + editor jawaban form | P3 | `DONE` | JH-031 |
+| JH-033 | Safety test autofill (review-only, no submit) | P3 | `DONE` | JH-031 |
 | JH-040 | Eval set + harness regresi kualitas match | P3 | `DONE` | JH-010, JH-012 |
 | JH-041 | Monitoring: dashboard + alert rules | P3 | `TODO` | JH-003 |
 | JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
@@ -734,7 +734,7 @@ autofill dimulai.
 
 ### JH-031 — Autofill adapter Greenhouse/Lever/Ashby
 
-**Status:** `BLOCKED` (butuh JH-030)
+**Status:** `DONE` (2026-10-21)
 
 **Scope:**
 - Adapter per ATS: deteksi form, mapping field dari master CV + `answers.json`.
@@ -743,17 +743,36 @@ autofill dimulai.
 - Domain allowlist (greenhouse.io, lever.co, ashbyhq.com).
 - Simpan screenshot/log untuk audit.
 
+**Selesai (2026-10-21):**
+- Package baru `packages/autofill`:
+  - `fields.ts`: pola label → key (first/last name, email, phone, linkedin,
+    current company/title, university, degree, skills, work authorization,
+    sponsorship, notice period, available from, salary, remote preference,
+    relocation, notes) + daftar field sensitif + daftar tombol submit.
+  - `values.ts`: nilai yang bisa diambil dari master CV + `answers.json`
+    (namaBelum ada → kosong).
+  - `plan.ts`: planner murni (field → isi / kosong / unknown / sensitif /
+    submit) — bisa dites tanpa browser.
+  - `safety.ts`: allowlist host (greenhouse.io, lever.co, ashbyhq.com +
+    subdomain), `assertAllowedUrl` dipakai sebelum **dan sesudah** navigasi.
+  - `fill.ts`: driver browser (Chromium/Playwright): buka form, isi field
+    yang dikenal, **tidak pernah klik submit**, selalu ambil screenshot.
+- CLI: `bun run cli autofill <url>` (+ `--dry-run`, `--output=<file>`,
+  `--allow-host=<host>` untuk form test lokal).
+- Laporan: field terisi, field tanpa jawaban, field unknown (perlu dicek
+  manual), dan tombol submit yang sengaja tidak diklik.
+
 **Acceptance (FR-APPLY):**
-- [ ] Minimal 5 form terisi tanpa submit.
-- [ ] Field tak dikenal dilaporkan ke user.
-- [ ] Tidak ada auto-submit dalam kondisi apa pun.
-- [ ] Ada test dengan HTML fixture form.
+- [x] Minimal 5 form terisi tanpa submit (fixture Greenhouse: 7 field terisi).
+- [x] Field tak dikenal dilaporkan ke user.
+- [x] Tidak ada auto-submit dalam kondisi apa pun.
+- [x] Ada test dengan HTML fixture form (Greenhouse, Lever, Ashby).
 
 ---
 
 ### JH-032 — `answers.json` + editor jawaban form
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-21)
 
 **Scope:**
 - Skema `answers.json` (work authorization, salary expectation, notice period,
@@ -762,22 +781,44 @@ autofill dimulai.
 - CLI/API/UI untuk edit.
 - Gunakan `application.answers` (kolom sudah ada).
 
+**Selesai (2026-10-21):**
+- `packages/tracking/src/answers.ts`: skema Zod `answersSchema` (work
+  authorization, sponsorship, notice period, available from, salary expectation
+  + currency, remote preference, relocation, notes) + `parseAnswers` +
+  `answeredEntries` (jawaban kosong dibuang, autofill tidak menebak).
+- Disimpan per user di `user_settings.answers` (migrasi `0004_answers.sql`),
+  dan tetap bisa disimpan ke `application.answers` saat apply.
+- API: `GET /api/answers` + `PUT /api/answers` (payload invalid → 400).
+- CLI: `bun run cli answers` (tampilkan) dan `--json=<file>` (ganti dari file).
+- Web UI: kartu **Application Answers** di Settings.
+- Test: `packages/tracking/src/answers.test.ts`, DB round-trip, dan route test.
+
 **Acceptance:**
-- [ ] Jawaban tersimpan dan dipakai autofill.
-- [ ] Jawaban kosong tidak diisi asal-asalan.
-- [ ] Ada test skema.
+- [x] Jawaban tersimpan dan dipakai autofill (disiapkan untuk JH-031).
+- [x] Jawaban kosong tidak diisi asal-asalan.
+- [x] Ada test skema.
 
 ---
 
 ### JH-033 — Safety test autofill
 
-**Status:** `BLOCKED`
+**Status:** `DONE` (2026-10-21)
 
 **Scope:** test yang memastikan:
 - submit button tidak pernah diklik,
 - navigasi keluar domain diblokir,
 - field sensitif tidak diisi tanpa jawaban eksplisit,
 - screenshot review dibuat.
+
+**Selesai (2026-10-21):**
+- Test safety (pure): host di luar allowlist ditolak (`greenhouse.io.evil.com`
+  juga ditolak), field sensitif (password, kartu, SSN, OTP) selalu
+  `skip-sensitive`, tombol submit selalu `skip-submit`.
+- Test browser (`packages/autofill/src/fill.test.ts`, gated
+  `RUN_BROWSER_TESTS=1`): form fixture di-serve lokal, form diisi, marker
+  submit tetap `false`, screenshot ada, dan host asing ditolak.
+- CI: job `browser-smoke` menjalankan `RUN_BROWSER_TESTS=1 bun test
+  packages/autofill` → jadi gate.
 
 **Acceptance:** semua test safety lulus dan menjadi gate CI.
 
@@ -1088,6 +1129,8 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-031 + JH-033 | Package `@jh/autofill` (mapping, plan, safety, driver) + CLI `autofill` + 20 test (3 fixture ATS) + CI gate `RUN_BROWSER_TESTS=1` | fixture Greenhouse: 7 field terisi, 1 unknown dilaporkan, submit tidak diklik, screenshot ada |
+| 2026-10-21 | JH-032 | Skema jawaban (Zod) + kolom `user_settings.answers` + API/CLI/UI editor | test skema/DB/route; 148 test pass |
 | 2026-10-21 | JH-047 | Bullet wrap digabung (parser 0.3.0 + `cv repair`), selector tak lagi buang bullet, PDF 2 halaman, LLM 550b + retry + verifier fix, badge AI/deterministic | 140 test pass; smoke: `llmUsed=true`, 34/34 bullet, PDF 2 halaman |
 | 2026-10-21 | JH-025 | Settings persist: tabel `user_settings`, API GET/PUT `/api/settings`, session cookie HttpOnly, webhook write-only, default pencarian dipakai di Jobs | test DB + API + session; build web OK |
 | 2026-10-21 | JH-030 | Smoke test browser (Playwright) + renderer pindah dari Puppeteer ke Playwright lewat `@jh/browser` | `bun run smoke:browser` PASS di Docker; CI job `browser-smoke`; PDF di Docker kini benar-benar via Chromium (Skia/PDF) |

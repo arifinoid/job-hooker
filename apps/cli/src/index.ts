@@ -23,6 +23,8 @@ import {
 import {
   activateMasterCv,
   currentMasterCv,
+  getUserSettings,
+  saveUserSettings,
   ensureDefaultUser,
   findJobForTailoring,
   getRolePlaybook,
@@ -32,6 +34,8 @@ import {
   saveRolePlaybook,
 } from "@jh/db";
 import { TailorPreconditionError, tailorForJob } from "@jh/pipeline";
+import { parseAnswers } from "@jh/tracking";
+import { ALLOWED_HOSTS, buildFieldValues, fillApplicationForm } from "@jh/autofill";
 import type { Connector } from "@jh/connectors";
 import { connectDb, countJobs, countSources, migrate, sourceHealth } from "@jh/db";
 import type { Sql } from "@jh/db";
@@ -127,6 +131,12 @@ const USAGE = `Job Hooker CLI
   outcome <job> <kind>        Record an outcome: applied|replied|interview|offer|rejected|ghosted
   sources                     Health of all connectors
   stats                       Summary of the database contents
+  autofill <url>              Fill an ATS application form and stop at the review
+        --dry-run               Report what would be filled, write nothing
+        --output=<file>         Screenshot path (default: ./var/artifacts/autofill-review.png)
+        --allow-host=<host>     Extra host to allow (comma separated), for local test forms
+  answers                     Show the application answers (work authorization, salary, ...)
+        --json=<file>          Replace the answers from a JSON file
   playbook seed               Seed the taxonomy role playbooks into the DB
   playbook list               List the stored role playbooks
   playbook <role>             Show the keyword playbook for one role family
@@ -927,6 +937,93 @@ async function cmdStats(): Promise<void> {
   });
 }
 
+async function cmdAutofill(flags: Flags, positional: string[]): Promise<void> {
+  const url = positional[0];
+  if (!url) {
+    console.error("Specify the application form URL: bun run cli autofill <url>");
+    process.exit(1);
+  }
+  const dryRun = flags["dry-run"] === true;
+  const output = flagString(flags, "output") ?? "./var/artifacts/autofill-review.png";
+  // Extra hosts are opt-in per run (handy for a local test form). The ATS
+  // allowlist is the default and always applies.
+  const extraHosts = typeof flags["allow-host"] === "string"
+    ? flags["allow-host"].split(",").map((h) => h.trim()).filter(Boolean)
+    : [];
+  const allowedHosts = [...ALLOWED_HOSTS, ...extraHosts];
+
+  const sql = await connectDb();
+  try {
+    const userId = await ensureDefaultUser(sql);
+    const master = await currentMasterCv(sql, userId);
+    const settings = await getUserSettings(sql, userId);
+    const answers = parseAnswers(settings.answers);
+    const values = buildFieldValues(master?.data as never, answers);
+
+    const report = await fillApplicationForm({
+      url,
+      values,
+      screenshotPath: output,
+      dryRun,
+      allowedHosts,
+    });
+
+    console.log(`Form   : ${report.url}`);
+    console.log(`Result : ${report.summary}`);
+    if (report.filled.length > 0) {
+      console.log("Filled :");
+      for (const text of report.filled) console.log(`  + ${text}`);
+    }
+    if (report.unknown.length > 0) {
+      console.log("Unknown fields (left empty, review them yourself):");
+      for (const text of report.unknown) console.log(`  ? ${text}`);
+    }
+    if (report.submitControls.length > 0) {
+      console.log("Submit controls (never clicked):");
+      for (const text of report.submitControls) console.log(`  - ${text}`);
+    }
+    console.log(`Review the screenshot: ${report.screenshotPath}`);
+    console.log("The form was NOT submitted — review it and submit yourself.");
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+async function cmdAnswers(flags: Flags): Promise<void> {
+  const jsonPath = flagString(flags, "json");
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+
+    if (jsonPath) {
+      if (!(await Bun.file(jsonPath).exists())) {
+        console.error(`File not found: ${jsonPath}`);
+        process.exit(1);
+      }
+      const raw = await Bun.file(jsonPath).json().catch(() => null);
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        console.error("--json must contain an answers object.");
+        process.exit(1);
+      }
+      const answers = parseAnswers(raw);
+      await saveUserSettings(sql, userId, { answers });
+      console.log("✔ Answers saved:");
+      for (const [key, value] of Object.entries(answers)) {
+        if (value === "" || value === null) continue;
+        console.log(`  ${key.padEnd(20)} ${String(value)}`);
+      }
+      return;
+    }
+
+    const settings = await getUserSettings(sql, userId);
+    const answers = parseAnswers(settings.answers);
+    console.log("APPLICATION ANSWERS");
+    for (const [key, value] of Object.entries(answers)) {
+      const empty = value === "" || value === null;
+      console.log(`  ${key.padEnd(20)} ${empty ? "(empty)" : String(value)}`);
+    }
+  });
+}
+
 async function cmdPlaybookSeed(): Promise<void> {
   await withDb(async (sql) => {
     for (const playbook of TAXONOMY_PLAYBOOKS) {
@@ -1006,6 +1103,8 @@ try {
     case "list": await cmdList(flags); break;
     case "sources": await cmdSources(positional); break;
     case "stats": await cmdStats(); break;
+    case "answers": await cmdAnswers(flags); break;
+    case "autofill": await cmdAutofill(flags, positional); break;
     case "playbook": await cmdPlaybook(positional[0] ?? "", positional.slice(1)); break;
     default: console.log(USAGE); break;
   }

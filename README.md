@@ -266,6 +266,35 @@ LLM notes: the model must be available for your account, otherwise the provider
 answers 404 and tailoring falls back to the deterministic path. `LLM_TIMEOUT_MS`
 (default 60s) should be raised for reasoning models.
 
+### ATS Autofill
+
+```bash
+# Fill an application form and stop at the review page. The submit button is
+# never clicked — you review the screenshot and submit yourself.
+bun run cli autofill https://boards.greenhouse.io/jobs/123456
+
+  --dry-run               Report what would be filled, write nothing
+  --output=<file>         Screenshot path (default: ./var/artifacts/autofill-review.png)
+  --allow-host=<host>     Extra host to allow (comma separated), for local test forms
+```
+
+Only `greenhouse.io`, `lever.co` and `ashbyhq.com` (and their subdomains) may be
+opened. Fields we cannot map are reported and left empty, sensitive fields
+(password, card number, SSN, OTP) are never filled, and every run stores a
+screenshot of the filled form for review.
+
+### Application Answers
+
+```bash
+# The answers ATS forms ask that the CV cannot answer (work authorization,
+# notice period, salary expectation, relocation, ...).
+bun run cli answers                       # show
+bun run cli answers --json=answers.json   # replace from a file
+
+# API: GET /api/answers, PUT /api/answers (invalid payload -> 400)
+# Edit them in the UI: Settings -> Application Answers.
+```
+
 ### Role Playbook
 ```bash
 bun run cli playbook seed       # Seed the taxonomy playbooks into the DB

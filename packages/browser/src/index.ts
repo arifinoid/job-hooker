@@ -18,6 +18,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 
+export type { Browser, ElementHandle, Page } from "playwright-core";
+
 export interface LaunchOptions {
   /** Extra Chromium flags. */
   args?: string[];

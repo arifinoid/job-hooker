@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
-import { healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { answersApi, healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut } from 'lucide-react'
+import type { ApplicationAnswers } from '@/types/api'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { formatDistanceToNow } from 'date-fns'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
@@ -21,6 +23,7 @@ export function Settings() {
     health: true,
     sources: true,
     preferences: true,
+    answers: true,
     session: false,
     ingest: true,
     database: true,
@@ -41,6 +44,36 @@ export function Settings() {
   const { data: session } = useQuery({
     queryKey: ['session'],
     queryFn: sessionApi.status,
+  })
+
+  const { data: answers, isLoading: answersLoading } = useQuery({
+    queryKey: ['answers'],
+    queryFn: answersApi.get,
+  })
+
+  const [answerForm, setAnswerForm] = useState<ApplicationAnswers | null>(null)
+  const [answersLoaded, setAnswersLoaded] = useState(false)
+
+  useEffect(() => {
+    if (!answers?.data || answersLoaded) return
+    setAnswerForm(answers.data)
+    setAnswersLoaded(true)
+  }, [answers, answersLoaded])
+
+  const saveAnswersMutation = useMutation({
+    mutationFn: (values: ApplicationAnswers) => answersApi.save(values),
+    onSuccess: (result) => {
+      setAnswerForm(result.data)
+      queryClient.invalidateQueries({ queryKey: ['answers'] })
+      toast({ title: 'Application answers saved' })
+    },
+    onError: (err) => {
+      toast({
+        title: 'Failed to save answers',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    },
   })
 
   const { data: settings, isLoading: settingsLoading } = useQuery({
@@ -400,6 +433,175 @@ export function Settings() {
                     </Button>
                   )}
                 </div>
+              </>
+            )}
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Application Answers Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-100 dark:bg-sky-900/30">
+              <ClipboardList className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+            </div>
+            <div>
+              <CardTitle>Application Answers</CardTitle>
+              <CardDescription>Answers for ATS form questions the CV cannot answer</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('answers')} className="h-8 w-8">
+            {expandedSections.answers ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.answers && (
+          <CardContent className="space-y-4">
+            {answersLoading || !answerForm ? (
+              <div className="h-24 animate-pulse rounded-lg border" />
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="work-authorization">Work authorization</Label>
+                    <Select
+                      value={answerForm.workAuthorization}
+                      onValueChange={(value) =>
+                        setAnswerForm({ ...answerForm, workAuthorization: value as ApplicationAnswers['workAuthorization'] })
+                      }
+                    >
+                      <SelectTrigger id="work-authorization">
+                        <SelectValue placeholder="Select" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unknown">Unknown / not answered</SelectItem>
+                        <SelectItem value="authorized">Authorized to work</SelectItem>
+                        <SelectItem value="sponsorship">Need sponsorship</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="remote-preference">Work setup preference</Label>
+                    <Select
+                      value={answerForm.remotePreference}
+                      onValueChange={(value) =>
+                        setAnswerForm({ ...answerForm, remotePreference: value as ApplicationAnswers['remotePreference'] })
+                      }
+                    >
+                      <SelectTrigger id="remote-preference">
+                        <SelectValue placeholder="Select" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="any">Any</SelectItem>
+                        <SelectItem value="remote">Remote</SelectItem>
+                        <SelectItem value="hybrid">Hybrid</SelectItem>
+                        <SelectItem value="onsite">On-site</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="notice-period">Notice period (days)</Label>
+                    <Input
+                      id="notice-period"
+                      type="number"
+                      min="0"
+                      max="365"
+                      placeholder="30"
+                      value={answerForm.noticePeriodDays ?? ''}
+                      onChange={(e) =>
+                        setAnswerForm({
+                          ...answerForm,
+                          noticePeriodDays: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="available-from">Available from</Label>
+                    <Input
+                      id="available-from"
+                      type="date"
+                      value={answerForm.availableFrom}
+                      onChange={(e) => setAnswerForm({ ...answerForm, availableFrom: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="salary-expectation">Salary expectation</Label>
+                    <Input
+                      id="salary-expectation"
+                      placeholder="e.g. 30-40 juta"
+                      value={answerForm.salaryExpectation}
+                      onChange={(e) => setAnswerForm({ ...answerForm, salaryExpectation: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="salary-currency">Currency</Label>
+                    <Input
+                      id="salary-currency"
+                      placeholder="IDR"
+                      value={answerForm.salaryCurrency}
+                      onChange={(e) => setAnswerForm({ ...answerForm, salaryCurrency: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-input"
+                      checked={answerForm.willingToSponsor === true}
+                      onChange={(e) =>
+                        setAnswerForm({ ...answerForm, willingToSponsor: e.target.checked ? true : null })
+                      }
+                    />
+                    <span className="text-sm">Willing to use visa sponsorship</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-input"
+                      checked={answerForm.willingToRelocate === true}
+                      onChange={(e) =>
+                        setAnswerForm({ ...answerForm, willingToRelocate: e.target.checked ? true : null })
+                      }
+                    />
+                    <span className="text-sm">Willing to relocate</span>
+                  </label>
+                </div>
+
+                <div>
+                  <Label htmlFor="additional-notes">Additional notes</Label>
+                  <textarea
+                    id="additional-notes"
+                    rows={3}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    placeholder="Anything the form may ask for (referral source, portfolio, ...)"
+                    value={answerForm.additionalNotes}
+                    onChange={(e) => setAnswerForm({ ...answerForm, additionalNotes: e.target.value })}
+                  />
+                </div>
+
+                <p className="text-xs text-muted-foreground">
+                  Empty answers are left empty on purpose: autofill never guesses.
+                </p>
+
+                <Button
+                  onClick={() => saveAnswersMutation.mutate(answerForm)}
+                  disabled={saveAnswersMutation.isPending}
+                >
+                  {saveAnswersMutation.isPending ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="mr-2 h-4 w-4" />
+                      Save Answers
+                    </>
+                  )}
+                </Button>
               </>
             )}
           </CardContent>

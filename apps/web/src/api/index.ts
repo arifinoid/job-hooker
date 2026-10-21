@@ -24,6 +24,7 @@ import type {
   MatchInfo,
   UserSettings,
   UserSettingsPatch,
+  ApplicationAnswers,
 } from '@/types/api'
 
 const instance = axios.create({
@@ -155,6 +156,12 @@ export const settingsApi = {
   get: () => api.get<{ data: UserSettings }>('/settings'),
   save: (patch: UserSettingsPatch) =>
     api.put<{ data: UserSettings }>('/settings', patch),
+}
+
+export const answersApi = {
+  get: () => api.get<{ data: ApplicationAnswers }>('/answers'),
+  save: (answers: ApplicationAnswers) =>
+    api.put<{ data: ApplicationAnswers }>('/answers', answers),
 }
 
 export const sessionApi = {

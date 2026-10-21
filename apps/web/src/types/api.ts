@@ -246,6 +246,21 @@ export interface UserSettingsPatch {
   alertWebhook?: string | null
 }
 
+export type WorkAuthorization = 'authorized' | 'sponsorship' | 'unknown'
+export type RemotePreference = 'remote' | 'hybrid' | 'onsite' | 'any'
+
+export interface ApplicationAnswers {
+  workAuthorization: WorkAuthorization
+  willingToSponsor: boolean | null
+  noticePeriodDays: number | null
+  availableFrom: string
+  salaryExpectation: string
+  salaryCurrency: string
+  remotePreference: RemotePreference
+  willingToRelocate: boolean | null
+  additionalNotes: string
+}
+
 export interface DashboardStats {
   jobs: number
   applications: Record<string, number>

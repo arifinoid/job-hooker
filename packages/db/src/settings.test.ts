@@ -53,6 +53,20 @@ dbDescribe("user settings", () => {
     expect((await getUserSettings(sql, userId)).hasAlertWebhook).toBe(false);
   });
 
+  it("stores the application answers next to the other settings", async () => {
+    await saveUserSettings(sql, userId, {
+      answers: { workAuthorization: "authorized", noticePeriodDays: 30 },
+    });
+
+    const reloaded = await getUserSettings(sql, userId);
+    expect(reloaded.answers).toMatchObject({ workAuthorization: "authorized", noticePeriodDays: 30 });
+
+    await saveUserSettings(sql, userId, { llm: { model: "some/model" } });
+    expect((await getUserSettings(sql, userId)).answers).toMatchObject({
+      workAuthorization: "authorized",
+    });
+  });
+
   it("merges a partial update without dropping other fields", async () => {
     await saveUserSettings(sql, userId, {
       searchDefaults: { keywords: ["frontend"], location: "Dubai", remote: false },

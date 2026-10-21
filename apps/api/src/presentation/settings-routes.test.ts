@@ -114,6 +114,36 @@ dbDescribe("settings API", () => {
     expect(write.status).toBe(200);
   });
 
+  it("saves and reloads the application answers", async () => {
+    const save = await app.request("/api/answers", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({
+        workAuthorization: "sponsorship",
+        noticePeriodDays: 30,
+        salaryExpectation: "30-40 juta",
+        salaryCurrency: "IDR",
+        remotePreference: "hybrid",
+      }),
+    });
+    expect(save.status).toBe(200);
+    const saved = (await save.json()) as { data: Record<string, unknown> };
+    expect(saved.data).toMatchObject({ workAuthorization: "sponsorship", noticePeriodDays: 30 });
+
+    const reload = await app.request("/api/answers");
+    const body = (await reload.json()) as { data: Record<string, unknown> };
+    expect(body.data).toMatchObject({ salaryExpectation: "30-40 juta", remotePreference: "hybrid" });
+  });
+
+  it("rejects an invalid answers payload", async () => {
+    const res = await app.request("/api/answers", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ workAuthorization: "maybe", noticePeriodDays: 900 }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("rejects a wrong token on sign in", async () => {
     const res = await app.request("/api/session", {
       method: "POST",
