@@ -181,7 +181,7 @@ CREATE TABLE cv_variant (
   fact_map     jsonb NOT NULL,                 -- {bulletKey: fact_id} → traceability
   diff_summary jsonb NOT NULL DEFAULT '{}',
   violation_log jsonb NOT NULL DEFAULT '[]',   -- apa yang ditolak verifier
-  renders      jsonb NOT NULL DEFAULT '{}',    -- {pdf: path, docx: path, txt: path}
+  renders      jsonb NOT NULL DEFAULT '{}',    -- {pdf: {format,path,size,createdAt,violations}, ...}
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 

@@ -333,6 +333,41 @@ export async function saveCvVariant(sql: Sql, input: SaveVariantInput): Promise<
   return rows[0]!.id as string;
 }
 
+export type RenderFormat = "pdf" | "docx" | "txt";
+
+export interface VariantRenderMetadata {
+  format: RenderFormat;
+  /** Path artifact untuk render server-side; null untuk render in-memory. */
+  path: string | null;
+  size: number;
+  createdAt: string;
+  violations: string[];
+}
+
+/** Simpan/merge metadata render per format di `cv_variant.renders`. */
+export async function saveCvVariantRender(
+  sql: Sql,
+  variantId: string,
+  format: RenderFormat,
+  metadata: VariantRenderMetadata,
+): Promise<void> {
+  const rows = await sql`
+    UPDATE cv_variant
+    SET renders = COALESCE(renders, '{}'::jsonb) || ${sql.json({ [format]: metadata } as unknown as JsonInput)}
+    WHERE id = ${variantId}
+    RETURNING id`;
+  if (rows.length === 0) throw new Error(`cv_variant not found: ${variantId}`);
+}
+
+export async function getCvVariantRenders(
+  sql: Sql,
+  variantId: string,
+): Promise<Record<string, VariantRenderMetadata> | null> {
+  const rows = await sql`SELECT renders FROM cv_variant WHERE id = ${variantId} LIMIT 1`;
+  if (rows.length === 0) return null;
+  return parseStoredJson<Record<string, VariantRenderMetadata>>(rows[0]!.renders);
+}
+
 export interface JobRow {
   id: string;
   title: string;

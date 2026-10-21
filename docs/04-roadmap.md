@@ -58,7 +58,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
 | JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DONE` | JH-002 |
 | JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
-| JH-021 | Wiring render/download + simpan `renders` | P1 | `DOING` | JH-015, JH-020 |
+| JH-021 | Wiring render/download + simpan `renders` | P1 | `DONE` | JH-015, JH-020 |
 | JH-022 | Perbaiki UX/data Applications | P2 | `DONE` | JH-012 |
 | JH-023 | Dashboard stats nyata (hapus hardcoded 0) | P2 | `DONE` | JH-002 |
 | JH-024 | Jobs page: URL asli, coverage, detail tailor | P2 | `DONE` | JH-012, JH-021 |
@@ -463,7 +463,7 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 
 ### JH-021 — Wiring render/download + simpan `renders`
 
-**Status:** `DOING` (2026-10-20)
+**Status:** `DONE` (2026-10-21)
 
 **Masalah:**
 - `apps/web/src/api/index.ts` punya `jobsApi.render`, tetapi tidak dipakai UI.
@@ -479,10 +479,17 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 - Coverage ditampilkan sebagai persen (0–1 → 31%) dan daftar gap `kurang`
   ditampilkan di kartu hasil tailor.
 
-**Sisa:**
-- Simpan metadata render ke `cv_variant.renders` (format, path, size, createdAt,
-  violations).
-- Tombol TXT (opsional) dan test endpoint render.
+**Selesai (2026-10-21):**
+- `renderVariantUseCase` dan `renderVariantFileUseCase` menyimpan metadata ke
+  `cv_variant.renders`, merge per format:
+  `{ format, path, size, createdAt, violations }`.
+- Render server-side menyimpan `path` artifact; download in-memory memakai
+  `path: null`.
+- Violations diambil dari `renderPdfAndLint` / `renderDocxAndLint`; TXT memakai
+  `lintCv`.
+- UI Jobs menampilkan tombol **PDF**, **DOCX**, dan **TXT**.
+- Test DB: merge metadata per format, overwrite format yang sama, dan variant
+  tidak ditemukan.
 
 **Scope:**
 - Endpoint `GET /api/variants/:id/download/:format` (stream file, content-type
@@ -495,7 +502,7 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 **Acceptance:**
 - [x] Tailor dari UI → variant muncul.
 - [x] Tombol download mengunduh file valid (PDF/DOCX).
-- [ ] `cv_variant.renders` terisi.
+- [x] `cv_variant.renders` terisi.
 - [x] Tidak ada akses file di luar direktori artifact (render in-memory).
 
 ---
@@ -925,6 +932,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-016 | Parser `0.2.0`: layout multi-baris, baris kosong hasil ekstraksi PDF, pendidikan, email; CV asli 6/6 pengalaman → master CV v3 | `bun test packages/` 68 pass; PR #12 |
 | 2026-10-20 | JH-021 | Perbaiki 404 download setelah tailor: merge PR #10 ke image API yang lama, rebuild container | PDF 200 (4.6 KB), DOCX 200 (9.8 KB) |
 | 2026-10-21 | JH-014 | Edit CV → versi baru + fakta recompute; API/CLI/UI versioning | `PUT /api/cv/current`; test DB versioning + patch; Settings edit/history |
+| 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |
