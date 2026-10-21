@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { Badge } from '@/components/ui/badge'
 import { cvApi, healthApi, ingestApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, FileText, Upload } from 'lucide-react'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, FileText, Upload, History } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { formatDistanceToNow } from 'date-fns'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
@@ -18,6 +19,7 @@ export function Settings() {
   const [ingestLocation, setIngestLocation] = useState('')
   const [ingestLimit, setIngestLimit] = useState(100)
   const [cvFile, setCvFile] = useState<File | null>(null)
+  const [cvEdit, setCvEdit] = useState({ name: '', email: '', summary: '', skills: '' })
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     health: true,
@@ -43,6 +45,27 @@ export function Settings() {
     queryFn: cvApi.current,
   })
 
+  const { data: cvDetail } = useQuery({
+    queryKey: ['cv', 'detail'],
+    queryFn: cvApi.detail,
+  })
+
+  const { data: cvVersions } = useQuery({
+    queryKey: ['cv', 'versions'],
+    queryFn: cvApi.versions,
+  })
+
+  useEffect(() => {
+    const detail = cvDetail?.data?.data
+    if (!detail) return
+    setCvEdit({
+      name: detail.contact.name ?? '',
+      email: detail.contact.email ?? '',
+      summary: detail.summary ?? '',
+      skills: detail.skills.join(', '),
+    })
+  }, [cvDetail?.data?.id])
+
   const cvUploadMutation = useMutation({
     mutationFn: cvApi.upload,
     onSuccess: (result) => {
@@ -58,6 +81,50 @@ export function Settings() {
     onError: (err) => {
       toast({
         title: 'Gagal parse CV',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const cvEditMutation = useMutation({
+    mutationFn: () =>
+      cvApi.update({
+        contact: {
+          name: cvEdit.name.trim(),
+          email: cvEdit.email.trim(),
+        },
+        summary: cvEdit.summary.trim(),
+        skills: cvEdit.skills.split(',').map((skill) => skill.trim()).filter(Boolean),
+      }),
+    onSuccess: (result) => {
+      toast({
+        title: `Master CV v${result.data.version} tersimpan`,
+        description: `${result.data.facts} fakta dihitung ulang. Versi lama tetap tersedia.`,
+      })
+      queryClient.invalidateQueries({ queryKey: ['cv'] })
+    },
+    onError: (err) => {
+      toast({
+        title: 'Gagal menyimpan CV',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const cvActivateMutation = useMutation({
+    mutationFn: (id: string) => cvApi.activate(id),
+    onSuccess: (result) => {
+      toast({
+        title: `Master CV v${result.data.version} aktif`,
+        description: 'Versi lama dijadikan current tanpa membuat versi baru.',
+      })
+      queryClient.invalidateQueries({ queryKey: ['cv'] })
+    },
+    onError: (err) => {
+      toast({
+        title: 'Gagal mengaktifkan versi',
         description: err instanceof Error ? err.message : 'Unknown error',
         variant: 'destructive',
       })
@@ -189,6 +256,105 @@ export function Settings() {
           ) : (
             <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
               Belum ada master CV. Upload dulu sebelum menjalankan Tailor CV.
+            </div>
+          )}
+
+          {cvDetail?.data && (
+            <div className="space-y-3 rounded-lg border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium">Edit master CV</div>
+                  <div className="text-xs text-muted-foreground">
+                    Setiap simpan membuat versi baru; fakta atomik dihitung ulang.
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cv-name">Nama</Label>
+                  <Input
+                    id="cv-name"
+                    value={cvEdit.name}
+                    onChange={(e) => setCvEdit((prev) => ({ ...prev, name: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cv-email">Email</Label>
+                  <Input
+                    id="cv-email"
+                    type="email"
+                    value={cvEdit.email}
+                    onChange={(e) => setCvEdit((prev) => ({ ...prev, email: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="cv-summary">Ringkasan</Label>
+                  <Input
+                    id="cv-summary"
+                    value={cvEdit.summary}
+                    onChange={(e) => setCvEdit((prev) => ({ ...prev, summary: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="cv-skills">Skill (pisahkan dengan koma)</Label>
+                  <Input
+                    id="cv-skills"
+                    value={cvEdit.skills}
+                    onChange={(e) => setCvEdit((prev) => ({ ...prev, skills: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => cvEditMutation.mutate()}
+                disabled={!cvEdit.name.trim() || cvEditMutation.isPending}
+              >
+                {cvEditMutation.isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-2 h-4 w-4" />
+                )}
+                Simpan sebagai versi baru
+              </Button>
+            </div>
+          )}
+
+          {cvVersions && cvVersions.data.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <History className="h-4 w-4" />
+                Riwayat versi
+              </div>
+              {cvVersions.data.map((version) => (
+                <div
+                  key={version.id}
+                  className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">v{version.version}</span>
+                      {version.isCurrent && <Badge variant="secondary">current</Badge>}
+                      <span className="text-xs text-muted-foreground">
+                        {version.sourceKind}/{version.sourcePath ?? '-'}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatDistanceToNow(new Date(version.createdAt), { addSuffix: true })} ·{' '}
+                      {version.facts} fakta
+                    </div>
+                  </div>
+                  {!version.isCurrent && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => cvActivateMutation.mutate(version.id)}
+                      disabled={cvActivateMutation.isPending}
+                    >
+                      Jadikan current
+                    </Button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
 

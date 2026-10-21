@@ -88,6 +88,9 @@ jobs:
       - name: Run migrations
         run: bun run migrate
 
+      - name: Master CV versioning test
+        run: RUN_DB_TESTS=1 bun test packages/db/src/versioning.test.ts
+
       - name: Verify database
         run: bun run cli stats
 

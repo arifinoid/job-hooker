@@ -158,12 +158,22 @@ otherwise it falls back to FTS without errors.
 
 ### CV Management
 ```bash
-# Web UI: Settings → Master CV → Upload & Parse
-# Supports PDF/DOCX/JSON/TXT, max 10 MB. Upload creates a new master CV version.
+# Web UI: Settings → Master CV → Upload & Parse / Edit
+# Supports PDF/DOCX/JSON/TXT, max 10 MB. Upload or edit creates a new master CV version.
+# Version history is shown below the edit form; older versions can be made current.
 # After tailoring, download the tailored variant as PDF/DOCX from the Jobs page.
 
 # Parse CV via CLI → master CV + atomic facts
 bun run cli cv parse <file.pdf|docx|json>
+
+# Edit CV aktif → versi baru (fakta atomik dihitung ulang)
+bun run cli cv edit --name="Nama Lengkap" --summary="Backend engineer"
+bun run cli cv edit --skills="TypeScript,Postgres,Redis" --add-skill=Docker
+bun run cli cv edit --json=patch.json
+
+# Riwayat versi + jadikan versi lama sebagai current
+bun run cli cv versions
+bun run cli cv activate 2
 
 # Gap report: CV vs job keywords
 bun run cli cv gap <file.pdf> [--job=<job_id|title>]
@@ -339,6 +349,9 @@ bun run typecheck
 
 # Match quality eval (offline, no DB/LLM)
 bun run eval
+
+# DB integration tests (butuh DATABASE_URL + migrasi)
+RUN_DB_TESTS=1 bun test packages/db/src/versioning.test.ts
 ```
 
 Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,

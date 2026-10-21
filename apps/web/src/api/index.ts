@@ -17,6 +17,9 @@ import type {
   DashboardStats,
   MasterCvSummary,
   CvUploadResult,
+  MasterCvDetail,
+  MasterCvVersion,
+  CvEditPatch,
   MatchFeedback,
   MatchInfo,
 } from '@/types/api'
@@ -38,6 +41,7 @@ instance.interceptors.response.use(
 type ApiClient = {
   get<T>(url: string, config?: AxiosRequestConfig): Promise<T>
   post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+  put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
 }
 
 const api = instance as unknown as ApiClient
@@ -105,6 +109,12 @@ export const ingestApi = {
 
 export const cvApi = {
   current: () => api.get<{ data: MasterCvSummary | null }>('/cv'),
+  detail: () => api.get<{ data: MasterCvDetail | null }>('/cv/current'),
+  versions: () => api.get<{ data: MasterCvVersion[] }>('/cv/versions'),
+  update: (patch: CvEditPatch) =>
+    api.put<{ data: MasterCvDetail }>('/cv/current', patch),
+  activate: (id: string) =>
+    api.post<{ data: { id: string; version: number } }>(`/cv/${id}/activate`),
   upload: async (file: File): Promise<{ data: CvUploadResult }> => {
     const form = new FormData()
     form.append('file', file)

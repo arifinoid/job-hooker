@@ -221,20 +221,85 @@ export async function ensureDefaultUser(sql: Sql, email = "dev@local"): Promise<
   return rows[0]!.id as string;
 }
 
+function parseStoredJson<T>(value: unknown): T {
+  return (typeof value === "string" ? JSON.parse(value) : value) as T;
+}
+
 export async function currentMasterCv(sql: Sql, userId: string): Promise<{
   id: string; version: number; data: MasterCvJson; sourceKind: string;
+  sourcePath: string | null; createdAt: string;
 } | null> {
   const rows = await sql`
-    SELECT id, version, data, source_kind FROM master_cv
+    SELECT id, version, data, source_kind, source_path, created_at FROM master_cv
     WHERE user_id = ${userId} AND is_current LIMIT 1`;
   if (rows.length === 0) return null;
   const row = rows[0]!;
   return {
     id: row.id as string,
     version: Number(row.version),
-    data: row.data as MasterCvJson,
+    data: parseStoredJson<MasterCvJson>(row.data),
     sourceKind: row.source_kind as string,
+    sourcePath: (row.source_path as string | null) ?? null,
+    createdAt: (row.created_at as Date).toISOString(),
   };
+}
+
+export interface MasterCvVersionRow {
+  id: string;
+  version: number;
+  isCurrent: boolean;
+  sourceKind: string;
+  sourcePath: string | null;
+  createdAt: string;
+  facts: number;
+}
+
+export async function listMasterCvVersions(
+  sql: Sql,
+  userId: string,
+): Promise<MasterCvVersionRow[]> {
+  const rows = await sql`
+    SELECT m.id, m.version, m.is_current, m.source_kind, m.source_path, m.created_at,
+           count(f.id)::int AS facts
+    FROM master_cv m
+    LEFT JOIN cv_fact f ON f.master_cv_id = m.id
+    WHERE m.user_id = ${userId}
+    GROUP BY m.id
+    ORDER BY m.version DESC`;
+  return rows.map((row) => ({
+    id: row.id as string,
+    version: Number(row.version),
+    isCurrent: Boolean(row.is_current),
+    sourceKind: row.source_kind as string,
+    sourcePath: (row.source_path as string | null) ?? null,
+    createdAt: (row.created_at as Date).toISOString(),
+    facts: Number(row.facts),
+  }));
+}
+
+/** Jadikan versi lama sebagai current tanpa membuat versi baru. */
+export async function activateMasterCv(
+  sql: Sql,
+  userId: string,
+  masterCvId: string,
+): Promise<{ id: string; version: number } | null> {
+  return sql.begin(async (tx) => {
+    const target = await tx`
+      SELECT id, version FROM master_cv
+      WHERE id = ${masterCvId} AND user_id = ${userId} LIMIT 1`;
+    if (target.length === 0) return null;
+    await tx`
+      UPDATE master_cv SET is_current = false
+      WHERE user_id = ${userId} AND is_current AND id <> ${masterCvId}`;
+    const updated = await tx`
+      UPDATE master_cv SET is_current = true
+      WHERE id = ${masterCvId}
+      RETURNING id, version`;
+    return {
+      id: updated[0]!.id as string,
+      version: Number(updated[0]!.version),
+    };
+  });
 }
 
 /** Bentuk minimal yang selalu ada di kolom `master_cv.data`. */

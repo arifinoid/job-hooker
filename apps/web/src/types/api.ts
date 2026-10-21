@@ -145,6 +145,80 @@ export interface CvUploadResult extends MasterCvSummary {
   warnings: string[]
 }
 
+export interface CvContact {
+  name: string
+  email?: string
+  phone?: string
+  location?: string
+  links: string[]
+}
+
+export interface CvExperience {
+  company: string
+  title: string
+  location?: string
+  start?: string
+  end?: string | null
+  bullets: string[]
+}
+
+export interface CvEducation {
+  institution: string
+  degree?: string
+  field?: string
+  start?: string
+  end?: string
+}
+
+export interface CvProject {
+  name: string
+  description: string
+  links: string[]
+}
+
+export interface CvCertification {
+  name: string
+  issuer?: string
+  date?: string
+}
+
+export interface MasterCvData {
+  contact: CvContact
+  summary?: string
+  experience: CvExperience[]
+  education: CvEducation[]
+  skills: string[]
+  projects: CvProject[]
+  certifications: CvCertification[]
+  meta: { parsedAt: string; parserVersion: string; sourceKind: string }
+}
+
+export interface MasterCvDetail extends MasterCvSummary {
+  sourcePath: string | null
+  createdAt: string
+  data: MasterCvData
+}
+
+export interface MasterCvVersion {
+  id: string
+  version: number
+  isCurrent: boolean
+  sourceKind: string
+  sourcePath: string | null
+  createdAt: string
+  facts: number
+}
+
+export interface CvEditPatch {
+  contact?: Partial<Omit<CvContact, 'links'>> & { links?: string[] }
+  summary?: string | null
+  experience?: CvExperience[]
+  education?: CvEducation[]
+  skills?: string[]
+  projects?: CvProject[]
+  certifications?: CvCertification[]
+}
+
 export interface DashboardStats {
   jobs: number
   applications: Record<string, number>
