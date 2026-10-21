@@ -1,9 +1,9 @@
 /**
- * Tailoring: pilih fakta relevan → (opsional) rapikan dengan LLM → verifikasi → susun CV.
+ * Tailoring: select relevant facts → (optionally) polish with the LLM → verify → assemble the CV.
  *
- * Urutan ini penting: verifier DIPANGGIL SETELAH LLM dan hasilnya mengikat.
- * Selama belum ada API key, `tailorCv` tetap menghasilkan CV yang berguna lewat
- * jalur deterministik (urutan fakta berdasarkan kecocokan keyword) — bukan gagal.
+ * The order matters: the verifier is CALLED AFTER the LLM and its result is binding.
+ * Without an API key, `tailorCv` still produces a useful CV via the
+ * deterministic path (facts ordered by keyword match) — it does not fail.
  */
 import type { CvFact, CoverageReport, Keyword, MasterCv, TailorResult, Violation } from "@jh/core";
 import { complete } from "@jh/llm";
@@ -15,26 +15,26 @@ export * from "./verify.ts";
 function termIn(fact: CvFact, keyword: Keyword): boolean {
   const hay = `${fact.text}`.toLowerCase();
   if (hay.includes(keyword.termNorm)) return true;
-  // Kecocokan pada akar kata (cukup untuk "cache"/"caching").
+  // Match on the word stem (enough for "cache"/"caching").
   const stem = keyword.termNorm.replace(/(ing|ed|es|s)$/i, "");
   return stem.length > 3 && hay.includes(stem);
 }
 
 export interface SelectOptions {
-  /** Berapa bullet per pengalaman yang dipertahankan. */
+  /** How many bullets per experience entry to keep. */
   maxBulletsPerRole?: number;
   maxSkills?: number;
 }
 
 export interface Selection {
   facts: CvFact[];
-  /** id fakta yang dipilih, beserta skor relevansinya (untuk audit FR-TAILOR-4). */
+  /** Ids of the selected facts, with their relevance scores (for FR-TAILOR-4 auditing). */
   scored: { factId: string; score: number; matched: string[] }[];
 }
 
 /**
- * Selector deterministik. Menghasilkan urutan bullet yang paling relevan dengan
- * lowongan, tanpa mengubah isinya sama sekali.
+ * Deterministic selector. Produces the bullet order most relevant to the
+ * job posting, without changing its content at all.
  */
 export function selectFacts(
   facts: CvFact[],
@@ -52,14 +52,14 @@ export function selectFacts(
         score += kw.weight;
       }
     }
-    // Fakta yang mengandung angka sedikit diunggulkan: hasil terukur lebih kuat di CV.
+    // Facts containing numbers rank slightly higher: measured results are stronger in a CV.
     if (fact.numbers.length > 0) score += 0.5;
     return { factId: fact.id, score: Math.round(score * 100) / 100, matched };
   });
 
   const scoreOf = new Map(scored.map((s) => [s.factId, s.score]));
 
-  // Bullet dikelompokkan per peran (provenance.section = "experience[i].bullets").
+  // Bullets are grouped per role (provenance.section = "experience[i].bullets").
   const byRole = new Map<string, CvFact[]>();
   const others: CvFact[] = [];
   for (const fact of facts) {
@@ -89,7 +89,7 @@ export function selectFacts(
   };
 }
 
-/** Bangun MasterCv baru dari fakta terpilih, mempertahankan teks asli persis. */
+/** Build a new MasterCv from the selected facts, preserving the original text exactly. */
 export function rebuildCv(masterCv: MasterCv, selection: Selection): {
   data: MasterCv;
   factMap: Record<string, string>;
@@ -123,12 +123,12 @@ export function rebuildCv(masterCv: MasterCv, selection: Selection): {
 
 export interface TailorOptions extends SelectOptions {
   deps?: LlmDeps;
-  /** true = paksa jalur deterministik walau API key tersedia (untuk uji). */
+  /** true = force the deterministic path even when an API key is available (for tests). */
   deterministicOnly?: boolean;
 }
 
 export interface TailorOutcome extends TailorResult {
-  /** Kenapa jalur deterministik dipakai, bila dipakai. */
+  /** Why the deterministic path was used, when it was. */
   fallbackReason?: string;
   llmUsed: boolean;
 }
@@ -143,8 +143,8 @@ export async function tailorCv(
   const selection = selectFacts(facts, keywords, options);
   const rebuilt = rebuildCv(masterCv, selection);
 
-  // Fakta yang benar-benar "kurang" dilaporkan apa adanya — tidak diisi oleh LLM (FR-ATS-2).
-  const gaps = coverage.items.filter((i) => i.bucket === "kurang").map((i) => i.term);
+  // Facts that are genuinely missing are reported as-is — never filled in by the LLM (FR-ATS-2).
+  const gaps = coverage.items.filter((i) => i.bucket === "missing").map((i) => i.term);
   void gaps;
 
   if (options.deterministicOnly) {
@@ -196,7 +196,7 @@ export async function tailorCv(
 
   const parsed = parseBullets(result.text);
   if (!parsed) {
-    // Respons tidak dapat diparse: 0 perubahan lebih baik daripada menebak.
+    // The response cannot be parsed: 0 changes is better than guessing.
     return {
       data: rebuilt.data,
       factMap: rebuilt.factMap,
@@ -211,7 +211,7 @@ export async function tailorCv(
   const outcome = verifyTailoredCv(candidate, facts);
 
   if (outcome.blocked) {
-    // Hasil LLM dibuang TOTAL. Tidak ada penerapan sebagian — lihat catatan di verify.ts.
+    // The LLM result is DISCARDED ENTIRELY. There is no partial application — see the notes in verify.ts.
     return {
       data: rebuilt.data,
       factMap: rebuilt.factMap,
@@ -238,7 +238,7 @@ function buildPrompt(cv: MasterCv, keywords: Keyword[], coverage: CoverageReport
   return JSON.stringify(
     {
       target_keywords: must,
-      missing: coverage.items.filter((i) => i.bucket === "kurang").map((i) => i.term),
+      missing: coverage.items.filter((i) => i.bucket === "missing").map((i) => i.term),
       experience: cv.experience.map((e, i) => ({ id: `experience[${i}].bullets`, title: e.title, company: e.company, bullets: e.bullets })),
     },
     null,

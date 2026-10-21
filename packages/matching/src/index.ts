@@ -26,7 +26,7 @@ export interface SearchResult {
   remote: boolean | null;
   description: string | null;
   rank: number;
-  /** Cosine similarity bila hybrid search aktif; undefined saat FTS-only. */
+  /** Cosine similarity when hybrid search is active; undefined for FTS-only. */
   similarity?: number;
   source: string | null;
   url: string | null;
@@ -38,7 +38,7 @@ export interface SearchOptions {
   seniority?: string[];
   remote?: boolean;
   location?: string;
-  /** Disuntik untuk test; bila undefined, query di-embed otomatis bila tersedia. */
+  /** Injected for tests; when undefined, the query is embedded automatically if available. */
   queryEmbedding?: number[] | null;
 }
 
@@ -173,7 +173,7 @@ function toMatchInfo(row: MatchRow): MatchInfo {
   };
 }
 
-/** Ambil job + keyword tersimpan sekaligus; fallback ekstraksi bila enrich belum jalan. */
+/** Load job + stored keywords at once; fall back to extraction if enrichment has not run. */
 async function loadMatchJobs(sql: Sql, jobIds: string[]): Promise<Map<string, MatchJobRow>> {
   if (jobIds.length === 0) return new Map();
   const rows = await sql`
@@ -238,7 +238,7 @@ async function scoreAndSave(
   return { match: toMatchInfo(row), coverage: scored.coverage };
 }
 
-/** Hitung + simpan match untuk satu lowongan; dipakai feedback, apply, dan tailor. */
+/** Compute + persist the match for one job; used by feedback, apply, and tailor. */
 export async function scoreMatchForJob(
   sql: Sql,
   userId: string,
@@ -263,7 +263,7 @@ export async function setMatchFeedback(
   return updated ? toMatchInfo(updated) : match;
 }
 
-/** Ambil match yang sudah ada, atau hitung baru. */
+/** Get an existing match, or compute a new one. */
 export async function ensureMatchForJob(
   sql: Sql,
   userId: string,

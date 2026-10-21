@@ -1,6 +1,6 @@
 /**
  * Greenhouse board API.
- * Skema terverifikasi: `jobs[]` dengan `id`, `title`, `absolute_url`, `location.name`,
+ * Verified schema: `jobs[]` with `id`, `title`, `absolute_url`, `location.name`,
  * `updated_at`, `company_name`, `content` (HTML).
  */
 import type { JobQuery, RawJob } from "@jh/core";
@@ -26,14 +26,14 @@ export function greenhouse(tokens: string[]): Connector {
         const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(token)}/jobs?content=true`;
         const res = await ctx.fetch({ url, headers: { accept: "application/json" } });
         if (res.status !== 200) {
-          ctx.log(`greenhouse/${token}: HTTP ${res.status} — dilewati`, { status: res.status });
+          ctx.log(`greenhouse/${token}: HTTP ${res.status} — skipped`, { status: res.status });
           continue;
         }
         let payload: { jobs?: GhJob[] };
         try {
           payload = JSON.parse(res.body) as { jobs?: GhJob[] };
         } catch {
-          ctx.log(`greenhouse/${token}: respons bukan JSON — dilewati`);
+          ctx.log(`greenhouse/${token}: response is not JSON — skipped`);
           continue;
         }
         for (const job of payload.jobs ?? []) {

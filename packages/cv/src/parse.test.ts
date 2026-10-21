@@ -19,9 +19,9 @@ function emptyCv(summary?: string): MasterCv {
 
 function bucket(report: CoverageReport, kws: Keyword[], term: string): CoverageBucket {
   const kw = kws.find((k) => k.termNorm === term);
-  if (!kw) throw new Error(`keyword ${term} tidak ada di hasil ekstraksi`);
+  if (!kw) throw new Error(`keyword ${term} is not in the extraction result`);
   const item = report.items.find((i) => i.term === kw.term);
-  if (!item) throw new Error(`keyword ${term} tidak ada di gap report`);
+  if (!item) throw new Error(`keyword ${term} is not in the gap report`);
   return item.bucket;
 }
 
@@ -31,23 +31,25 @@ async function sampleCv() {
   return { doc, result: parseCv(doc.text, doc.kind) };
 }
 
-describe("ekstraksi PDF", () => {
-  test("mempertahankan batas baris, bukan meratakan jadi satu baris", async () => {
+describe("PDF extraction", () => {
+  test("preserves line boundaries instead of flattening into one line", async () => {
     const { doc } = await sampleCv();
     const lines = doc.text.split("\n").filter((l) => l.trim());
-    // Bug nyata: { mergePages: true } membuat ini 1 baris dan section hilang.
+    // Real bug: { mergePages: true } makes this 1 line and loses the sections.
     expect(lines.length).toBeGreaterThan(10);
     expect(lines[0]!.trim()).toBe("Jane Doe");
     expect(lines).toContain("SUMMARY");
   });
 
-  test("menolak format tak dikenal dengan pesan yang menyebut format didukung", async () => {
-    await expect(extractDocument(new Uint8Array([1, 2, 3]), "cv.rtf")).rejects.toThrow(/tidak didukung/);
+  test("rejects an unknown format with a message naming the supported formats", async () => {
+    await expect(extractDocument(new Uint8Array([1, 2, 3]), "cv.rtf")).rejects.toThrow(
+      /Unsupported format/,
+    );
   });
 });
 
-describe("parser CV", () => {
-  test("memisahkan kontak, pengalaman, pendidikan, dan skill", async () => {
+describe("CV parser", () => {
+  test("separates contact, experience, education, and skills", async () => {
     const { result } = await sampleCv();
     expect(result.parseable).toBe(true);
     expect(result.masterCv.contact.name).toBe("Jane Doe");
@@ -58,7 +60,7 @@ describe("parser CV", () => {
     expect(result.masterCv.skills).toContain("Kubernetes");
   });
 
-  test("mengubah rentang tanggal menjadi ISO bulan; 'Present' jadi null", async () => {
+  test("converts date ranges to ISO months; 'Present' becomes null", async () => {
     const { result } = await sampleCv();
     const [acme, globex] = result.masterCv.experience;
     expect(acme!.start).toBe("2021-01");
@@ -67,7 +69,7 @@ describe("parser CV", () => {
     expect(globex!.end).toBe("2021-01");
   });
 
-  test("menautkan bullet ke pengalaman pemiliknya, bukan menumpuknya", async () => {
+  test("attaches bullets to their owning experience instead of piling them up", async () => {
     const { result } = await sampleCv();
     const [acme, globex] = result.masterCv.experience;
     expect(acme!.bullets).toHaveLength(2);
@@ -75,7 +77,7 @@ describe("parser CV", () => {
     expect(acme!.bullets[0]).toContain("Kubernetes");
   });
 
-  test("layout PDF multi-baris: semua pengalaman & pendidikan terdeteksi", () => {
+  test("multi-line PDF layout: all experience & education detected", () => {
     const text = `Rohmad Arifin
 +6281318414457
 rohmad @example.com
@@ -152,7 +154,7 @@ Malang, Indonesia | September 2011 – April 2016
     expect(bullets).toContain("Managed developer tools.");
   });
 
-  test("baris kosong antar hasil ekstraksi PDF tidak memutus header multi-baris", () => {
+  test("blank lines between PDF extraction results do not break multi-line headers", () => {
     const text = `Rohmad Arifin
 rohmadarifin007 @gmail.com
 
@@ -190,7 +192,7 @@ September 2011 – April 2016 | Malang, Indonesia
     expect(result.masterCv.education[0]!.field).toContain("Applied Science");
   });
 
-  test("pendidikan dengan tanggal di atas nama institusi tetap terbaca", () => {
+  test("education with the date above the institution name is still read", () => {
     const text = `Budi
 budi@example.com
 
@@ -209,14 +211,14 @@ Universitas Brawijaya
     expect(result.masterCv.education[0]!.end).toBe("2016-04");
   });
 
-  test("parseable=false bila dokumen tak terbaca — lebih baik menolak daripada menebak", () => {
+  test("parseable=false for an unreadable document — refusing is better than guessing", () => {
     const result = parseCv("gambar hasil scan tanpa teks", "pdf");
     expect(result.parseable).toBe(false);
     expect(result.warnings.length).toBeGreaterThan(0);
     expect(result.masterCv.experience).toHaveLength(0);
   });
 
-  test("JSON Resume dipakai apa adanya tanpa menebak", () => {
+  test("JSON Resume is used as-is without guessing", () => {
     const json = JSON.stringify({
       basics: { name: "Budi", email: "b@x.id", profiles: [{ url: "https://github.com/budi" }] },
       work: [{ name: "Tokopedia", position: "SWE", startDate: "2020-02", highlights: ["Skala 1M rpm"] }],
@@ -229,14 +231,14 @@ Universitas Brawijaya
     expect(result.masterCv.skills).toEqual(["Go", "gRPC"]);
   });
 
-  test("JSON rusak → tidak parseable, bukan lempar", () => {
+  test("broken JSON → not parseable, no throw", () => {
     const result = parseCv("{bukan json", "json_resume");
     expect(result.parseable).toBe(false);
   });
 });
 
-describe("fakta atomik", () => {
-  test("setiap bullet jadi satu fakta dengan angka & entitas terekstrak", async () => {
+describe("atomic facts", () => {
+  test("each bullet becomes one fact with numbers & entities extracted", async () => {
     const { result } = await sampleCv();
     const facts = extractFacts(result.masterCv, "pdf");
     const bullets = facts.filter((f) => f.kind === "bullet" && f.text.includes("Kubernetes"));
@@ -248,7 +250,7 @@ describe("fakta atomik", () => {
 });
 
 describe("keyword engine", () => {
-  test("membuang sisa markup agar tidak jadi keyword palsu", () => {
+  test("drops leftover markup so it does not become a false keyword", () => {
     const dirty = '<div data-aria-level="2" class="x">We need <b>Kubernetes</b> and <b>Kubernetes</b> and <b>Kubernetes</b></div>';
     const kws = extractKeywords(dirty, { title: "Platform Engineer" });
     const terms = kws.map((k) => k.termNorm);
@@ -256,33 +258,33 @@ describe("keyword engine", () => {
     expect(terms.some((t) => t.includes("aria") || t.includes("=") || t.startsWith("data-"))).toBe(false);
   });
 
-  test("kata di judul lowongan masuk bucket must meski hanya muncul sekali", () => {
+  test("a word in the job title lands in the must bucket even when it appears once", () => {
     const kws = extractKeywords("Kami mencari orang untuk mengurus platform.", { title: "Platform Engineer" });
     const platform = kws.find((k) => k.termNorm === "platform");
     expect(platform?.kind).toBe("must");
     expect(platform?.weight).toBe(3);
   });
 
-  test("menyaring stopword", () => {
+  test("filters stopwords", () => {
     const kws = extractKeywords("the and for with you our dan yang untuk", {});
     expect(kws).toHaveLength(0);
   });
 
-  test("sanitizeDescription membersihkan atribut", () => {
+  test("sanitizeDescription cleans attributes", () => {
     expect(sanitizeDescription('<a href="x" data-y="1">Halo</a>')).toBe("Halo");
   });
 });
 
 describe("gap report", () => {
-  test("liter selalu menang atas akar kata; akar kata jadi 'lemah'", () => {
+  test("literal always wins over the root word; a root word becomes 'weak'", () => {
     const cv = emptyCv("Caching layer");
     const kws = extractKeywords("kubernetes caching", {});
     const report = buildCoverageReport(cv, kws);
-    expect(bucket(report, kws, "caching")).toBe("cukup");
-    expect(bucket(report, kws, "kubernetes")).toBe("kurang");
+    expect(bucket(report, kws, "caching")).toBe("covered");
+    expect(bucket(report, kws, "kubernetes")).toBe("missing");
   });
 
-  test("skor 0 bila semua kurang, dan tidak error saat daftar keyword kosong", () => {
+  test("score is 0 when everything is 'missing', and no error on an empty keyword list", () => {
     const empty = emptyCv();
     const report = buildCoverageReport(empty, extractKeywords("kubernetes", {}));
     expect(report.score).toBe(0);
@@ -291,8 +293,8 @@ describe("gap report", () => {
   });
 });
 
-describe("linter parseability", () => {
-  test("menandai error bila email/nama tidak ada", async () => {
+describe("parseability linter", () => {
+  test("flags an error when email/name is missing", async () => {
     const { result } = await sampleCv();
     const broken = { ...result.masterCv, contact: { name: "", links: [] } };
     const findings = lintCv(broken, "teks biasa");
@@ -300,7 +302,7 @@ describe("linter parseability", () => {
     expect(findings.map((f) => f.code)).toContain("NO_EMAIL");
   });
 
-  test("CV sampel lolos tanpa error", async () => {
+  test("the sample CV passes with no errors", async () => {
     const { result, doc } = await sampleCv();
     const errors = lintCv(result.masterCv, doc.text).filter((f) => f.severity === "error");
     expect(errors).toHaveLength(0);

@@ -1,6 +1,6 @@
 /**
- * Normalisasi teks + hashing. Dipakai semua connector agar konsisten,
- * jadi ini nama domain yang stabil (bukan helper sekali pakai).
+ * Text normalization + hashing. Used by every connector for consistency,
+ * so these are stable domain names (not one-off helpers).
  */
 import type { RawJob, NormalizedJob, Seniority } from "./types.ts";
 
@@ -13,7 +13,7 @@ const SENIORITY_RULES: { pattern: RegExp; level: Seniority }[] = [
   { pattern: /\b(senior|sr\.?|sde\s?(3|4)|iii)\b/i, level: "senior" },
 ];
 
-/** Nama perusahaan dari teks mentah; "Michael Page logo" → "michael page". */
+/** Company name from raw text; "Michael Page logo" → "michael page". */
 export function normalizeCompany(value: string | undefined): string {
   if (!value) return "";
   return value
@@ -26,13 +26,13 @@ export function normalizeCompany(value: string | undefined): string {
 export function normalizeTitle(value: string): string {
   return value
     .toLowerCase()
-    .replace(/\([^)]*\)/g, " ") // buang "(m/f/d)", "(remote)"
+    .replace(/\([^)]*\)/g, " ") // drop "(m/f/d)", "(remote)"
     .replace(/\b(h\/f|m\/f\/d|m\/w\/d|f\/m\/d)\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 
-/** "Dubai, UAE" dan "Dubai" harus cocok saat dedupe → ambil segmen pertama. */
+/** "Dubai, UAE" and "Dubai" must match during dedupe → take the first segment. */
 export function normalizeLocation(value: string | undefined): string {
   if (!value) return "";
   const firstSegment = value.split(",")[0] ?? "";
@@ -43,7 +43,7 @@ export function normalizeLocation(value: string | undefined): string {
     .trim();
 }
 
-/** Seniority dari judul; sumber boleh menimpa dengan nilai yang lebih akurat. */
+/** Seniority from the title; the source may override it with a more accurate value. */
 export function inferSeniority(title: string): Seniority | undefined {
   for (const rule of SENIORITY_RULES) {
     if (rule.pattern.test(title)) return rule.level;
@@ -51,7 +51,7 @@ export function inferSeniority(title: string): Seniority | undefined {
   return undefined;
 }
 
-/** Map label level karier mentah (mis. Bayt "Management") → Seniority. */
+/** Map a raw career-level label (e.g. Bayt "Management") → Seniority. */
 export function mapCareerLevel(label: string | undefined): Seniority | undefined {
   if (!label) return undefined;
   const value = label.toLowerCase();
@@ -62,7 +62,7 @@ export function mapCareerLevel(label: string | undefined): Seniority | undefined
   return undefined;
 }
 
-/** Teks deskripsi dinormalkan agar hash stabil terhadap perbedaan whitespace. */
+/** Normalize description text so the hash stays stable across whitespace differences. */
 export function descriptionHash(description: string | undefined): string {
   const normalized = (description ?? "")
     .replace(/<[^>]+>/g, " ")
@@ -78,7 +78,7 @@ const HTML_ENTITIES: Record<string, string> = {
   "#39": "'", "#x27": "'", "#x2F": "/", "#47": "/",
 };
 
-/** HTML → teks polos. Dipakai connector (Greenhouse mengirim konten ter-escape) dan renderer. */
+/** HTML → plain text. Used by connectors (Greenhouse sends escaped content) and the renderer. */
 export function htmlToText(html: string | undefined): string {
   if (!html) return "";
   return html
@@ -94,12 +94,13 @@ export function htmlToText(html: string | undefined): string {
 }
 
 /**
- * Kunci dedupe lintas sumber (FR-JOB-3).
- * Sengaja TIDAK memakai deskripsi: dua board sering memotong deskripsi berbeda
- * untuk lowongan yang sama, sedangkan perusahaan+judul+lokasi stabil.
- * Presisi diutamakan (AC2): judul mirip di perusahaan berbeda TIDAK dianggap sama.
- * Bila perusahaan tidak diketahui, kunci dibuat unik per sumber+id — kalau tidak,
- * semua lowongan tanpa nama perusahaan dengan judul sama akan tergabung keliru.
+ * Cross-source dedupe key (FR-JOB-3).
+ * Deliberately does NOT use the description: two boards often truncate the same
+ * job differently, while company+title+location stay stable.
+ * Precision comes first (AC2): similar titles at different companies are NOT
+ * considered equal. When the company is unknown, the key is made unique per
+ * source+id — otherwise all company-less jobs with the same title would be
+ * merged incorrectly.
  */
 export function dedupeKey(
   companyNorm: string,

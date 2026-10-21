@@ -10,7 +10,7 @@ const config: EmbedConfig = {
 };
 
 describe("embed", () => {
-  it("mengirim batch ke /embeddings dan mengurutkan hasil sesuai index", async () => {
+  it("sends a batch to /embeddings and sorts the results by index", async () => {
     let request: { url: string; body: Record<string, unknown> } | null = null;
     const fetchImpl = async (url: string, init: RequestInit) => {
       request = { url, body: JSON.parse(String(init.body)) as Record<string, unknown> };
@@ -44,7 +44,7 @@ describe("embed", () => {
     });
   });
 
-  it("bisa dimatikan untuk provider chat-only", async () => {
+  it("can be disabled for chat-only providers", async () => {
     let called = false;
     const result = await embed(["backend"], {
       config: { ...config, enabled: false },
@@ -60,7 +60,7 @@ describe("embed", () => {
     expect(called).toBe(false);
   });
 
-  it("tidak memanggil provider tanpa API key", async () => {
+  it("does not call the provider without an API key", async () => {
     let called = false;
     const result = await embed(["backend"], {
       config: { ...config, apiKey: undefined },
@@ -76,7 +76,7 @@ describe("embed", () => {
     expect(called).toBe(false);
   });
 
-  it("menolak vektor dengan dimensi salah", async () => {
+  it("rejects vectors with the wrong dimension", async () => {
     const result = await embed(["backend"], {
       config,
       fetchImpl: async () =>
@@ -90,7 +90,7 @@ describe("embed", () => {
     expect(result.reason).toBe("bad_response");
   });
 
-  it("mengirim task retrieval Jina untuk query/passage", async () => {
+  it("sends the Jina retrieval task for query/passage", async () => {
     const tasks: unknown[] = [];
     const fetchImpl = async (_url: string, init: RequestInit) => {
       tasks.push((JSON.parse(String(init.body)) as Record<string, unknown>).task);
@@ -108,7 +108,7 @@ describe("embed", () => {
 });
 
 describe("embedConfigFromEnv", () => {
-  it("memakai kredensial embedding terpisah dari chat", () => {
+  it("uses embedding credentials separate from chat", () => {
     const cfg = embedConfigFromEnv({
       LLM_API_KEY: "nvapi-chat",
       LLM_BASE_URL: "https://integrate.api.nvidia.com/v1",
@@ -126,7 +126,7 @@ describe("embedConfigFromEnv", () => {
     expect(cfg.enabled).toBe(true);
   });
 
-  it("key embedding kosong tidak fallback ke key chat", () => {
+  it("an empty embedding key does not fall back to the chat key", () => {
     const cfg = embedConfigFromEnv({
       LLM_API_KEY: "nvapi-chat",
       LLM_EMBED_API_KEY: "",
@@ -135,7 +135,7 @@ describe("embedConfigFromEnv", () => {
     expect(cfg.apiKey).toBeUndefined();
   });
 
-  it("fallback ke kredensial chat untuk config lama", () => {
+  it("falls back to chat credentials for a legacy config", () => {
     const cfg = embedConfigFromEnv({
       LLM_API_KEY: "legacy-key",
       LLM_BASE_URL: "https://legacy.test/v1",

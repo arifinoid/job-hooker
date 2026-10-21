@@ -1,9 +1,9 @@
 /**
- * Klien LLM dengan cache di Postgres (tech spec §8).
+ * LLM client with a Postgres cache (tech spec §8).
  *
- * KENYATAAN PENTING: aplikasi ini harus tetap berfungsi TANPA API key LLM.
- * Karena itu `complete()` TIDAK pernah melempar saat provider tak tersedia —
- * ia mengembalikan `{ ok: false }`, dan pemanggil WAJIB punya jalur deterministik.
+ * KEY FACT: this app must keep working WITHOUT an LLM API key.
+ * Therefore `complete()` NEVER throws when the provider is unavailable —
+ * it returns `{ ok: false }`, and the caller MUST have a deterministic path.
  */
 import { createHash } from "node:crypto";
 import type { Sql } from "@jh/db";
@@ -15,7 +15,7 @@ export interface LlmMessage {
 
 export interface LlmRequest {
   messages: LlmMessage[];
-  /** Nama tugas, ikut jadi bagian kunci cache: prompt sama untuk tugas beda tidak boleh bertabrakan. */
+  /** Task name, also part of the cache key: the same prompt for different tasks must not collide. */
   task: string;
   model?: string;
   temperature?: number;
@@ -49,7 +49,7 @@ export interface LlmConfig {
 export function llmConfigFromEnv(env: Record<string, string | undefined> = process.env): LlmConfig {
   return {
     apiKey: env.LLM_API_KEY ?? env.OPENAI_API_KEY,
-    // Default ke endpoint OpenAI-compatible; cukup untuk Ollama/vLLM/OpenRouter.
+    // Default to the OpenAI-compatible endpoint; good enough for Ollama/vLLM/OpenRouter.
     baseUrl: env.LLM_BASE_URL ?? "https://api.openai.com/v1",
     model: env.LLM_MODEL ?? "gpt-4o-mini",
     timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 60_000),
@@ -62,17 +62,17 @@ export interface EmbedConfig {
   model: string;
   dimensions: number;
   timeoutMs: number;
-  /** false = jangan panggil endpoint embeddings (provider chat-only). */
+  /** false = do not call the embeddings endpoint (provider is chat-only). */
   enabled?: boolean;
 }
 
-/** Dimensi default harus sama dengan `vector(768)` di migrasi 0002. */
+/** The default dimension must match `vector(768)` in migration 0002. */
 export const DEFAULT_EMBED_DIMENSIONS = 768;
 
 export function embedConfigFromEnv(env: Record<string, string | undefined> = process.env): EmbedConfig {
   const dimensions = Number(env.LLM_EMBED_DIMENSIONS ?? DEFAULT_EMBED_DIMENSIONS);
-  // Embedding boleh punya provider sendiri (mis. chat Nemotron + embedding Jina).
-  // Key embedding yang eksplisit kosong TIDAK boleh fallback ke key chat.
+  // Embeddings may use their own provider (e.g. Nemotron for chat + Jina for embeddings).
+  // An explicitly empty embedding key must NOT fall back to the chat key.
   const separateKey = env.LLM_EMBED_API_KEY?.trim();
   return {
     apiKey:
@@ -94,7 +94,7 @@ export function embedConfigFromEnv(env: Record<string, string | undefined> = pro
 export interface EmbedSuccess {
   ok: true;
   vectors: number[][];
-  /** Paralel dengan `vectors`: true bila diambil dari `llm_cache`. */
+  /** Parallel to `vectors`: true when taken from `llm_cache`. */
   cached: boolean[];
   model: string;
   usage?: { promptTokens?: number };
@@ -111,7 +111,7 @@ export type EmbedResult =
 export interface EmbedDeps {
   sql?: Sql;
   config?: EmbedConfig;
-  /** Jina membedakan embedding query vs passage; provider lain mengabaikannya. */
+  /** Jina distinguishes query vs passage embeddings; other providers ignore it. */
   inputType?: "query" | "passage";
   fetchImpl?: (input: string, init: RequestInit) => Promise<Response>;
 }
@@ -132,9 +132,9 @@ function jinaTask(inputType: "query" | "passage" | undefined): string | undefine
 }
 
 /**
- * Embedding batch lewat endpoint OpenAI-compatible `/embeddings`.
- * Seperti `complete()`, fungsi ini tidak melempar saat provider tidak tersedia;
- * pemanggil harus fallback ke FTS/deterministik.
+ * Batch embeddings via the OpenAI-compatible `/embeddings` endpoint.
+ * Like `complete()`, this function does not throw when the provider is unavailable;
+ * the caller must fall back to FTS/deterministic search.
  */
 export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<EmbedResult> {
   if (texts.length === 0) {
@@ -146,7 +146,7 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
     return {
       ok: false,
       reason: "disabled",
-      detail: "LLM_EMBED_ENABLED=0 — embedding tidak dipanggil.",
+      detail: "LLM_EMBED_ENABLED=0 — embeddings are not called.",
     };
   }
   const model = config.model;
@@ -182,7 +182,7 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
     return {
       ok: false,
       reason: "no_api_key",
-      detail: "LLM_EMBED_API_KEY/LLM_API_KEY tidak diset — embedding dilewati, search memakai FTS.",
+      detail: "LLM_EMBED_API_KEY/LLM_API_KEY is not set — embeddings are skipped, search uses FTS.",
     };
   }
 
@@ -200,7 +200,7 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
         model,
         input: missingIndices.map((i) => texts[i]!),
         dimensions: config.dimensions,
-        // `task` hanya dipahami Jina; OpenAI-compatible lain bisa menolak field asing.
+        // `task` is only understood by Jina; other OpenAI-compatible providers may reject unknown fields.
         ...(config.baseUrl.includes("api.jina.ai") && deps.inputType
           ? { task: jinaTask(deps.inputType) }
           : {}),
@@ -220,7 +220,7 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
       usage?: { prompt_tokens?: number };
     };
     if (!Array.isArray(payload.data) || payload.data.length !== missingIndices.length) {
-      return { ok: false, reason: "bad_response", detail: "respons embeddings tidak lengkap" };
+      return { ok: false, reason: "bad_response", detail: "embeddings response is incomplete" };
     }
 
     const fresh = [...payload.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
@@ -231,7 +231,7 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
         return {
           ok: false,
           reason: "bad_response",
-          detail: `vektor harus array ${config.dimensions} angka`,
+          detail: `vector must be an array of ${config.dimensions} numbers`,
         };
       }
       freshVectors.push(vector as number[]);
@@ -279,8 +279,8 @@ export function cacheKey(request: LlmRequest, model: string): string {
 export interface LlmDeps {
   sql?: Sql;
   config?: LlmConfig;
-  /** Disuntik di test supaya tidak menyentuh jaringan. Sengaja bukan `typeof fetch`
-   * (Bun menambahkan properti `preconnect` yang tidak relevan di sini). */
+  /** Injected in tests so the network is never touched. Deliberately not `typeof fetch`
+   * (Bun adds a `preconnect` property that is irrelevant here). */
   fetchImpl?: (input: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -303,7 +303,7 @@ export async function complete(request: LlmRequest, deps: LlmDeps = {}): Promise
     return {
       ok: false,
       reason: "no_api_key",
-      detail: "LLM_API_KEY/OPENAI_API_KEY tidak diset — jalur deterministik akan dipakai.",
+      detail: "LLM_API_KEY/OPENAI_API_KEY is not set — the deterministic path will be used.",
     };
   }
 
@@ -337,7 +337,7 @@ export async function complete(request: LlmRequest, deps: LlmDeps = {}): Promise
     };
     const text = payload.choices?.[0]?.message?.content;
     if (typeof text !== "string" || text.length === 0) {
-      return { ok: false, reason: "bad_response", detail: "respons tidak memuat choices[0].message.content" };
+      return { ok: false, reason: "bad_response", detail: "response does not contain choices[0].message.content" };
     }
     if (deps.sql) {
       await deps.sql`
@@ -366,7 +366,7 @@ export async function complete(request: LlmRequest, deps: LlmDeps = {}): Promise
   }
 }
 
-/** Ambil objek JSON dari respons LLM, toleran terhadap pagar ```json. */
+/** Extract a JSON object from an LLM response, tolerating ```json fences. */
 export function parseJsonResponse<T>(text: string): T | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
   const body = fenced?.[1] ?? text;

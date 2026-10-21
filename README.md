@@ -73,6 +73,16 @@ REDIS_URL=redis://localhost:6379
 # curl-impersonate (REQUIRED for Bayt)
 CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 
+# API security
+# Token required for all POST/PUT/PATCH/DELETE /api/* (Bearer or X-API-Token)
+API_TOKEN=
+# Local dev only: 1 = mutation auth disabled. Public deploy: 0 + API_TOKEN.
+AUTH_DISABLED=1
+# Allowed cross-origin origins, comma separated. Empty = same-origin only.
+CORS_ORIGINS=http://localhost:5173
+RATE_LIMIT_MAX=120
+RATE_LIMIT_WINDOW_MS=60000
+
 # Job board tokens (optional - connector skipped if empty)
 GREENHOUSE_TOKENS=figma,stripe
 ASHBY_ORGS=ramp
@@ -166,12 +176,12 @@ otherwise it falls back to FTS without errors.
 # Parse CV via CLI → master CV + atomic facts
 bun run cli cv parse <file.pdf|docx|json>
 
-# Edit CV aktif → versi baru (fakta atomik dihitung ulang)
+# Edit the active CV → saves a new version (atomic facts are recomputed)
 bun run cli cv edit --name="Nama Lengkap" --summary="Backend engineer"
 bun run cli cv edit --skills="TypeScript,Postgres,Redis" --add-skill=Docker
 bun run cli cv edit --json=patch.json
 
-# Riwayat versi + jadikan versi lama sebagai current
+# Version history + promote an older version to current
 bun run cli cv versions
 bun run cli cv activate 2
 
@@ -185,7 +195,7 @@ bun run cli tailor <job_id|title_fragment> [options]
   --no-llm                   # Deterministic only (no LLM)
   --bullets=<n>              # Max bullets per role
 
-# Output: coverage score, buckets (cukup/lemah/kurang), violations, cv_variant UUID
+# Output: coverage score, buckets (covered/weak/missing), violations, cv_variant UUID
 ```
 
 ### Rendering
@@ -332,6 +342,38 @@ docker compose exec redis redis-cli ping
 
 ---
 
+## API security
+
+Every mutating request (`POST`/`PUT`/`PATCH`/`DELETE`) on `/api/*` must carry a
+token. For local dev, set `AUTH_DISABLED=1` (the `docker-compose.yml` default).
+For a deployment, set `AUTH_DISABLED=0` and provide `API_TOKEN`:
+
+```bash
+curl -X POST http://localhost:3000/api/tailor \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"jobId":"<uuid>"}'
+```
+
+CORS only sends headers for the origins in `CORS_ORIGINS`. The default rate
+limit is 120 requests/minute per IP; tune it with `RATE_LIMIT_MAX` and
+`RATE_LIMIT_WINDOW_MS`. CV uploads are capped at 10 MB and the file name is
+sanitized before it reaches the logs or the database.
+
+---
+
+## Localization
+
+The web UI is currently English only. A lightweight i18n plan (English +
+Indonesian catalogs, plus stable API error codes) is tracked as **JH-046** in
+[`docs/04-roadmap.md`](docs/04-roadmap.md) and is deliberately deferred: English
+stays the source of truth and the fallback locale.
+
+Note: the CV/job parser, keyword stopwords, and fixtures are intentionally
+multilingual — that is data, not UI.
+
+---
+
 ## Testing
 
 ```bash
@@ -351,14 +393,15 @@ bun run typecheck
 bun run eval
 
 # DB integration tests (butuh DATABASE_URL + migrasi)
-RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
+API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
+  RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
 ```
 
 Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **89 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **91 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 
@@ -379,7 +422,7 @@ Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`
 
 ## Troubleshooting
 
-### "CURL_IMPERSONATE_DIR tidak diset"
+### "CURL_IMPERSONATE_DIR is not set"
 ```bash
 export CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 # Verify:

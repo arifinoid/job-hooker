@@ -95,15 +95,15 @@ function scoreSeniority(
   if (!cvLevel || !jobLevel) {
     return {
       value: 0.6,
-      reason: "Seniority tidak terdeteksi di CV atau lowongan — skor netral.",
+      reason: "Seniority not detected in the CV or job — neutral score.",
     };
   }
   const distance = Math.abs(SENIORITY_RANK[cvLevel] - SENIORITY_RANK[jobLevel]);
   const value = Math.max(0, 1 - distance * 0.25);
-  const label = distance === 0 ? "cocok" : `selisih ${distance} level`;
+  const label = distance === 0 ? "match" : `${distance} level gap`;
   return {
     value,
-    reason: `Seniority: CV ${cvLevel}, lowongan ${jobLevel} — ${label}.`,
+    reason: `Seniority: CV ${cvLevel}, job ${jobLevel} — ${label}.`,
   };
 }
 
@@ -139,14 +139,14 @@ function scoreLocation(
 ): { value: number; reason: string } {
   const location = job.location?.trim() ?? "";
   if (job.remote === true || /\b(remote|anywhere|worldwide)\b/i.test(location)) {
-    return { value: 1, reason: "Lowongan remote — cocok." };
+    return { value: 1, reason: "Remote job — match." };
   }
 
   const userLocation = cvLocation(masterCv);
   if (!userLocation || !location) {
     return {
       value: 0.5,
-      reason: "Lokasi CV atau lowongan tidak tersedia — skor netral.",
+      reason: "CV or job location unavailable — neutral score.",
     };
   }
 
@@ -156,12 +156,12 @@ function scoreLocation(
   if (overlap) {
     return {
       value: 1,
-      reason: `Lokasi cocok: CV ${userLocation}, lowongan ${location}.`,
+      reason: `Location match: CV ${userLocation}, job ${location}.`,
     };
   }
   return {
     value: 0.2,
-    reason: `Lokasi berbeda: CV ${userLocation}, lowongan ${location}.`,
+    reason: `Location mismatch: CV ${userLocation}, job ${location}.`,
   };
 }
 
@@ -172,15 +172,15 @@ function scoreRecency(
   const raw = job.postedAt ?? job.firstSeenAt;
   const date = raw ? new Date(raw) : null;
   if (!date || Number.isNaN(date.getTime())) {
-    return { value: 0.5, reason: "Tanggal lowongan tidak tersedia — skor netral." };
+    return { value: 0.5, reason: "Job date unavailable — neutral score." };
   }
 
   const days = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 86_400_000));
-  if (days <= 7) return { value: 1, reason: `Lowongan baru (${days} hari).` };
-  if (days <= 30) return { value: 0.8, reason: `Lowongan berumur ${days} hari.` };
-  if (days <= 60) return { value: 0.6, reason: `Lowongan berumur ${days} hari.` };
-  if (days <= 90) return { value: 0.4, reason: `Lowongan berumur ${days} hari.` };
-  return { value: 0.2, reason: `Lowongan sudah lama (${days} hari).` };
+  if (days <= 7) return { value: 1, reason: `New job (${days} days).` };
+  if (days <= 30) return { value: 0.8, reason: `Job is ${days} days old.` };
+  if (days <= 60) return { value: 0.6, reason: `Job is ${days} days old.` };
+  if (days <= 90) return { value: 0.4, reason: `Job is ${days} days old.` };
+  return { value: 0.2, reason: `Job is old (${days} days).` };
 }
 
 function round2(value: number): number {
@@ -192,17 +192,17 @@ export function scoreMatch(input: MatchScoreInput): MatchScoreResult {
   const skill = input.keywords.length > 0 ? coverage.score : 0.5;
   const skillReason =
     input.keywords.length === 0
-      ? "Keyword lowongan tidak tersedia — skor skill netral."
+      ? "Job keywords unavailable — neutral skill score."
       : (() => {
           const missing = coverage.items
-            .filter((item) => item.bucket === "kurang")
+            .filter((item) => item.bucket === "missing")
             .sort((a, b) => b.weight - a.weight)
             .slice(0, 6)
             .map((item) => item.term);
           const base =
-            `Keyword: ${Math.round(coverage.score * 100)}% cocok ` +
+            `Keyword: ${Math.round(coverage.score * 100)}% match ` +
             `(must-have ${Math.round(coverage.mustHaveScore * 100)}%).`;
-          return missing.length > 0 ? `${base} Kekurangan: ${missing.join(", ")}.` : base;
+          return missing.length > 0 ? `${base} Missing: ${missing.join(", ")}.` : base;
         })();
 
   const seniority = scoreSeniority(input.masterCv, input.job);

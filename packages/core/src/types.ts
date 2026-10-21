@@ -1,7 +1,7 @@
 /**
- * Domain types. Sumber kebenaran: docs/02-tech-spec.md §4.
- * Aturan: package lain boleh mengimpor dari sini; file ini TIDAK mengimpor apa pun
- * dari package lain (menjaga `core` bebas dependensi).
+ * Domain types. Source of truth: docs/02-tech-spec.md §4.
+ * Rule: other packages may import from here; this file does NOT import anything
+ * from other packages (keeping `core` dependency-free).
  */
 
 // ---------- CV ----------
@@ -18,7 +18,7 @@ export interface Experience {
   title: string;
   location?: string;
   start?: string;
-  /** null = masih berjalan (present) */
+  /** null = still ongoing (present) */
   end?: string | null;
   bullets: string[];
 }
@@ -65,16 +65,16 @@ export interface CvFact {
   masterCvId: string;
   kind: FactKind;
   text: string;
-  /** tool/teknologi/nama yang disebut — dipakai verifier anti-fabrikasi */
+  /** tools/technologies/names mentioned — used by the anti-fabrication verifier */
   entities: string[];
-  /** metrik: "40%", "$2M", "3x" */
+  /** metrics: "40%", "$2M", "3x" */
   numbers: string[];
   startDate?: string;
   endDate?: string;
   provenance: { section: string; index: number; sourceSpan?: [number, number] };
 }
 
-// ---------- Lowongan ----------
+// ---------- Job ----------
 export type Seniority = "junior" | "mid" | "senior" | "lead" | "principal";
 export type SourceKind = "ats" | "aggregator" | "html";
 
@@ -109,7 +109,7 @@ export interface Keyword {
   kind: "must" | "nice";
 }
 
-export type CoverageBucket = "kurang" | "lemah" | "cukup";
+export type CoverageBucket = "missing" | "weak" | "covered";
 
 export interface CoverageItem {
   term: string;
@@ -119,7 +119,7 @@ export interface CoverageItem {
 }
 
 export interface CoverageReport {
-  /** 0..1 — fraksi bobot keyword yang tercakup */
+  /** 0..1 — fraction of keyword weight covered */
   score: number;
   items: CoverageItem[];
   mustHaveScore: number;
@@ -137,20 +137,20 @@ export interface Violation {
   kind: "unknown_entity" | "unknown_number" | "seniority_inflation";
   detail: string;
   rejectedText: string;
-  /** true = memblokir output; false = peringatan untuk review manual (tech spec §7.1) */
+  /** true = blocks output; false = warning for manual review (tech spec §7.1) */
   blocking: boolean;
 }
 
 export interface TailorResult {
   data: MasterCv;
-  /** bulletKey → factId, untuk traceability FR-TAILOR-4 */
+  /** bulletKey → factId, for traceability (FR-TAILOR-4) */
   factMap: Record<string, string>;
   diffSummary: { added: string[]; removed: string[]; reordered: boolean };
   violations: Violation[];
   fallbackApplied: boolean;
 }
 
-// ---------- Operasional ----------
+// ---------- Operations ----------
 export type ConnectorStatus = "running" | "ok" | "degraded" | "failed";
 
 export interface ConnectorRunSummary {
@@ -169,6 +169,6 @@ export interface JobQuery {
   location?: string;
   remote?: boolean;
   limit?: number;
-  /** izinkan connector memecah 1 query jadi banyak request (FR-JOB-4) */
+  /** Allow the connector to split 1 query into many requests (FR-JOB-4) */
   fanout?: boolean;
 }

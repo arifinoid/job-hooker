@@ -1,9 +1,10 @@
 /**
- * JH-040: eval deterministik kualitas match.
+ * JH-040: deterministic match quality evaluation.
  *
- * Tidak membutuhkan DB/LLM. Fixture berisi 5 role persona + 20 JD. Harness
- * mengukur precision@10, kalibrasi coverage, violations anti-fabrikasi, dan
- * durasi. Ambang regresi ada di `thresholds.json`; CI gagal bila turun.
+ * Does not require a DB or LLM. The fixtures contain 5 role personas + 20 job
+ * descriptions. The harness measures precision@10, coverage calibration,
+ * anti-fabrication violations, and duration. Regression thresholds live in
+ * `thresholds.json`; CI fails when they regress.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -131,7 +132,7 @@ function evaluateCoverage(contexts: RoleContext[]): {
   for (const job of EVAL_JOBS) {
     const context = byRole.get(job.primaryRole);
     if (!context) {
-      failures.push(`${job.id}: role ${job.primaryRole} tidak punya fixture CV`);
+      failures.push(`${job.id}: role ${job.primaryRole} has no CV fixture`);
       continue;
     }
     const scored = scoreMatch({
@@ -154,21 +155,21 @@ function evaluateCoverage(contexts: RoleContext[]): {
       const item = items.get(term);
       total++;
       if (!item) {
-        failures.push(`${job.id}: keyword "${term}" tidak terekstrak`);
+        failures.push(`${job.id}: keyword "${term}" was not extracted`);
         continue;
       }
-      if (item.bucket !== "kurang") correct++;
-      else failures.push(`${job.id}: "${term}" harus cukup/lemah, dapat ${item.bucket}`);
+      if (item.bucket !== "missing") correct++;
+      else failures.push(`${job.id}: "${term}" should be covered/weak, got ${item.bucket}`);
     }
     for (const term of job.expectedCoverage.miss) {
       const item = items.get(term);
       total++;
       if (!item) {
-        failures.push(`${job.id}: keyword "${term}" tidak terekstrak`);
+        failures.push(`${job.id}: keyword "${term}" was not extracted`);
         continue;
       }
-      if (item.bucket === "kurang") correct++;
-      else failures.push(`${job.id}: "${term}" harus kurang, dapat ${item.bucket}`);
+      if (item.bucket === "missing") correct++;
+      else failures.push(`${job.id}: "${term}" should be missing, got ${item.bucket}`);
     }
   }
 
@@ -225,7 +226,7 @@ async function evaluateFabrication(contexts: RoleContext[]): Promise<{
     guardResult.violations.some((violation) => violation.blocking);
   if (!guard) {
     failures.push(
-      `fabrication guard gagal: kinds=${[...guardKinds].join(",") || "none"} blocking=${guardResult.violations.some((v) => v.blocking)}`,
+      `fabrication guard failed: kinds=${[...guardKinds].join(",") || "none"} blocking=${guardResult.violations.some((v) => v.blocking)}`,
     );
   }
 
@@ -285,7 +286,7 @@ export async function runEval(): Promise<EvalResult> {
     failures.push(`violations ${metrics.violations} > threshold ${thresholds.maxViolations}`);
   }
   if (thresholds.requireFabricationGuard && !metrics.fabricationGuard) {
-    failures.push("fabrication guard tidak mendeteksi golden fabricated CV");
+    failures.push("fabrication guard did not detect the golden fabricated CV");
   }
   if (metrics.durationMs > thresholds.maxDurationMs) {
     failures.push(`duration ${metrics.durationMs}ms > threshold ${thresholds.maxDurationMs}ms`);

@@ -72,7 +72,7 @@ set -a && . ./.env && set +a && bun run cli stats             # harus 1.885 job
   `FAILED smartrecruiters ... 0 sumber degraded=1`, **exit code 2**.
 - **CV parse (PDF)**: 2 pengalaman, 3 bullet, 9 skill, 16 fakta atomik, lint bersih,
   tersimpan sebagai master CV v1.
-- **Gap report**: dicocokkan dengan lowongan asli dari DB, skor + bucket cukup/lemah/kurang.
+- **Gap report**: dicocokkan dengan lowongan asli dari DB, skor + bucket covered/weak/missing.
 - **Verifier anti-fabrikasi**: memblokir `95%`/`$2M` karangan, entitas organisasi palsu
   (`Google Inc`), dan inflasi senioritas. Hasil LLM yang diblokir → **dibuang total**.
 

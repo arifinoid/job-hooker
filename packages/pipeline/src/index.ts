@@ -1,6 +1,6 @@
 /**
- * Orkestrasi ingest: connector → normalisasi → persist → catat kesehatan.
- * Sumber: docs/02-tech-spec.md §6 (health check) dan PRD FR-JOB-1/2.
+ * Ingest orchestration: connector → normalization → persist → record health.
+ * Source: docs/02-tech-spec.md §6 (health check) and PRD FR-JOB-1/2.
  */
 import type { ConnectorRunSummary, JobQuery } from "@jh/core";
 import { normalizeJob } from "@jh/core";
@@ -17,10 +17,10 @@ import type { ImpersonateProfile } from "@jh/fetcher";
 
 export interface RunIngestOptions {
   query?: JobQuery;
-  /** Batas jumlah connector yang jalan paralel. */
+  /** Maximum number of connectors running in parallel. */
   concurrency?: number;
   profile?: ImpersonateProfile;
-  /** false = hanya kering (fetch + normalisasi, tanpa tulis DB). */
+  /** false = dry run only (fetch + normalize, no DB writes). */
   dryRun?: boolean;
   log?: (line: string) => void;
 }
@@ -31,7 +31,7 @@ export interface IngestReport {
 }
 
 /**
- * Semaphore kecil. Ditulis sendiri alih-alih menambah dependensi untuk 15 baris.
+ * Small semaphore. Hand-written instead of adding a dependency for 15 lines.
  */
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -83,7 +83,7 @@ async function runOneConnector(
       records++;
       const normalized = normalizeJob(raw);
       if (options.dryRun || !sql) {
-        if (records <= 2) log(`[${connector.id}] contoh: ${normalized.title} @ ${normalized.companyNorm || "?"}`);
+        if (records <= 2) log(`[${connector.id}] sample: ${normalized.title} @ ${normalized.companyNorm || "?"}`);
         continue;
       }
       const outcome = await persistJob(sql, normalized);
@@ -92,16 +92,16 @@ async function runOneConnector(
       else updated++;
     }
 
-    // Aturan §6.3: "0 record" bukan sukses. Lempar agar tercatat degraded.
+    // §6.3 rule: "0 records" is not success. Throw so it is recorded as degraded.
     if (records < connector.meta.expectedMinRecords) {
       throw new DegradedSourceError(
         connector.id,
-        `hanya ${records} record (minimum wajar ${connector.meta.expectedMinRecords}) — sumber mungkin rusak atau berubah struktur`,
+        `only ${records} records (reasonable minimum ${connector.meta.expectedMinRecords}) — the source may be broken or have changed structure`,
       );
     }
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
-    log(`[${connector.id}] GAGAL: ${error}`);
+    log(`[${connector.id}] FAILED: ${error}`);
   }
 
   const status = classifyConnectorStatus(records, connector.meta.expectedMinRecords, error);
@@ -141,7 +141,7 @@ export async function runIngest(
   for (const s of summaries) {
     log(
       `${s.status.toUpperCase().padEnd(8)} ${s.source.padEnd(16)} ` +
-        `${String(s.records).padStart(5)} record, ${s.inserted} baru, ${s.durationMs}ms` +
+        `${String(s.records).padStart(5)} records, ${s.inserted} new, ${s.durationMs}ms` +
         (s.error ? ` — ${s.error}` : ""),
     );
   }

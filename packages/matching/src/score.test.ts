@@ -40,7 +40,7 @@ const job = {
 };
 
 describe("scoreMatch", () => {
-  it("menghasilkan skor 0-100 dengan semua subscores", () => {
+  it("returns a 0-100 score with all subscores", () => {
     const result = scoreMatch({ masterCv: master, job, keywords, now });
 
     expect(result.score).toBeGreaterThanOrEqual(0);
@@ -53,7 +53,7 @@ describe("scoreMatch", () => {
     expect(result.model).toBe("deterministic-v1");
   });
 
-  it("menurunkan skill score dan menulis gap saat keyword tidak ada bukti", () => {
+  it("lowers the skill score and records gaps when keywords lack evidence", () => {
     const result = scoreMatch({
       masterCv: master,
       job,
@@ -62,10 +62,10 @@ describe("scoreMatch", () => {
     });
 
     expect(result.subscores.skill).toBeLessThan(1);
-    expect(result.reasons[0]).toContain("Kekurangan: Rust");
+    expect(result.reasons[0]).toContain("Missing: Rust");
   });
 
-  it("menghukum selisih seniority secara deterministik", () => {
+  it("penalizes seniority gaps deterministically", () => {
     const result = scoreMatch({
       masterCv: master,
       job: { ...job, title: "Backend Engineer", seniority: "mid" },
@@ -74,10 +74,10 @@ describe("scoreMatch", () => {
     });
 
     expect(result.subscores.seniority).toBe(0.75);
-    expect(result.reasons[1]).toContain("selisih 1 level");
+    expect(result.reasons[1]).toContain("1 level gap");
   });
 
-  it("memberi skor netral saat seniority/lokasi tidak tersedia", () => {
+  it("returns neutral scores when seniority/location are unavailable", () => {
     const result = scoreMatch({
       masterCv: { ...master, experience: [], contact: { ...master.contact, location: undefined } },
       job: { ...job, title: "Backend Engineer", seniority: null, remote: null, location: null },
@@ -89,7 +89,7 @@ describe("scoreMatch", () => {
     expect(result.subscores.location).toBe(0.5);
   });
 
-  it("menghukum lokasi berbeda dan lowongan lama", () => {
+  it("penalizes different locations and old jobs", () => {
     const result = scoreMatch({
       masterCv: master,
       job: {
@@ -106,7 +106,7 @@ describe("scoreMatch", () => {
     expect(result.subscores.recency).toBe(0.2);
   });
 
-  it("mendeteksi level seniority dari judul", () => {
+  it("detects seniority level from the title", () => {
     expect(inferSeniority("Senior Backend Engineer")).toBe("senior");
     expect(inferSeniority("Engineering Manager")).toBe("lead");
     expect(inferSeniority("Junior Developer")).toBe("junior");

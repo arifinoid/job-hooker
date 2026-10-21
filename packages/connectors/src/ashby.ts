@@ -1,6 +1,6 @@
 /**
  * Ashby posting API.
- * Skema terverifikasi: `jobs[]` dengan `id`, `title`, `location`, `isRemote`,
+ * Verified schema: `jobs[]` with `id`, `title`, `location`, `isRemote`,
  * `jobUrl`, `publishedAt`, `descriptionHtml`/`descriptionPlain`, `employmentType`.
  */
 import type { JobQuery, RawJob } from "@jh/core";
@@ -28,14 +28,14 @@ export function ashby(orgs: string[]): Connector {
         const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(org)}`;
         const res = await ctx.fetch({ url, headers: { accept: "application/json" } });
         if (res.status !== 200) {
-          ctx.log(`ashby/${org}: HTTP ${res.status} — dilewati`, { status: res.status });
+          ctx.log(`ashby/${org}: HTTP ${res.status} — skipped`, { status: res.status });
           continue;
         }
         let payload: { jobs?: AshbyJob[] };
         try {
           payload = JSON.parse(res.body) as { jobs?: AshbyJob[] };
         } catch {
-          ctx.log(`ashby/${org}: respons bukan JSON — dilewati`);
+          ctx.log(`ashby/${org}: response is not JSON — skipped`);
           continue;
         }
         for (const job of payload.jobs ?? []) {

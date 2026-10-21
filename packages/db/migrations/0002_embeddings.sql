@@ -1,7 +1,7 @@
--- 0002_embeddings.sql — OPSIONAL. Dilewati bila pgvector tidak tersedia.
--- Butuh Postgres dengan ekstensi `vector` (image pgvector/pgvector, atau paket
--- postgresql + pgvector di sistem). Migrasi ini TIDAK dijalankan default oleh
--- runner — jalankan manual bila sudah siap:
+-- 0002_embeddings.sql — OPTIONAL. Skipped when pgvector is unavailable.
+-- Requires Postgres with the `vector` extension (image pgvector/pgvector, or the
+-- postgresql + pgvector packages on the system). This migration is NOT run by
+-- default by the runner — run it manually once you are ready:
 --   psql "$DATABASE_URL" -f packages/db/migrations/0002_embeddings.sql
 
 CREATE EXTENSION IF NOT EXISTS vector;

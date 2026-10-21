@@ -1,12 +1,12 @@
 /**
- * Repository ingest: satu-satunya jalur penulisan job. Semua operasi idempotent.
- * Aturan penting: SATU baris job = satu lowongan nyata (dedupe_key unik),
- * dengan banyak baris job_source yang menunjuk listing di tiap board.
+ * Ingest repository: the only path that writes jobs. All operations are idempotent.
+ * Key rule: ONE job row = one real job posting (unique dedupe_key), with many
+ * job_source rows pointing at the listing on each board.
  */
 import type { ConnectorRunSummary, ConnectorStatus, NormalizedJob } from "@jh/core";
 import type { Sql, TransactionSql } from "postgres";
 
-/** Parameter JSONB harus lewat `sql.json()` agar tidak tersimpan sebagai string. */
+/** JSONB params must go through `sql.json()` so they are not stored as a string. */
 type JsonInput = Parameters<Sql["json"]>[0];
 
 export interface IngestStats {
@@ -17,15 +17,15 @@ export interface IngestStats {
 }
 
 export interface PersistOptions {
-  /** user_id untuk jejak audit; lowongan sendiri global (bukan per-user). */
+  /** user_id for the audit trail; the job posting itself is global (not per-user). */
   userId?: string;
 }
 
 /**
- * Menyimpan satu lowongan secara idempotent:
- * - bila dedupe_key sudah ada → pakai job yang ada (dedupe lintas sumber, FR-JOB-3)
- * - bila (source, source_job_id) sudah ada → perbarui last_seen_at/url
- * - bila baru → insert job + job_source dalam satu transaksi
+ * Persists one job posting idempotently:
+ * - if dedupe_key already exists → reuse the existing job (cross-source dedupe, FR-JOB-3)
+ * - if (source, source_job_id) already exists → update last_seen_at/url
+ * - if new → insert job + job_source in a single transaction
  */
 export async function persistJob(sql: Sql, job: NormalizedJob): Promise<"inserted" | "merged" | "updated"> {
   const result = await sql.begin(async (tx) => {
@@ -103,8 +103,8 @@ export async function finishConnectorRun(
 }
 
 /**
- * Aturan status (FR-JOB-2 AC2): "200 tapi kosong" adalah DEGRADED, bukan ok.
- * Ini mencegah kegagalan diam-diam seperti SmartRecruiters (tech spec §6.3).
+ * Status rule (FR-JOB-2 AC2): "200 but empty" is DEGRADED, not ok.
+ * This prevents silent failures like SmartRecruiters (tech spec §6.3).
  */
 export function classifyConnectorStatus(
   records: number,
@@ -171,8 +171,8 @@ export interface SavedMasterCv {
 }
 
 /**
- * Menyimpan master CV sebagai versi baru dan menonaktifkan versi sebelumnya.
- * Fakta atomik ikut disimpan karena verifier anti-fabrikasi bergantung padanya.
+ * Stores the master CV as a new version and deactivates the previous one.
+ * Atomic facts are stored too because the anti-fabrication verifier relies on them.
  */
 export async function saveMasterCv(
   sql: Sql,
@@ -212,7 +212,7 @@ export interface CvFactInput {
   provenance: Record<string, unknown>;
 }
 
-/** Membuat/menemukan user dev tanpa login. */
+/** Creates/finds the dev user without login. */
 export async function ensureDefaultUser(sql: Sql, email = "dev@local"): Promise<string> {
   const rows = await sql`
     INSERT INTO app_user (email) VALUES (${email})
@@ -277,7 +277,7 @@ export async function listMasterCvVersions(
   }));
 }
 
-/** Jadikan versi lama sebagai current tanpa membuat versi baru. */
+/** Makes an older version current without creating a new one. */
 export async function activateMasterCv(
   sql: Sql,
   userId: string,
@@ -302,7 +302,7 @@ export async function activateMasterCv(
   });
 }
 
-/** Bentuk minimal yang selalu ada di kolom `master_cv.data`. */
+/** Minimal shape that always exists in the `master_cv.data` column. */
 export interface MasterCvJson {
   contact: { name: string; email?: string; phone?: string; links: string[] };
   summary?: string;
@@ -311,7 +311,7 @@ export interface MasterCvJson {
   skills: string[];
 }
 
-// ============ CV VARIANT (hasil tailoring) ============
+// ============ CV VARIANT (tailoring result) ============
 
 export interface SaveVariantInput {
   masterCvId: string;
@@ -337,14 +337,14 @@ export type RenderFormat = "pdf" | "docx" | "txt";
 
 export interface VariantRenderMetadata {
   format: RenderFormat;
-  /** Path artifact untuk render server-side; null untuk render in-memory. */
+  /** Artifact path for server-side rendering; null for in-memory rendering. */
   path: string | null;
   size: number;
   createdAt: string;
   violations: string[];
 }
 
-/** Simpan/merge metadata render per format di `cv_variant.renders`. */
+/** Stores/merges per-format render metadata in `cv_variant.renders`. */
 export async function saveCvVariantRender(
   sql: Sql,
   variantId: string,
@@ -378,8 +378,8 @@ export interface JobRow {
 }
 
 /**
- * Cari lowongan untuk tailoring: lewat UUID lengkap, atau pencocokan judul.
- * Sengaja tidak memakai LIKE pada deskripsi: terlalu lambat dan tidak deterministik.
+ * Finds a job posting for tailoring: by full UUID, or by title match.
+ * Deliberately avoids LIKE on the description: too slow and not deterministic.
  */
 export async function findJobForTailoring(sql: Sql, ref: string): Promise<JobRow | null> {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
@@ -426,7 +426,7 @@ export async function jobEmbeddingTableExists(sql: Sql): Promise<boolean> {
   }
 }
 
-/** True bila tabel `job_embedding` ada dan sudah berisi minimal satu vektor. */
+/** True if the `job_embedding` table exists and already holds at least one vector. */
 export async function jobEmbeddingsAvailable(sql: Sql): Promise<boolean> {
   if (!(await jobEmbeddingTableExists(sql))) return false;
   const rows = await sql`SELECT EXISTS (SELECT 1 FROM job_embedding LIMIT 1) AS has_rows`;
@@ -449,7 +449,7 @@ export async function saveJobEmbeddings(sql: Sql, rows: JobEmbeddingRow[]): Prom
     });
     return rows.length;
   } catch (err) {
-    // Tabel belum ada (pgvector tidak aktif) — enrich tetap boleh sukses.
+    // Table does not exist yet (pgvector not enabled) — enrich may still succeed.
     if (typeof err === "object" && err !== null && "code" in err && err.code === "42P01") {
       return 0;
     }
@@ -457,7 +457,7 @@ export async function saveJobEmbeddings(sql: Sql, rows: JobEmbeddingRow[]): Prom
   }
 }
 
-/** Fakta atomik milik master CV aktif. */
+/** Atomic facts belonging to the active master CV. */
 export async function factsForMasterCv(sql: Sql, masterCvId: string): Promise<CvFactInput[]> {
   const rows = await sql`
     SELECT kind, text, entities, numbers, provenance FROM cv_fact

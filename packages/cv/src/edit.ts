@@ -7,7 +7,7 @@ import type {
   Project,
 } from "@jh/core";
 
-/** Patch yang aman untuk mengedit master CV. */
+/** A safe patch for editing the master CV. */
 export interface CvEditPatch {
   contact?: Partial<Contact>;
   summary?: string | null;
@@ -35,8 +35,8 @@ function normalizeSkills(skills: string[]): string[] {
 }
 
 /**
- * Terapkan patch ke master CV tanpa memutasi objek lama.
- * Field yang tidak dikirim tetap dipertahankan; contact digabung per-field.
+ * Apply a patch to the master CV without mutating the old object.
+ * Fields that are not sent are preserved; contact is merged field by field.
  */
 export function applyCvEdit(current: MasterCv, patch: CvEditPatch): MasterCv {
   const next: MasterCv = structuredClone(current);

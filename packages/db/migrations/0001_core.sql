@@ -1,11 +1,11 @@
--- 0001_core.sql — skema inti. Sumber: docs/02-tech-spec.md §3.
--- Sengaja TIDAK memakai pgvector di sini: ekstensi `vector` tidak tersedia di
--- instalasi Postgres sistem, dan F3 (ingest lowongan) tidak membutuhkannya.
--- Embedding ada di migrasi terpisah (0002) yang bisa dilewati.
+-- 0001_core.sql — core schema. Source: docs/02-tech-spec.md §3.
+-- Deliberately does NOT use pgvector here: the `vector` extension is not available in
+-- the system Postgres install, and F3 (job ingest) does not need it.
+-- Embeddings live in a separate migration (0002) that can be skipped.
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";  -- gen_random_uuid()
 
--- ============ IDENTITAS ============
+-- ============ IDENTITY ============
 CREATE TABLE IF NOT EXISTS app_user (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email      text UNIQUE,
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS cv_fact (
 CREATE INDEX IF NOT EXISTS cv_fact_entities_idx ON cv_fact USING gin (entities);
 CREATE INDEX IF NOT EXISTS cv_fact_master_idx ON cv_fact (master_cv_id);
 
--- ============ LOWONGAN ============
+-- ============ JOBS ============
 CREATE TABLE IF NOT EXISTS company (
   id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name      text NOT NULL,
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS job (
   currency         text,
   description      text,
   description_hash text NOT NULL,
-  -- Kunci dedupe lintas sumber (FR-JOB-3); dihitung di application layer (core).
+  -- Cross-source dedupe key (FR-JOB-3); computed in the application layer (core).
   dedupe_key       text NOT NULL,
   posted_at        timestamptz,
   first_seen_at    timestamptz NOT NULL DEFAULT now(),
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS job (
 );
 CREATE INDEX IF NOT EXISTS job_search_idx ON job USING gin (search);
 CREATE INDEX IF NOT EXISTS job_description_hash_idx ON job (description_hash);
--- UNIQUE: menjamin idempotensi ingest di level database (NFR-6), bukan hanya di kode.
+-- UNIQUE: guarantees ingest idempotency at the database level (NFR-6), not just in code.
 CREATE UNIQUE INDEX IF NOT EXISTS job_dedupe_key_idx ON job (dedupe_key);
 CREATE INDEX IF NOT EXISTS job_posted_idx ON job (posted_at DESC NULLS LAST);
 CREATE INDEX IF NOT EXISTS job_seniority_idx ON job (seniority);
@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS match (
   UNIQUE (job_id, master_cv_id)
 );
 
--- ============ TAILORING & APLIKASI ============
+-- ============ TAILORING & APPLICATIONS ============
 CREATE TABLE IF NOT EXISTS cv_variant (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   master_cv_id  uuid NOT NULL REFERENCES master_cv(id) ON DELETE CASCADE,
@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS application (
   answers       jsonb NOT NULL DEFAULT '{}',
   notes         text,
   updated_at    timestamptz NOT NULL DEFAULT now(),
-  -- FR-TRACK-4 ditegakkan di level database, bukan hanya di kode.
+  -- FR-TRACK-4 enforced at the database level, not just in code.
   UNIQUE (job_id)
 );
 CREATE INDEX IF NOT EXISTS application_status_idx ON application (status, updated_at DESC);
@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS role_playbook (
   UNIQUE (role_family)
 );
 
--- ============ OPERASIONAL ============
+-- ============ OPERATIONS ============
 CREATE TABLE IF NOT EXISTS connector_run (
   id          bigserial PRIMARY KEY,
   source      text NOT NULL,
@@ -182,7 +182,7 @@ CREATE TABLE IF NOT EXISTS connector_run (
 CREATE INDEX IF NOT EXISTS connector_run_source_idx ON connector_run (source, started_at DESC);
 CREATE INDEX IF NOT EXISTS connector_run_status_idx ON connector_run (status, started_at DESC);
 
--- Cache LLM (tech spec §8) — kolom key hash prompt+model+task.
+-- LLM cache (tech spec §8) — key column hashes prompt+model+task.
 CREATE TABLE IF NOT EXISTS llm_cache (
   key        text PRIMARY KEY,
   response   jsonb NOT NULL,

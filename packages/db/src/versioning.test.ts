@@ -14,7 +14,7 @@ const dbDescribe = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
 function cv(name: string) {
   return {
     contact: { name, email: `${name.toLowerCase().replace(/\s+/g, ".")}@example.com`, links: [] },
-    summary: `Profil ${name}`,
+    summary: `Profile ${name}`,
     experience: [{ company: "Acme", title: "Engineer", bullets: ["Built API"] }],
     education: [{ institution: "Univ" }],
     skills: ["TypeScript"],
@@ -38,8 +38,8 @@ dbDescribe("master CV versioning", () => {
     await sql.end({ timeout: 5 });
   });
 
-  it("menyimpan edit sebagai versi baru dan hanya satu current", async () => {
-    const v1 = await saveMasterCv(sql, userId, cv("Versi Satu"), "json_resume", {
+  it("stores an edit as a new version with only one current", async () => {
+    const v1 = await saveMasterCv(sql, userId, cv("Version One"), "json_resume", {
       sourcePath: "v1.json",
       facts: [
         {
@@ -51,7 +51,7 @@ dbDescribe("master CV versioning", () => {
         },
       ],
     });
-    const v2 = await saveMasterCv(sql, userId, cv("Versi Dua"), "json_resume", {
+    const v2 = await saveMasterCv(sql, userId, cv("Version Two"), "json_resume", {
       sourcePath: "manual-edit",
       facts: [
         {
@@ -63,7 +63,7 @@ dbDescribe("master CV versioning", () => {
         },
         {
           kind: "bullet",
-          text: "Profil Versi Dua",
+          text: "Profile Version Two",
           entities: [],
           numbers: [],
           provenance: { section: "summary", index: 0 },
@@ -82,10 +82,10 @@ dbDescribe("master CV versioning", () => {
 
     const current = await currentMasterCv(sql, userId);
     expect(current?.version).toBe(2);
-    expect((current?.data as { contact: { name: string } }).contact.name).toBe("Versi Dua");
+    expect((current?.data as { contact: { name: string } }).contact.name).toBe("Version Two");
   });
 
-  it("membaca data legacy yang tersimpan sebagai JSON string", async () => {
+  it("reads legacy data stored as a JSON string", async () => {
     const legacyUser = await ensureDefaultUser(sql, `legacy-${crypto.randomUUID()}@local`);
     try {
       const payload = JSON.stringify(cv("Legacy"));
@@ -100,7 +100,7 @@ dbDescribe("master CV versioning", () => {
     }
   });
 
-  it("mengaktifkan versi lama tanpa menghapus versi baru", async () => {
+  it("activates an older version without deleting the newer one", async () => {
     const versions = await listMasterCvVersions(sql, userId);
     const old = versions.find((v) => v.version === 1)!;
     const activated = await activateMasterCv(sql, userId, old.id);

@@ -48,7 +48,7 @@ dbDescribe("cv_variant render metadata", () => {
     await sql.end({ timeout: 5 });
   });
 
-  it("menyimpan metadata per format dan mempertahankan format lain", async () => {
+  it("stores metadata per format and keeps the other formats", async () => {
     await saveCvVariantRender(sql, variantId, "pdf", {
       format: "pdf",
       path: "./var/artifacts/test.pdf",
@@ -61,7 +61,7 @@ dbDescribe("cv_variant render metadata", () => {
       path: null,
       size: 567,
       createdAt: "2026-10-21T00:01:00.000Z",
-      violations: ["contoh violation"],
+      violations: ["example violation"],
     });
 
     const renders = await getCvVariantRenders(sql, variantId);
@@ -70,29 +70,29 @@ dbDescribe("cv_variant render metadata", () => {
       format: "docx",
       path: null,
       size: 567,
-      violations: ["contoh violation"],
+      violations: ["example violation"],
     });
   });
 
-  it("mengganti metadata format yang sama tanpa menghapus format lain", async () => {
+  it("replaces metadata for the same format without deleting the other formats", async () => {
     await saveCvVariantRender(sql, variantId, "pdf", {
       format: "pdf",
       path: null,
       size: 999,
       createdAt: "2026-10-21T00:02:00.000Z",
-      violations: ["baru"],
+      violations: ["new"],
     });
 
     const renders = await getCvVariantRenders(sql, variantId);
-    expect(renders?.pdf).toMatchObject({ size: 999, path: null, violations: ["baru"] });
+    expect(renders?.pdf).toMatchObject({ size: 999, path: null, violations: ["new"] });
     expect(renders?.docx).toBeDefined();
   });
 
-  it("mengembalikan null untuk variant yang tidak ada", async () => {
+  it("returns null for a variant that does not exist", async () => {
     expect(await getCvVariantRenders(sql, crypto.randomUUID())).toBeNull();
   });
 
-  it("menolak metadata untuk variant yang tidak ada", async () => {
+  it("rejects metadata for a variant that does not exist", async () => {
     await expect(
       saveCvVariantRender(sql, crypto.randomUUID(), "txt", {
         format: "txt",

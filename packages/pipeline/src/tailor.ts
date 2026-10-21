@@ -1,6 +1,6 @@
 /**
- * Orkestrasi tailoring: DB → keyword → coverage → selector/LLM → verifier → DB.
- * Verifier dipanggil di dalam `tailorCv`, jadi tidak ada jalur yang melewatinya.
+ * Tailoring orchestration: DB → keywords → coverage → selector/LLM → verifier → DB.
+ * The verifier is called inside `tailorCv`, so no path skips it.
  */
 import type { CoverageReport, CvFact, Keyword, MasterCv, Violation } from "@jh/core";
 import { buildCoverageReport, extractKeywords } from "@jh/cv";
@@ -11,7 +11,7 @@ import type { LlmDeps } from "@jh/llm";
 
 export interface TailorForJobInput {
   userId: string;
-  /** UUID lowongan atau potongan judul. */
+  /** Job posting UUID or a title fragment. */
   jobRef: string;
   deps?: LlmDeps;
   deterministicOnly?: boolean;
@@ -36,9 +36,9 @@ export interface TailorForJobResult {
 export class TailorPreconditionError extends Error {}
 
 /**
- * Fakta disimpan di DB dengan bentuk CvFactInput (tanpa id/masterCvId), sedangkan
- * selector bekerja pada CvFact. `factMap` verifier bergantung pada kesetaraan teks,
- * jadi pemetaan ini harus 1:1 dan urutannya stabil.
+ * Facts are stored in the DB in the CvFactInput shape (without id/masterCvId), while
+ * the selector works on CvFact. The verifier's `factMap` depends on text equality,
+ * so this mapping must be 1:1 and stably ordered.
  */
 function toFacts(rows: Awaited<ReturnType<typeof factsForMasterCv>>, masterCvId: string): CvFact[] {
   return rows.map((r, i) => ({
@@ -61,24 +61,24 @@ export async function tailorForJob(
 ): Promise<TailorForJobResult> {
   const job = await findJobForTailoring(sql, input.jobRef);
   if (!job) {
-    throw new TailorPreconditionError(`Lowongan tidak ditemukan: ${input.jobRef}`);
+    throw new TailorPreconditionError(`Job posting not found: ${input.jobRef}`);
   }
   if (!job.description || job.description.trim().length === 0) {
     throw new TailorPreconditionError(
-      `Lowongan "${job.title}" tidak punya deskripsi — tanpa itu gap report tidak bermakna.`,
+      `Job posting "${job.title}" has no description — without it the gap report is meaningless.`,
     );
   }
 
   const master = await currentMasterCv(sql, input.userId);
   if (!master) {
     throw new TailorPreconditionError(
-      "Belum ada master CV. Jalankan: bun run cli cv parse <berkas>",
+      "No master CV yet. Run: bun run cli cv parse <file>",
     );
   }
 
   const facts = toFacts(await factsForMasterCv(sql, master.id), master.id);
   if (facts.length === 0) {
-    throw new TailorPreconditionError("Master CV tidak punya fakta atomik — parse ulang CV-nya.");
+    throw new TailorPreconditionError("The master CV has no atomic facts — parse the CV again.");
   }
 
   const keywords = extractKeywords(job.description, {

@@ -11,8 +11,8 @@ export function ThemeToggle() {
       variant="ghost"
       size="icon"
       onClick={toggleTheme}
-      aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-      title={isDark ? 'Mode terang' : 'Mode gelap'}
+      aria-label={isDark ? 'Enable light mode' : 'Enable dark mode'}
+      title={isDark ? 'Light mode' : 'Dark mode'}
     >
       {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
     </Button>

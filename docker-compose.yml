@@ -52,6 +52,13 @@ services:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/jobhooker
       REDIS_URL: redis://redis:6379
       CURL_IMPERSONATE_DIR: /opt/curl-impersonate/bin
+      # Dev compose: mutation auth is disabled by default. For a deployment, set
+      # AUTH_DISABLED=0 and API_TOKEN in .env.
+      AUTH_DISABLED: ${AUTH_DISABLED:-1}
+      API_TOKEN: ${API_TOKEN:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
     ports:
       - "3000:3000"
     command: bun run apps/api/src/index.ts

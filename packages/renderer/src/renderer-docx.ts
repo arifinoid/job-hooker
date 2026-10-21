@@ -247,7 +247,7 @@ export async function renderDocx(cv: MasterCv): Promise<Uint8Array> {
   return Packer.toBuffer(doc);
 }
 
-/** Render DOCX lalu lint (round-trip check) */
+/** Render DOCX then lint (round-trip check) */
 export async function renderDocxAndLint(cv: MasterCv): Promise<{ docx: Uint8Array; violations: string[] }> {
   const docx = await renderDocx(cv);
   

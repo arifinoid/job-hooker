@@ -24,8 +24,8 @@ const FACTS: CvFact[] = [
   { id: "f3", masterCvId: "m", kind: "edu", text: "MSc, TU Berlin", entities: ["TU Berlin"], numbers: [], provenance: { section: "education", index: 0 } },
 ];
 
-describe("verifier anti-fabrikasi", () => {
-  test("menerima parafrase yang mempertahankan angka", () => {
+describe("anti-fabrication verifier", () => {
+  test("accepts paraphrases that preserve the numbers", () => {
     const tailored = cv({
       experience: [{ company: "Acme Corp", title: "Backend Engineer", bullets: ["Reduced deploy time by 65% using Kubernetes orchestration."] }],
     });
@@ -34,7 +34,7 @@ describe("verifier anti-fabrikasi", () => {
     expect(outcome.blocked).toBe(false);
   });
 
-  test("MEMBLOKIR angka karangan — kasus paling berbahaya", () => {
+  test("BLOCKS fabricated numbers — the most dangerous case", () => {
     const tailored = cv({
       experience: [{ company: "Acme Corp", title: "Backend Engineer", bullets: ["Cut deploy time 95% and saved $2M annually."] }],
     });
@@ -44,7 +44,7 @@ describe("verifier anti-fabrikasi", () => {
     expect(outcome.violations.every((v) => v.blocking)).toBe(true);
   });
 
-  test("MEMBLOKIR entitas organisasi yang tidak ada di sumber", () => {
+  test("BLOCKS organization entities that are absent from the source", () => {
     const tailored = cv({
       experience: [
         { company: "Google Inc", title: "Backend Engineer", bullets: ["Worked at Google Inc on search."] },
@@ -55,7 +55,7 @@ describe("verifier anti-fabrikasi", () => {
     expect(outcome.violations.map((v) => v.kind)).toContain("unknown_entity");
   });
 
-  test("MEMBLOKIR inflasi senioritas saat judul naik", () => {
+  test("BLOCKS seniority inflation when the title is escalated", () => {
     const tailored = cv({
       experience: [{ company: "Acme Corp", title: "Senior Backend Engineer", bullets: [] }],
     });
@@ -64,20 +64,20 @@ describe("verifier anti-fabrikasi", () => {
     expect(outcome.violations.map((v) => v.kind)).toContain("seniority_inflation");
   });
 
-  test("tidak memblokir bila senioritas tetap atau turun", () => {
+  test("does not block when seniority stays the same or is lowered", () => {
     const tailored = cv({
       experience: [{ company: "Acme Corp", title: "Backend Engineer II", bullets: [] }],
     });
     expect(verifyTailoredCv(tailored, FACTS).blocked).toBe(false);
   });
 
-  test("allowlist membiarkan entitas yang disetujui", () => {
+  test("allowlist lets approved entities through", () => {
     const tailored = cv({ skills: ["Google Cloud Platform Inc"] });
     expect(verifyTailoredCv(tailored, FACTS).blocked).toBe(true);
     expect(verifyTailoredCv(tailored, FACTS, { allowlist: ["Google Cloud Platform Inc"] }).blocked).toBe(false);
   });
 
-  test("angka telanjang satu digit tidak memblokir (versi teknologi)", () => {
+  test("a bare single-digit number does not block (technology version)", () => {
     const tailored = cv({ skills: ["Kubernetes 1"] });
     const outcome = verifyTailoredCv(tailored, FACTS);
     expect(outcome.blocked).toBe(false);

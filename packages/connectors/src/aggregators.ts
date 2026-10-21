@@ -1,10 +1,10 @@
 /**
- * Aggregator publik (tanpa key, tanpa anti-bot). Semua sudah diverifikasi hidup
- * di docs/probes/probe-sources.sh.
+ * Public aggregators (no key, no anti-bot). All verified live
+ * in docs/probes/probe-sources.sh.
  *
- * Catatan bentuk data yang mudah salah:
- * - RemoteOK mengembalikan array yang elemen PERTAMA adalah pemberitahuan legal, bukan lowongan.
- * - WeWorkRemotely adalah RSS: judulnya "Perusahaan: Posisi", perlu dipecah.
+ * Notes on data shapes that are easy to get wrong:
+ * - RemoteOK returns an array whose FIRST element is a legal notice, not a job.
+ * - WeWorkRemotely is RSS: its title is "Company: Position", which needs splitting.
  */
 import type { JobQuery, RawJob } from "@jh/core";
 import { htmlToText } from "@jh/core";
@@ -61,7 +61,7 @@ export function remoteok(): Connector {
       }
       const items = JSON.parse(res.body) as RemoteOkItem[];
       for (const j of items) {
-        // Elemen pertama adalah { legal: "..." } — tidak punya id/position.
+        // The first element is { legal: "..." } — it has no id/position.
         if (!j.id || !j.position) continue;
         yield {
           source: "remoteok", sourceJobId: j.id, url: j.url ?? `https://remoteok.com/remote-jobs/${j.id}`,
@@ -183,7 +183,7 @@ export function weworkremotely(): Connector {
         const title = decodeXml(item.title ?? "");
         const link = decodeXml(item.link ?? "");
         if (!title || !link) continue;
-        // WWR memakai format "Nama Perusahaan: Posisi".
+        // WWR uses the format "Company Name: Position".
         const sep = title.indexOf(":");
         const company = item.company ? decodeXml(item.company) : sep > 0 ? title.slice(0, sep).trim() : undefined;
         const position = sep > 0 ? title.slice(sep + 1).trim() : title;
@@ -208,7 +208,7 @@ interface RssItem {
   pubDate?: string; region?: string; company?: string;
 }
 
-/** Parser RSS minimal: cukup untuk feed job board, tanpa dependensi XML. */
+/** Minimal RSS parser: enough for job board feeds, with no XML dependency. */
 export function parseRssItems(xml: string): RssItem[] {
   const items: RssItem[] = [];
   for (const match of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {

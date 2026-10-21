@@ -11,16 +11,16 @@ export interface EvalRole {
 }
 
 export interface ExpectedCoverage {
-  /** termNorm yang harus punya bukti di CV (bucket cukup/lemah). */
+  /** termNorm values that must have evidence in the CV (bucket covered/weak). */
   match: string[];
-  /** termNorm yang harus tidak punya bukti (bucket kurang). */
+  /** termNorm values that must have no evidence (bucket missing). */
   miss: string[];
 }
 
 export interface EvalJob {
   id: string;
   primaryRole: RoleId;
-  /** Role family yang relevan untuk metrik precision@10. */
+  /** Role families relevant to the precision@10 metric. */
   relevantRoles: RoleId[];
   title: string;
   description: string;

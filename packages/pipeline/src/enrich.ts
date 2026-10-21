@@ -1,6 +1,6 @@
 /**
- * Enrichment: ekstrak keyword dari deskripsi lowongan ke tabel `job_keyword`.
- * Deterministik dan tidak memanggil LLM; aman dijalankan berulang.
+ * Enrichment: extract keywords from job descriptions into the `job_keyword` table.
+ * Deterministic and does not call an LLM; safe to run repeatedly.
  */
 import type { Keyword } from "@jh/core";
 import { extractKeywords } from "@jh/cv";
@@ -27,7 +27,7 @@ export interface KeywordRow {
   method: string;
 }
 
-/** Baris yang siap di-UPSERT; dipisah agar bisa dites tanpa DB. */
+/** Rows ready to be UPSERTed; split out so they can be tested without a DB. */
 export function keywordRows(
   title: string | null,
   description: string | null,

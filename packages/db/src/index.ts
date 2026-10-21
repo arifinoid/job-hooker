@@ -1,7 +1,7 @@
 /**
- * Query builder tipis di atas `postgres` (porsgren). Dipilih alih-alih ORM karena
- * seluruh akses DB di v0.x berbentuk operasi job/ingest yang eksplisit; ORM hanya
- * menambah lapisan yang harus dipelajari tanpa menghilangkan kebutuhan SQL mentah.
+ * Thin query builder on top of `postgres` (porsgren). Chosen over an ORM because
+ * all DB access in v0.x is explicit job/ingest operations; an ORM only adds a
+ * layer to learn without removing the need for raw SQL.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -23,7 +23,7 @@ export async function connectDb(options: DbOptions = {}): Promise<Sql> {
   const url = options.url ?? process.env.DATABASE_URL;
   if (!url) {
     throw new Error(
-      "DATABASE_URL tidak diset. Untuk dev lokal:\n" +
+      "DATABASE_URL is not set. For local dev:\n" +
         "  bash scripts/pg-dev.sh init && bash scripts/pg-dev.sh start\n" +
         "  export DATABASE_URL=postgres://postgres@127.0.0.1:55432/jobhooker",
     );
@@ -49,11 +49,11 @@ async function pgvectorAvailable(sql: Sql): Promise<boolean> {
 }
 
 /**
- * Migrator sederhana + idempotent. File `*.sql` dijalankan berurutan; file yang
- * sudah tercatat di `schema_migration` dilewati. Migrasi embedding (0002)
- * dijalankan otomatis bila ekstensi pgvector tersedia (mis. image Docker
- * `pgvector/pgvector`), dan dilewati bila tidak. `PGVECTOR_ENABLED=1/0`
- * memaksa migrasi jalan/dilewati.
+ * Simple + idempotent migrator. `*.sql` files run in order; files already
+ * recorded in `schema_migration` are skipped. The embedding migration (0002)
+ * runs automatically when the pgvector extension is available (e.g. the Docker
+ * image `pgvector/pgvector`), and is skipped otherwise. `PGVECTOR_ENABLED=1/0`
+ * forces the migration to run/skip.
  */
 export async function migrate(
   sql: Sql,

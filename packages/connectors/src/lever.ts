@@ -1,6 +1,6 @@
 /**
  * Lever postings API.
- * Skema terverifikasi: array di root. `id`, `text` (judul), `hostedUrl`,
+ * Verified schema: array at the root. `id`, `text` (title), `hostedUrl`,
  * `createdAt` (epoch ms), `categories.{location,commitment,team}`, `descriptionPlain`.
  */
 import type { JobQuery, RawJob } from "@jh/core";
@@ -27,21 +27,21 @@ export function lever(slugs: string[]): Connector {
       for (const slug of slugs) {
         const url = `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
         const res = await ctx.fetch({ url, headers: { accept: "application/json" } });
-        // Slug Lever yang salah → 404 {"ok":false}. Jangan dianggap error fatal.
+        // An invalid Lever slug returns 404 {"ok":false}. Do not treat it as a fatal error.
         if (res.status !== 200) {
-          ctx.log(`lever/${slug}: HTTP ${res.status} — dilewati`, { status: res.status });
+          ctx.log(`lever/${slug}: HTTP ${res.status} — skipped`, { status: res.status });
           continue;
         }
         let postings: LeverPosting[];
         try {
           const parsed = JSON.parse(res.body) as LeverPosting[] | { ok: false };
           if (!Array.isArray(parsed)) {
-            ctx.log(`lever/${slug}: slug tidak valid — dilewati`);
+            ctx.log(`lever/${slug}: invalid slug — skipped`);
             continue;
           }
           postings = parsed;
         } catch {
-          ctx.log(`lever/${slug}: respons bukan JSON — dilewati`);
+          ctx.log(`lever/${slug}: response is not JSON — skipped`);
           continue;
         }
         for (const p of postings) {
