@@ -891,4 +891,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-021 | Perbaiki 404 download setelah tailor: merge PR #10 ke image API yang lama, rebuild container | PDF 200 (4.6 KB), DOCX 200 (9.8 KB) |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
-| 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding | migrasi `0002` applied; mock embed 768-dim; 75 tests pass |
+| 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |

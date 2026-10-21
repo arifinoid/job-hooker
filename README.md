@@ -89,13 +89,19 @@ LLM_MODEL=nvidia/nemotron-3-super-120b-a12b
 OLLAMA_HOST=http://localhost:11434
 
 # Embedding hybrid search (optional; FTS-only without a key)
-# NVIDIA NIM is chat-only here; for 768-dim embeddings use local Ollama:
-#   LLM_EMBED_ENABLED=1
-#   LLM_EMBED_MODEL=nomic-embed-text
-#   LLM_EMBED_DIMENSIONS=768
-LLM_EMBED_ENABLED=0
+# Jina AI free tier, 768-dim, multilingual. Key is separate from chat.
+LLM_EMBED_ENABLED=1
+LLM_EMBED_BASE_URL=https://api.jina.ai/v1
+LLM_EMBED_API_KEY=
+LLM_EMBED_MODEL=jina-embeddings-v5-text-nano
+LLM_EMBED_DIMENSIONS=768
 PGVECTOR_ENABLED=
 ```
+
+Embedding credentials can use `LLM_EMBED_API_KEY`/`LLM_EMBED_BASE_URL`
+independently from chat, e.g. Nemotron for tailoring + Jina for search.
+For local Ollama instead, point the same vars to
+`http://host.docker.internal:11434/v1` and `nomic-embed-text`.
 
 `docker compose` now loads `.env` into `api` and `worker`, so LLM settings are
 available in containers without duplicating them under `environment`.
@@ -326,7 +332,7 @@ bun test packages/tracking
 bun run typecheck
 ```
 
-Current: **75 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **79 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 

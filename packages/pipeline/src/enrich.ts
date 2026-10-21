@@ -60,7 +60,7 @@ async function embedJobs(
     candidates.map((job) =>
       embeddingText(job.title as string | null, job.description as string | null),
     ),
-    { sql },
+    { sql, inputType: "passage" },
   );
   if (!result.ok) return 0;
 

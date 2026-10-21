@@ -42,7 +42,7 @@ async function resolveQueryEmbedding(
   if (config.enabled === false || !config.apiKey) return null;
   if (!(await jobEmbeddingsAvailable(sql))) return null;
   try {
-    const result = await embed([query], { sql });
+    const result = await embed([query], { sql, inputType: "query" });
     return result.ok ? (result.vectors[0] ?? null) : null;
   } catch {
     return null;

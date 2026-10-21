@@ -71,9 +71,18 @@ export const DEFAULT_EMBED_DIMENSIONS = 768;
 
 export function embedConfigFromEnv(env: Record<string, string | undefined> = process.env): EmbedConfig {
   const dimensions = Number(env.LLM_EMBED_DIMENSIONS ?? DEFAULT_EMBED_DIMENSIONS);
+  // Embedding boleh punya provider sendiri (mis. chat Nemotron + embedding Jina).
+  // Key embedding yang eksplisit kosong TIDAK boleh fallback ke key chat.
+  const separateKey = env.LLM_EMBED_API_KEY?.trim();
   return {
-    apiKey: env.LLM_API_KEY ?? env.OPENAI_API_KEY,
-    baseUrl: env.LLM_BASE_URL ?? "https://api.openai.com/v1",
+    apiKey:
+      separateKey !== undefined
+        ? separateKey || undefined
+        : (env.LLM_API_KEY ?? env.OPENAI_API_KEY),
+    baseUrl:
+      env.LLM_EMBED_BASE_URL?.trim() ||
+      env.LLM_BASE_URL ||
+      "https://api.openai.com/v1",
     model: env.LLM_EMBED_MODEL?.trim() || "text-embedding-3-small",
     dimensions:
       Number.isInteger(dimensions) && dimensions > 0 ? dimensions : DEFAULT_EMBED_DIMENSIONS,
@@ -102,12 +111,24 @@ export type EmbedResult =
 export interface EmbedDeps {
   sql?: Sql;
   config?: EmbedConfig;
+  /** Jina membedakan embedding query vs passage; provider lain mengabaikannya. */
+  inputType?: "query" | "passage";
   fetchImpl?: (input: string, init: RequestInit) => Promise<Response>;
 }
 
-export function embeddingCacheKey(text: string, model: string, dimensions: number): string {
-  const payload = JSON.stringify({ task: "embedding", model, dimensions, input: text });
+export function embeddingCacheKey(
+  text: string,
+  model: string,
+  dimensions: number,
+  inputType?: "query" | "passage",
+): string {
+  const payload = JSON.stringify({ task: "embedding", model, dimensions, inputType, input: text });
   return createHash("sha256").update(payload).digest("hex");
+}
+
+function jinaTask(inputType: "query" | "passage" | undefined): string | undefined {
+  if (!inputType) return undefined;
+  return inputType === "query" ? "retrieval.query" : "retrieval.passage";
 }
 
 /**
@@ -129,7 +150,9 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
     };
   }
   const model = config.model;
-  const keys = texts.map((text) => embeddingCacheKey(text, model, config.dimensions));
+  const keys = texts.map((text) =>
+    embeddingCacheKey(text, model, config.dimensions, deps.inputType),
+  );
   const cachedVectors = new Map<number, number[]>();
 
   if (deps.sql) {
@@ -159,7 +182,7 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
     return {
       ok: false,
       reason: "no_api_key",
-      detail: "LLM_API_KEY/OPENAI_API_KEY tidak diset — embedding dilewati, search memakai FTS.",
+      detail: "LLM_EMBED_API_KEY/LLM_API_KEY tidak diset — embedding dilewati, search memakai FTS.",
     };
   }
 
@@ -177,6 +200,10 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
         model,
         input: missingIndices.map((i) => texts[i]!),
         dimensions: config.dimensions,
+        // `task` hanya dipahami Jina; OpenAI-compatible lain bisa menolak field asing.
+        ...(config.baseUrl.includes("api.jina.ai") && deps.inputType
+          ? { task: jinaTask(deps.inputType) }
+          : {}),
       }),
       signal: controller.signal,
     });
