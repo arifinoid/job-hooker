@@ -73,7 +73,8 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-040 | Eval set + harness regresi kualitas match | P3 | `DONE` | JH-010, JH-012 |
 | JH-041 | Monitoring: dashboard + alert rules | P3 | `TODO` | JH-003 |
 | JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
-| JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `TODO` | JH-026 |
+| JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `DONE` | JH-026 |
+| JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `READY` | JH-043 |
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `TODO` | JH-002 |
 | JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
 | JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
@@ -93,6 +94,8 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 - Tracking CRM: application, outcome event, follow-up.
 - API Hono dasar + Web UI dasar (jobs/applications/dashboard/settings).
 - Prometheus `/metrics` + webhook Slack untuk healthcheck.
+- Privasi: opt-in LLM per pengguna + enkripsi PII at-rest (AES-256-GCM) dengan
+  key file (`var/pii-key`), CLI `pii --init-key/--encrypt/--rotate`.
 
 ---
 
@@ -897,7 +900,8 @@ scrape config, dashboard, atau alert rules.
 
 ### JH-043 — Privasi: enkripsi PII at-rest + opt-in LLM
 
-**Status:** `DOING` (opt-in LLM + enkripsi at-rest selesai, dokumentasi retensi menyusul)
+**Status:** `DONE` (opt-in LLM + enkripsi at-rest selesai 2026-10-21; kebijakan
+retensi dipisah ke JH-048)
 
 **Masalah:** NFR-5 menyebut CV = PII, enkripsi at-rest, dan tidak dikirim ke LLM
 pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
@@ -951,8 +955,8 @@ pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
   /api/cv/current` = 200; render PDF = 200; key lama → 503; rotate → key
   baru membaca semua baris, key lama tidak lagi.
 
-**Tersisa — dokumentasi retensi:**
-- Tulis kebijakan retensi (berapa lama CV/fakta/LLM cache disimpan, bagaimana
+**Tersisa — dokumentasi retensi (pindah ke JH-048):**
+- Kebijakan retensi (berapa lama CV/fakta/LLM cache disimpan, bagaimana
   dihapus) dan DPA untuk mode SaaS.
 
 **Inciden — key PII hilang (2026-10-21, sudah dipulihkan):**
@@ -970,7 +974,41 @@ pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
 - [x] Data CV tidak tersimpan plaintext.
 - [x] LLM tidak dipanggil tanpa opt-in.
 - [x] Log tidak memuat isi CV/secret.
-- [ ] Kebijakan retensi data ditulis (P3, mode SaaS).
+- [x] Key PII punya salinan di luar proses (file, bukan variabel shell).
+- [ ] Kebijakan retensi data ditulis → JH-048.
+
+**Merged:** PR #34 (opt-in LLM) dan PR #35 (enkripsi at-rest), keduanya
+merged ke `main` pada 2026-10-21.
+
+---
+
+### JH-048 — Kebijakan retensi data + DPA (mode SaaS)
+
+**Status:** `READY` · **Prioritas:** P3 (low) · **Depends on:** JH-043
+
+**Masalah:** Enkripsi at-rest sudah ada (JH-043), tapi belum ada aturan
+seberapa lama data CV disimpan, kapan dihapus, dan apa yangdikirim ke pengguna
+atau penyedia pihak ketiga. Untuk mode SaaS (multi-user) ini juga Related: CV
+adalah PII → butuh DPA, daftar sub-processor, dan hak pengguna atas datanya.
+
+**Scope:**
+- Tulis kebijakan retensi per tabel: `master_cv`, `cv_fact`, `cv_variant`,
+  `llm_cache`, `application`, `outcome_event` (tPurpose + TTL + alasan).
+- Command CLI untuk menghapus data yang melewati TTL (`bun run cli pii
+  --purge`? atau `data purge`).
+- Halaman "Data & Privacy" di web: unduh semua data saya, hapus akun/data.
+- Template DPA + daftar sub-processor (OpenRouter/NVIDIA/Jina, hosting, email).
+- Dokumentasikan di `docs/02-tech-spec.md` dan README.
+
+**Out of scope (v1):** anonimisasi, data residency per region, DSR workflow
+otomatis.
+
+**Acceptance:**
+- [ ] Tabel retensi tertulis (tabel → TTL → alasan) dan disetujui.
+- [ ] Perintah purge berjalan dan diuji (baris yang lewat TTL terhapus,
+      yang belum tidak).
+- [ ] Unduh data + hapus data tersedia di web dan API.
+- [ ] Template DPA + daftar sub-processor ada di `docs/`.
 
 ---
 
@@ -1197,6 +1235,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-030 | Smoke test browser (Playwright) + renderer pindah dari Puppeteer ke Playwright lewat `@jh/browser` | `bun run smoke:browser` PASS di Docker; CI job `browser-smoke`; PDF di Docker kini benar-benar via Chromium (Skia/PDF) |
 | 2026-10-21 | JH-013 | Role playbook: seed 5 role family + repo `role_playbook` + CLI `playbook`; label `taxonomy-based` | test format/label + DB CRUD; CLI `playbook seed/list/backend` |
 | 2026-10-21 | JH-046 | Rencana i18n ringan (en/id) untuk web UI + error code API; ditunda, English jadi fallback locale | task baru di roadmap §JH-046 |
+| 2026-10-21 | — | PR #32 (answers.json), #33 (autofill), #34 (opt-in LLM), #35 (enkripsi PII at-rest) merged ke `main` | CI 3/3 hijau di tiap PR |
 | 2026-10-21 | — | Standarisasi seluruh kode ke bahasa Inggris (komentar, pesan API/CLI, label UI, judul test); bucket coverage `kurang/lemah/cukup` → `missing/weak/covered` | typecheck clean; 106 test pass; eval PASS; build web OK |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |

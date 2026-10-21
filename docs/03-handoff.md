@@ -1,8 +1,12 @@
 # Handoff — job-hooker (per 2026-10-07)
 
-> **Catatan (2026-10-19):** status di dokumen ini sudah stale. Backlog aktif dan
+> **Catatan (2026-10-21):** status di dokumen ini sudah stale. Backlog aktif dan
 > status terkini ada di [`docs/04-roadmap.md`](04-roadmap.md). Gunakan dokumen ini
 > untuk konteks historis dan daftar jebakan.
+>
+> **Yang sudah selesai per 2026-10-21:** privasi (opt-in LLM + enkripsi PII
+> at-rest dengan key file), answers.json, autofill adapter, settings persisten,
+> role playbook, perbaikan bullet + PDF 2 halaman.
 
 Dokumen ini untuk **resume sesi besok**. Isi: apa yang sudah jadi & TERBUKTI jalan,
 apa yang setengah jalan, dan perintah persis untuk melanjutkan.
@@ -52,16 +56,21 @@ set -a && . ./.env && set +a && bun run cli stats             # harus 1.885 job
 
 ## Kondisi runtime (penting)
 
-- **Postgres**: `scripts/pg-dev.sh` (native, TANPA Docker). Data di `var/pg` (gitignored).
-  Port **55432**. Docker/colima tidak dipakai.
-  - Skrip ini memakai toolchain dari `/nix/store/*postgresql-17*/bin` langsung, karena
-    wrapper profil Nix menolak jalan (binary symlink dianggap "dipindahkan").
+- **Postgres**: sekarang lewat Docker Compose (`job-hooker-db-1`), bukan
+  `scripts/pg-dev.sh` lagi. Data di volume `pgdata`, port host **5433**
+  (`postgres://postgres:postgres@localhost:5433/jobhooker`).
+  - `scripts/pg-dev.sh` (native, port 55432) masih ada untuk mesin yang tidak
+    pakai Docker.
+  - API `localhost:3000`, web `localhost:5173`, Redis `6379`.
 - **`packages/cv/fixtures/sample-cv.pdf`** — fixture CV, dibangun manual (valid, hermetic).
   Ia JUSTRU ikut ter-commit (di `packages/cv/fixtures/`, bukan `/var/` yang gitignored) karena test bergantung padanya.
 - **LLM**: TIDAK ada API key di `.env`. Semua jalur LLM diuji dengan `fetchImpl` palsu.
   Aplikasi dirancang tetap berguna tanpa LLM (fallback deterministik).
 - `.env` berisi `DATABASE_URL` + `GREENHOUSE_TOKENS`/`ASHBY_ORGS`/`LEVER_SLUGS`/
   `SMARTRECRUITERS_IDS`/`BAYT_COUNTRIES` + `CURL_IMPERSONATE_DIR`.
+- **Key PII ada di `var/pii-key`** (mode 0600, gitignored, tidak ada di `.env`).
+  API/worker membacanya lewat mount read-only `./var`. Kalau key hilang, baris CV
+  yang terenkripsi tidak bisa dibaca — salin file ini ke tempat aman.
 
 ## Yang TERBUKTI jalan (bukan sekadar compile)
 
@@ -145,10 +154,12 @@ packages/renderer  renderPdf, renderDocx, renderTxt + lint
 packages/matching  searchJobs, shortlistForCv (FTS + coverage)
 packages/tracking  createApplication, updateApplication, getApplication*, listApplications, addOutcomeEvent, getStaleApplications
 packages/pipeline  runIngest (concurrency, status, dry-run)
-apps/cli           migrate | ingest | list | sources | stats | cv parse | cv gap | tailor | render | search | shortlist | apply | track | followup | outcome
+packages/pii       AES-256-GCM envelope + key file (readKeyFile/writeKeyFile/resolveKey)
+packages/autofill  mapping form fields + safety rules (never submits)
+apps/cli           migrate | ingest | list | sources | stats | cv parse | cv gap | tailor | render | search | shortlist | apply | track | followup | outcome | llm | pii | autofill | answers | playbook
 ```
 
-Test: `bun test packages/` → **56 pass, 0 fail**.
+Test: `bun test` → **184 pass, 0 fail** (per 2026-10-21).
 
 ## Enkripsi PII: key file, bukan variabel shell
 

@@ -30,6 +30,18 @@ docker compose ps
 docker compose exec api bun run cli ingest --limit 100
 ```
 
+Encrypting the CV data is opt-in and needs a key file on the host, because
+the API and the worker read it from `./var`:
+
+```bash
+bun run cli pii --init-key   # creates var/pii-key (mode 0600)
+bun run cli pii --encrypt    # encrypt the CV rows
+docker compose restart api worker
+```
+
+Back up `var/pii-key` together with the database: without it the encrypted
+rows cannot be read. See [PII Encryption](#pii-encryption).
+
 ---
 
 ## Local Development (without Docker)
@@ -102,6 +114,12 @@ LLM_API_KEY=
 LLM_BASE_URL=https://integrate.api.nvidia.com/v1
 LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b
 OLLAMA_HOST=http://localhost:11434
+
+# PII encryption (optional; the payloads stay in the clear without a key)
+# The key lives in a file, not here: a key in a shell variable is lost with the
+# shell and the encrypted rows cannot be read anymore.
+PII_KEY_FILE=var/pii-key
+PII_ENCRYPTION_KEY=
 
 # Embedding hybrid search (optional; FTS-only without a key)
 # Jina AI free tier, 768-dim, multilingual. Key is separate from chat.
@@ -281,6 +299,33 @@ LLM_OPT_IN=1
 
 Without the opt-in the deterministic path is used and no CV content leaves the
 machine. The toggle lives in the UI too: Settings -> Preferences.
+
+### PII Encryption
+
+The CV is personal data, so the payloads that contain it are encrypted with
+AES-256-GCM before they are stored (`master_cv.data`, `cv_fact.text`,
+`cv_variant.data`, `llm_cache.response`).
+
+```bash
+bun run cli pii              # status: key file, number of rows
+bun run cli pii --init-key   # create var/pii-key (mode 0600, gitignored)
+bun run cli pii --encrypt    # encrypt the rows that are still in the clear
+bun run cli pii --rotate     # re-encrypt everything with a new key
+```
+
+The key is read from `PII_KEY_FILE` (default `var/pii-key`). `--encrypt` and
+`--rotate` are refused when the key does not come from a file: a key that only
+lives in a shell variable is lost with the shell, and the rows encrypted with
+it cannot be read anymore. `docker compose` mounts `./var` read-only into the
+`api` and `worker` containers, so the key is available there without ending up
+in the image.
+
+The key is cached per process, so restart the API and the worker after
+`--init-key` or `--rotate`. A missing or wrong key answers `503` with a clear
+message.
+
+**Back up `var/pii-key` together with the database.** Without it the CV rows
+cannot be read.
 
 ### ATS Autofill
 
