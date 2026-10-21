@@ -2,9 +2,20 @@
  * FTS search + LLM rerank + shortlist.
  * Postgres FTS (tsvector) for first-pass, optional LLM rerank for precision.
  */
-import type { Keyword } from "@jh/core";
-import { jobEmbeddingsAvailable, type Sql } from "@jh/db";
+import type { Keyword, MasterCv } from "@jh/core";
+import { extractKeywords } from "@jh/cv";
+import {
+  currentMasterCv,
+  getMatch,
+  jobEmbeddingsAvailable,
+  saveMatch,
+  setMatchFeedback as setMatchFeedbackRow,
+  type MatchFeedback,
+  type MatchRow,
+  type Sql,
+} from "@jh/db";
 import { embed, embedConfigFromEnv } from "@jh/llm";
+import { scoreMatch, type MatchJobInput, type MatchScoreResult } from "./score.ts";
 
 export interface SearchResult {
   jobId: string;
@@ -124,13 +135,146 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
   }));
 }
 
-export interface ShortlistItem extends SearchResult {
-  coverage?: {
-    score: number;
-    mustHaveScore: number;
-    items: { term: string; bucket: string; weight: number }[];
+export interface MatchInfo {
+  matchId: string;
+  masterCvId: string;
+  score: number;
+  subscores: {
+    skill: number;
+    seniority: number;
+    location: number;
+    recency: number;
   };
-  matchId?: string;
+  reasons: string[];
+  model: string | null;
+  computedAt: string;
+  feedback: MatchFeedback | null;
+}
+
+export interface ShortlistItem extends SearchResult {
+  coverage: MatchScoreResult["coverage"];
+  match: MatchInfo;
+}
+
+interface MatchJobRow extends MatchJobInput {
+  keywords: Keyword[];
+}
+
+function toMatchInfo(row: MatchRow): MatchInfo {
+  return {
+    matchId: row.id,
+    masterCvId: row.masterCvId,
+    score: row.score,
+    subscores: row.subscores,
+    reasons: row.reasons,
+    model: row.model,
+    computedAt: row.computedAt,
+    feedback: row.feedback,
+  };
+}
+
+/** Ambil job + keyword tersimpan sekaligus; fallback ekstraksi bila enrich belum jalan. */
+async function loadMatchJobs(sql: Sql, jobIds: string[]): Promise<Map<string, MatchJobRow>> {
+  if (jobIds.length === 0) return new Map();
+  const rows = await sql`
+    SELECT j.id, j.title, j.description, j.seniority, j.remote, j.location,
+           j.posted_at, j.first_seen_at,
+           k.term, k.term_norm, k.weight, k.kind
+    FROM job j
+    LEFT JOIN job_keyword k ON k.job_id = j.id
+    WHERE j.id = ANY(${jobIds}::uuid[])
+    ORDER BY j.id, k.weight DESC`;
+
+  const jobs = new Map<string, MatchJobRow>();
+  for (const row of rows) {
+    const id = row.id as string;
+    let job = jobs.get(id);
+    if (!job) {
+      job = {
+        id,
+        title: row.title as string,
+        description: row.description as string | null,
+        seniority: row.seniority as string | null,
+        remote: row.remote as boolean | null,
+        location: row.location as string | null,
+        postedAt: row.posted_at as Date | null,
+        firstSeenAt: row.first_seen_at as Date | null,
+        keywords: [],
+      };
+      jobs.set(id, job);
+    }
+    if (row.term && row.term_norm) {
+      job.keywords.push({
+        term: row.term as string,
+        termNorm: row.term_norm as string,
+        weight: Number(row.weight),
+        kind: row.kind as Keyword["kind"],
+      });
+    }
+  }
+  for (const job of jobs.values()) {
+    if (job.keywords.length === 0) {
+      job.keywords = extractKeywords(job.description ?? "", { title: job.title, limit: 40 });
+    }
+  }
+  return jobs;
+}
+
+async function scoreAndSave(
+  sql: Sql,
+  masterCvId: string,
+  masterCv: MasterCv,
+  job: MatchJobRow,
+): Promise<{ match: MatchInfo; coverage: MatchScoreResult["coverage"] }> {
+  const scored = scoreMatch({ masterCv, job, keywords: job.keywords });
+  const row = await saveMatch(sql, {
+    jobId: job.id,
+    masterCvId,
+    score: scored.score,
+    subscores: scored.subscores,
+    reasons: scored.reasons,
+    model: scored.model,
+  });
+  return { match: toMatchInfo(row), coverage: scored.coverage };
+}
+
+/** Hitung + simpan match untuk satu lowongan; dipakai feedback, apply, dan tailor. */
+export async function scoreMatchForJob(
+  sql: Sql,
+  userId: string,
+  jobId: string,
+): Promise<{ match: MatchInfo; coverage: MatchScoreResult["coverage"] }> {
+  const master = await currentMasterCv(sql, userId);
+  if (!master) throw new Error("No master CV found");
+  const jobs = await loadMatchJobs(sql, [jobId]);
+  const job = jobs.get(jobId);
+  if (!job) throw new Error(`Job not found: ${jobId}`);
+  return scoreAndSave(sql, master.id, master.data as unknown as MasterCv, job);
+}
+
+export async function setMatchFeedback(
+  sql: Sql,
+  userId: string,
+  jobId: string,
+  feedback: MatchFeedback,
+): Promise<MatchInfo> {
+  const { match } = await scoreMatchForJob(sql, userId, jobId);
+  const updated = await setMatchFeedbackRow(sql, match.masterCvId, jobId, feedback);
+  return updated ? toMatchInfo(updated) : match;
+}
+
+/** Ambil match yang sudah ada, atau hitung baru. */
+export async function ensureMatchForJob(
+  sql: Sql,
+  userId: string,
+  jobId: string,
+): Promise<MatchInfo> {
+  const master = await currentMasterCv(sql, userId);
+  if (!master) throw new Error("No master CV found");
+  const existing = await getMatch(sql, master.id, jobId);
+  if (existing) return toMatchInfo(existing);
+  const scored = await scoreMatchForJob(sql, userId, jobId);
+  return scored.match;
 }
 
 export async function shortlistForCv(
@@ -138,26 +282,25 @@ export async function shortlistForCv(
   userId: string,
   options: { query: string; limit?: number; seniority?: string[]; remote?: boolean }
 ): Promise<ShortlistItem[]> {
-  const { currentMasterCv, factsForMasterCv } = await import("@jh/db");
-  const { buildCoverageReport } = await import("@jh/cv");
-  const { extractKeywords } = await import("@jh/cv");
-
   const master = await currentMasterCv(sql, userId);
   if (!master) throw new Error("No master CV found");
 
-  const facts = await factsForMasterCv(sql, master.id);
   const results = await searchJobs(sql, { ...options, limit: options.limit ?? 50 });
+  if (results.length === 0) return [];
 
-  // Build keywords from master CV for coverage calculation
-  const cvSkills = master.data.skills ?? [];
-  const cvExperience = master.data.experience?.flatMap((e) => e.bullets) ?? [];
-  const cvText = [...cvSkills, ...cvExperience].join(" ");
-
-  const keywords = extractKeywords(cvText, { title: "", limit: 40 });
-
-  return results.map((job) => {
-    const jobKeywords = extractKeywords(job.description ?? "", { title: job.title, limit: 40 });
-    const coverage = buildCoverageReport(master.data as any, jobKeywords);
-    return { ...job, coverage };
-  }).slice(0, options.limit ?? 20);
+  const jobs = await loadMatchJobs(sql, results.map((result) => result.jobId));
+  const items: ShortlistItem[] = [];
+  for (const result of results) {
+    const job = jobs.get(result.jobId);
+    if (!job) continue;
+    const scored = await scoreAndSave(
+      sql,
+      master.id,
+      master.data as unknown as MasterCv,
+      job,
+    );
+    if (scored.match.feedback === "dismissed") continue;
+    items.push({ ...result, coverage: scored.coverage, match: scored.match });
+  }
+  return items.slice(0, options.limit ?? 20);
 }

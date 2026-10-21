@@ -11,6 +11,7 @@ import type { Sql } from "postgres";
 export type { Sql };
 export type { TransactionSql } from "postgres";
 export * from "./repo.ts";
+export * from "./match.ts";
 
 export interface DbOptions {
   url?: string;

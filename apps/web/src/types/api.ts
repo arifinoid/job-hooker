@@ -20,12 +20,31 @@ export interface SearchJobsParams {
   location?: string
 }
 
+export type MatchFeedback = 'shortlisted' | 'saved' | 'dismissed' | 'applied'
+
+export interface MatchInfo {
+  matchId: string
+  masterCvId: string
+  score: number
+  subscores: {
+    skill: number
+    seniority: number
+    location: number
+    recency: number
+  }
+  reasons: string[]
+  model: string | null
+  computedAt: string
+  feedback: MatchFeedback | null
+}
+
 export interface ShortlistJob extends Job {
   coverage?: {
     score: number
     mustHaveScore: number
     items: { term: string; bucket: string; weight: number }[]
   }
+  match?: MatchInfo
 }
 
 export interface TailorRequest {
@@ -47,6 +66,7 @@ export interface TailorResponse {
     mustHaveScore: number
     items: { term: string; bucket: string; weight: number }[]
   }
+  match?: MatchInfo
   violations: { kind: string; detail: string; blocking: boolean }[]
   variantId: string
   llmUsed: boolean

@@ -12,6 +12,28 @@ export interface SearchJobsInput {
   location?: string;
 }
 
+export interface MatchOutput {
+  matchId: string;
+  masterCvId: string;
+  score: number;
+  subscores: {
+    skill: number;
+    seniority: number;
+    location: number;
+    recency: number;
+  };
+  reasons: string[];
+  model: string | null;
+  computedAt: string;
+  feedback: "shortlisted" | "saved" | "dismissed" | "applied" | null;
+}
+
+export interface CoverageOutput {
+  score: number;
+  mustHaveScore: number;
+  items: { term: string; bucket: string; weight: number }[];
+}
+
 export interface SearchJobsOutput {
   jobId: string;
   title: string;
@@ -24,6 +46,8 @@ export interface SearchJobsOutput {
   similarity?: number;
   source: string | null;
   url: string | null;
+  coverage?: CoverageOutput;
+  match?: MatchOutput;
 }
 
 // Tailoring
@@ -41,11 +65,8 @@ export interface TailorJobOutput {
     sources: string | null;
   };
   masterCvVersion: number;
-  coverage: {
-    score: number;
-    mustHaveScore: number;
-    items: { term: string; bucket: string; weight: number }[];
-  };
+  coverage: CoverageOutput;
+  match?: MatchOutput;
   violations: { kind: string; detail: string; blocking: boolean }[];
   variantId: string;
   llmUsed: boolean;

@@ -6,13 +6,20 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { jobsApi, applicationsApi } from '@/api'
-import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download } from 'lucide-react'
+import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
-import type { TailorResponse } from '@/types/api'
+import type { MatchInfo, ShortlistJob, TailorResponse } from '@/types/api'
 
 const formatScore = (score: number) => `${Math.round(score * 100)}%`
+
+const matchVariant = (score: number) =>
+  score >= 80 ? 'success' : score >= 60 ? 'warning' : 'secondary'
+
+const matchTitle = (match: MatchInfo) =>
+  `Skill ${formatScore(match.subscores.skill)} · Seniority ${formatScore(match.subscores.seniority)} · Lokasi ${formatScore(match.subscores.location)} · Recency ${formatScore(match.subscores.recency)}
+${match.reasons.join('\n')}`
 
 export function Jobs() {
   const [query, setQuery] = useState('')
@@ -23,20 +30,31 @@ export function Jobs() {
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
   const [tailorResults, setTailorResults] = useState<Record<string, TailorResponse>>({})
   const [downloading, setDownloading] = useState<string | null>(null)
+  const [feedbackPending, setFeedbackPending] = useState<string | null>(null)
 
   const debouncedQuery = useDebouncedValue(query, 400)
   const shouldFetch = !!debouncedQuery || !!seniority || !!remote || !!location
 
   const { data: jobsData, isLoading, error, refetch } = useQuery({
     queryKey: ['jobs', 'search', { query: debouncedQuery, seniority, remote, location, limit }],
-    queryFn: () =>
-      jobsApi.search({
+    queryFn: async () => {
+      const params = {
         query: debouncedQuery,
         seniority: seniority || undefined,
         remote: remote || undefined,
         location: location || undefined,
         limit,
-      }),
+      }
+      try {
+        return await jobsApi.shortlist(params)
+      } catch (err) {
+        // Tanpa master CV, tetap tampilkan hasil search (tanpa match score).
+        if (err instanceof Error && /master cv/i.test(err.message)) {
+          return (await jobsApi.search(params)) as { data: ShortlistJob[]; count: number }
+        }
+        throw err
+      }
+    },
     enabled: shouldFetch,
   })
 
@@ -60,6 +78,29 @@ export function Jobs() {
       }
     } catch (err) {
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to tailor', variant: 'destructive' })
+    }
+  }
+
+  const handleFeedback = async (jobId: string, kind: 'saved' | 'dismissed') => {
+    setFeedbackPending(`${jobId}:${kind}`)
+    try {
+      await jobsApi.feedback(jobId, kind)
+      await refetch()
+      toast({
+        title: kind === 'saved' ? 'Lowongan disimpan' : 'Lowongan di-dismiss',
+        description:
+          kind === 'saved'
+            ? 'Match ditandai saved.'
+            : 'Lowongan tidak akan muncul lagi di shortlist.',
+      })
+    } catch (err) {
+      toast({
+        title: 'Gagal menyimpan feedback',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    } finally {
+      setFeedbackPending(null)
     }
   }
 
@@ -186,6 +227,9 @@ export function Jobs() {
         <div className="space-y-4">
           {jobsData.data.map((job) => {
             const isExpanded = expandedJobs[job.jobId]
+            const match = job.match ?? tailorResults[job.jobId]?.match
+            const savePending = feedbackPending === `${job.jobId}:saved`
+            const dismissPending = feedbackPending === `${job.jobId}:dismissed`
             return (
               <Card key={job.jobId} className="overflow-hidden">
                 <CardHeader className="pb-2">
@@ -217,9 +261,51 @@ export function Jobs() {
                         <Badge variant="outline" className="ml-2">
                           {job.source}
                         </Badge>
+                        {match && (
+                          <Badge
+                            variant={matchVariant(match.score)}
+                            className="ml-2"
+                            title={matchTitle(match)}
+                            aria-label={`Match score ${match.score} dari 100`}
+                          >
+                            Match {match.score}
+                          </Badge>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {match && (
+                        <>
+                          <Button
+                            variant={match.feedback === 'saved' ? 'secondary' : 'outline'}
+                            size="icon"
+                            title={match.feedback === 'saved' ? 'Sudah disimpan' : 'Simpan match'}
+                            aria-label={match.feedback === 'saved' ? 'Sudah disimpan' : 'Simpan match'}
+                            onClick={() => handleFeedback(job.jobId, 'saved')}
+                            disabled={savePending || dismissPending}
+                          >
+                            {savePending ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Bookmark className={`h-4 w-4 ${match.feedback === 'saved' ? 'fill-current' : ''}`} />
+                            )}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Dismiss: sembunyikan dari shortlist"
+                            aria-label="Dismiss lowongan"
+                            onClick={() => handleFeedback(job.jobId, 'dismissed')}
+                            disabled={savePending || dismissPending}
+                          >
+                            {dismissPending ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <EyeOff className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </>
+                      )}
                       <Button
                         variant="outline"
                         size="sm"

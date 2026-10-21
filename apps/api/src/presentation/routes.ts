@@ -9,6 +9,7 @@ import { getSql } from "../infrastructure/db";
 import {
   searchJobsUseCase,
   shortlistJobsUseCase,
+  setMatchFeedbackUseCase,
   tailorJobUseCase,
   renderVariantUseCase,
   renderVariantFileUseCase,
@@ -60,6 +61,10 @@ export const outcomeSchema = z.object({
   applicationId: z.string().uuid().optional(),
   kind: z.enum(["applied", "replied", "interview", "offer", "rejected", "ghosted"]),
   raw: z.record(z.unknown()).optional(),
+});
+
+const feedbackSchema = z.object({
+  kind: z.enum(["dismissed", "saved"]),
 });
 
 const ingestSchema = z.object({
@@ -188,7 +193,31 @@ app.get("/api/jobs/shortlist", async (c) => {
   try {
     const results = await shortlistJobsUseCase(sql, userId, query);
     return c.json({ data: results, count: results.length });
-  } finally {
+  } catch (err) {
+    if (err instanceof Error && err.message === "No master CV found") {
+      return c.json({ error: "Belum ada master CV" }, 422);
+    }
+    throw err;
+  }
+});
+
+// Match feedback: dismiss or save a shortlisted job
+app.post("/api/jobs/:id/feedback", async (c) => {
+  const jobId = z.string().uuid().parse(c.req.param("id"));
+  const body = feedbackSchema.parse(await c.req.json());
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const match = await setMatchFeedbackUseCase(sql, userId, jobId, body.kind);
+    return c.json({ data: match });
+  } catch (err) {
+    if (err instanceof Error && err.message === "No master CV found") {
+      return c.json({ error: "Belum ada master CV" }, 422);
+    }
+    if (err instanceof Error && err.message.startsWith("Job not found")) {
+      return c.json({ error: "Lowongan tidak ditemukan" }, 404);
+    }
+    throw err;
   }
 });
 
