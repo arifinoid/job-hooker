@@ -73,6 +73,11 @@ REDIS_URL=redis://localhost:6379
 # curl-impersonate (REQUIRED for Bayt)
 CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 
+# Browser (Chromium)
+# Path to the Chromium/Chrome binary. Empty = use the Playwright browser or the
+# one bundled in the Playwright Docker image (/ms-playwright).
+CHROME_PATH=
+
 # API security
 # Token required for all POST/PUT/PATCH/DELETE /api/* (Bearer or X-API-Token)
 API_TOKEN=
@@ -252,6 +257,15 @@ bun run cli playbook backend    # Show keywords, weights, and the source label
 # Source is "taxonomy-based" for a curated list, "corpus-based (N postings)" when mined from postings.
 ```
 
+### Browser Smoke Test
+```bash
+# Verifies Chromium starts, renders a page, handles form input, and screenshots.
+bun run smoke:browser --screenshot ./var/artifacts/browser-smoke.png
+
+# On a host without the browser system libraries, run it in Docker:
+docker compose exec api bun run smoke:browser
+```
+
 ---
 
 ## Architecture
@@ -259,6 +273,7 @@ bun run cli playbook backend    # Show keywords, weights, and the source label
 ```
 packages/
   core/          Domain types, normalization
+  browser/       Shared Chromium launcher (Playwright)
   fetcher/       HTTP layer: plain | impersonate | browser
   connectors/    14 connectors (Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Glints, Bayt, remote boards)
   db/            postgres.js, migrations, repositories

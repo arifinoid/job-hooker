@@ -23,6 +23,7 @@ WORKDIR /app
 # Copy package files first for better layer caching.
 # Keep the workspace directory structure intact so Bun can link local packages.
 COPY package.json bun.lock ./
+COPY packages/browser/package.json ./packages/browser/
 COPY packages/connectors/package.json ./packages/connectors/
 COPY packages/core/package.json ./packages/core/
 COPY packages/cv/package.json ./packages/cv/
@@ -40,9 +41,9 @@ COPY apps/cli/package.json ./apps/cli/
 COPY apps/web/package.json ./apps/web/
 COPY apps/worker/package.json ./apps/worker/
 
-# Playwright image already ships Chromium; do not let puppeteer download another copy.
-ENV PUPPETEER_SKIP_DOWNLOAD=true \
-    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+# The Playwright image already ships Chromium; never download a second copy.
+# PLAYWRIGHT_BROWSERS_PATH is already set to /ms-playwright by the base image.
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 # Install dependencies (frozen lockfile for reproducibility)
 RUN bun install --frozen-lockfile

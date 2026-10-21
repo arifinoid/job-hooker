@@ -66,7 +66,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-025 | Settings yang benar-benar menyimpan konfigurasi | P3 | `TODO` | JH-023 |
 | JH-026 | Auth/CORS/rate-limit/PII hardening | P1 | `DONE` | JH-002 |
 | JH-027 | Sinkronkan README/compose/.env.example | P2 | `DONE` | — |
-| JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `READY` | JH-001 |
+| JH-030 | Smoke test browser + pilih Playwright/Puppeteer | P3 | `DONE` | JH-001, JH-015 |
 | JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `BLOCKED` | JH-030, JH-014 |
 | JH-032 | `answers.json` + editor jawaban form | P3 | `TODO` | JH-031 |
 | JH-033 | Safety test autofill (review-only, no submit) | P3 | `BLOCKED` | JH-031 |
@@ -369,7 +369,7 @@ lama, tetapi belum ada jalur edit. FR-CV-2 belum terpenuhi.
 
 ### JH-015 — Strategi renderer PDF (Puppeteer vs Playwright)
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-21)
 
 **Masalah:** `packages/renderer/src/renderer-pdf.ts:6` memakai `puppeteer`,
 sementara `docker/Dockerfile` memakai image Playwright dan tidak ada dependency
@@ -377,18 +377,27 @@ sementara `docker/Dockerfile` memakai image Playwright dan tidak ada dependency
 `docs/03-handoff.md` juga menyebut "jangan pakai Chromium", yang sudah tidak
 sesuai dengan kode.
 
-**Pilihan (pilih satu, dokumentasikan):**
-1. Tetap Puppeteer: pastikan Chromium ter-download/tersedia di Docker dan host,
-   set `PUPPETEER_EXECUTABLE_PATH`.
-2. Pindah ke Playwright: pakai browser bawaan image
-   `mcr.microsoft.com/playwright`, set `CHROME_PATH`/`PLAYWRIGHT_BROWSERS_PATH`.
-3. Fallback `pdf-lib` deterministik bila browser tidak tersedia.
+**Keputusan (2026-10-21):** **pindah ke Playwright** (opsi 2 + opsi 3).
+Satu stack browser untuk renderer, autofill, dan smoke test.
+
+**Selesai (2026-10-21):**
+- Package baru `packages/browser` (`@jh/browser`) dengan `launchChromium()`:
+  resolusi binary berurutan `CHROME_PATH` /
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` → install `playwright-core` →
+  `/ms-playwright` (image Docker).
+- Renderer pakai `@jh/browser` + `playwright-core`; dependency `puppeteer`
+  dihapus, jadi tidak ada dua stack browser lagi.
+- `docker/Dockerfile` memakai `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` (browser
+  bawaan image) dan meng-copy `packages/browser/package.json`.
+- Fallback `pdf-lib` deterministik tetap ada bila Chromium tidak bisa start
+  (mis. host tanpa `libglib`).
+- Env browser didokumentasikan di README + `.env.example`.
 
 **Acceptance:**
-- [ ] Render PDF berhasil di host dev dan Docker.
-- [ ] Ada round-trip test: render → extract text → cek angka/konten tidak hilang.
-- [ ] Dokumentasi env browser diperbarui.
-- [ ] Tidak ada dua browser stack yang tidak disengaja.
+- [x] Render PDF berhasil di host dev dan Docker.
+- [x] Ada round-trip test: render → extract text → cek angka/konten tidak hilang.
+- [x] Dokumentasi env browser diperbarui.
+- [x] Tidak ada dua browser stack yang tidak disengaja.
 
 ---
 
@@ -677,7 +686,7 @@ dev otomatis.
 
 ### JH-030 — Smoke test browser + pilih Playwright/Puppeteer
 
-**Status:** `READY`
+**Status:** `DONE` (2026-10-21)
 
 **Tujuan:** memastikan browser automation benar-benar bisa jalan sebelum
 autofill dimulai.
@@ -688,10 +697,23 @@ autofill dimulai.
 - Tentukan satu stack browser untuk renderer + autofill (lihat JH-015).
 - Dokumentasikan `CHROME_PATH`/`PUPPETEER_EXECUTABLE_PATH`.
 
+**Selesai (2026-10-21):**
+- Smoke test: `packages/browser/src/smoke.ts`, jalan via `bun run smoke:browser`.
+  Buka halaman, isi input, klik tombol, cek hasil, screenshot opsional.
+- Stack tunggal: **Playwright** untuk renderer + smoke test + autofill
+  berikutnya. `puppeteer` dihapus dari `packages/renderer`.
+- Host dev (Nix, tanpa `libglib`): Chromium tidak bisa start → script gagal
+  dengan pesan jelas + instruksi menjalankan lewat Docker.
+- Docker: `docker compose exec api bun run smoke:browser` → PASS
+  (`Chromium: /ms-playwright/chromium-1248/...`).
+- CI: job `browser-smoke` memasang Chromium lalu menjalankan smoke test +
+  upload screenshot sebagai artifact.
+- Env `CHROME_PATH` / `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` didokumentasikan.
+
 **Acceptance:**
-- [ ] Smoke test lulus di Docker.
-- [ ] Smoke test lulus (atau didokumentasikan sebagai Docker-only) di host.
-- [ ] Keputusan stack browser tercatat di dokumen ini/tech spec.
+- [x] Smoke test lulus di Docker.
+- [x] Smoke test lulus (atau didokumentasikan sebagai Docker-only) di host.
+- [x] Keputusan stack browser tercatat di dokumen ini/tech spec.
 
 ---
 
@@ -933,8 +955,8 @@ tetap valid dan tidak ada pekerjaan yang terbuang.
 2. **`bun test packages/` gagal tanpa `bun install`:** error `mammoth`,
    `puppeteer`, `@jh/llm`. Bukan bug kode.
 3. **Queue tanpa producer:** jangan menambah worker baru sebelum JH-003.
-4. **Dua stack browser:** renderer memakai Puppeteer, Docker memakai Playwright.
-   Selesaikan JH-015/JH-030 sebelum autofill.
+4. ~~**Dua stack browser**~~ — selesai di JH-015/JH-030: satu stack Playwright
+   lewat `@jh/browser` untuk renderer, smoke test, dan autofill.
 5. ~~`match_id` selalu null saat apply~~ — selesai di JH-012; apply menghitung/menyimpan match dan mengisi `match_id`.
 6. **Render menulis file lokal container:** web tidak bisa mengakses
    `./var/artifacts`. Perbaiki di JH-021.
@@ -1004,6 +1026,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-030 | Smoke test browser (Playwright) + renderer pindah dari Puppeteer ke Playwright lewat `@jh/browser` | `bun run smoke:browser` PASS di Docker; CI job `browser-smoke`; PDF di Docker kini benar-benar via Chromium (Skia/PDF) |
 | 2026-10-21 | JH-013 | Role playbook: seed 5 role family + repo `role_playbook` + CLI `playbook`; label `taxonomy-based` | test format/label + DB CRUD; CLI `playbook seed/list/backend` |
 | 2026-10-21 | JH-046 | Rencana i18n ringan (en/id) untuk web UI + error code API; ditunda, English jadi fallback locale | task baru di roadmap §JH-046 |
 | 2026-10-21 | — | Standarisasi seluruh kode ke bahasa Inggris (komentar, pesan API/CLI, label UI, judul test); bucket coverage `kurang/lemah/cukup` → `missing/weak/covered` | typecheck clean; 106 test pass; eval PASS; build web OK |

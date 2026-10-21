@@ -1,9 +1,9 @@
 /**
- * PDF renderer: HTML template → Puppeteer (Chromium) → PDF.
+ * PDF renderer: HTML template → Chromium (Playwright) → PDF.
  * Layout ATS-friendly: single column, no tables for content, DOM reading order.
  */
 import type { MasterCv } from '@jh/core';
-import puppeteer from 'puppeteer';
+import { launchChromium } from '@jh/browser';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { lintCv } from './linter.ts';
 
@@ -269,19 +269,17 @@ export async function renderPdf(cv: MasterCv): Promise<Uint8Array> {
   const html = buildHtml(cv);
 
   try {
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
+    const { browser } = await launchChromium();
 
     try {
       const page = await browser.newPage();
       await page.setContent(html, { waitUntil: 'load' });
-      return await page.pdf({
+      const pdf = await page.pdf({
         format: 'A4',
         printBackground: true,
         margin: { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' },
       });
+      return new Uint8Array(pdf);
     } finally {
       await browser.close();
     }
