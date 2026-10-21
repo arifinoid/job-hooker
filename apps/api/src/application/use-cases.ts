@@ -36,8 +36,17 @@ import {
   factsForMasterCv,
   saveMasterCv,
   sourceHealth,
+  listMasterCvVersions,
+  activateMasterCv,
 } from "@jh/db";
-import { extractDocument, parseCv } from "@jh/cv";
+import {
+  applyCvEdit,
+  extractDocument,
+  extractFacts,
+  parseCv,
+  type CvEditPatch,
+  type SourceKind as CvSourceKind,
+} from "@jh/cv";
 import type {
   SearchJobsInput,
   SearchJobsOutput,
@@ -55,6 +64,8 @@ import type {
   DashboardStatsOutput,
   MasterCvSummaryOutput,
   CvUploadOutput,
+  MasterCvDetailOutput,
+  MasterCvVersionOutput,
 } from "../domain/types";
 
 /** Search jobs via FTS */
@@ -432,6 +443,90 @@ export async function getMasterCvSummaryUseCase(
     skills: master.data.skills?.length ?? 0,
     facts: facts.length,
   };
+}
+
+export class MasterCvEditError extends Error {
+  override name = "MasterCvEditError";
+}
+
+/** Full current master CV including structured data. */
+export async function getMasterCvDetailUseCase(
+  sql: Sql,
+  userId: string
+): Promise<MasterCvDetailOutput | null> {
+  const master = await currentMasterCv(sql, userId);
+  if (!master) return null;
+  const facts = await factsForMasterCv(sql, master.id);
+  return {
+    id: master.id,
+    version: master.version,
+    sourceKind: master.sourceKind,
+    sourcePath: master.sourcePath,
+    createdAt: master.createdAt,
+    data: master.data as MasterCv,
+    name: master.data.contact?.name ?? "",
+    email: master.data.contact?.email ?? null,
+    experience: master.data.experience?.length ?? 0,
+    skills: master.data.skills?.length ?? 0,
+    facts: facts.length,
+  };
+}
+
+export async function listMasterCvVersionsUseCase(
+  sql: Sql,
+  userId: string
+): Promise<MasterCvVersionOutput[]> {
+  return listMasterCvVersions(sql, userId);
+}
+
+/**
+ * Edit the current master CV and store the result as a new version.
+ * Facts are recomputed so the anti-fabrication verifier sees the latest data.
+ */
+export async function editMasterCvUseCase(
+  sql: Sql,
+  userId: string,
+  patch: CvEditPatch
+): Promise<MasterCvDetailOutput> {
+  const master = await currentMasterCv(sql, userId);
+  if (!master) {
+    throw new MasterCvEditError("Belum ada master CV. Upload CV terlebih dahulu.");
+  }
+
+  const updated = applyCvEdit(master.data as MasterCv, patch);
+  const facts = extractFacts(updated, master.sourceKind as CvSourceKind);
+  const saved = await saveMasterCv(sql, userId, updated, master.sourceKind, {
+    sourcePath: "manual-edit",
+    facts: facts.map((fact) => ({
+      kind: fact.kind,
+      text: fact.text,
+      entities: fact.entities,
+      numbers: fact.numbers,
+      provenance: fact.provenance as unknown as Record<string, unknown>,
+    })),
+  });
+
+  return {
+    id: saved.id,
+    version: saved.version,
+    sourceKind: master.sourceKind,
+    sourcePath: "manual-edit",
+    createdAt: new Date().toISOString(),
+    data: updated,
+    name: updated.contact.name,
+    email: updated.contact.email ?? null,
+    experience: updated.experience.length,
+    skills: updated.skills.length,
+    facts: saved.factsCount,
+  };
+}
+
+export async function activateMasterCvUseCase(
+  sql: Sql,
+  userId: string,
+  masterCvId: string
+): Promise<{ id: string; version: number } | null> {
+  return activateMasterCv(sql, userId, masterCvId);
 }
 
 /** Parse an uploaded PDF/DOCX/JSON/TXT CV and store it as the current master CV. */

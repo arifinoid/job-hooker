@@ -2,6 +2,7 @@
  * Domain layer — pure types and interfaces, zero dependencies.
  * Mirrors @jh/core but API-specific.
  */
+import type { MasterCv } from "@jh/core";
 
 // Job search
 export interface SearchJobsInput {
@@ -118,6 +119,22 @@ export interface MasterCvSummaryOutput {
 
 export interface CvUploadOutput extends MasterCvSummaryOutput {
   warnings: string[];
+}
+
+export interface MasterCvDetailOutput extends MasterCvSummaryOutput {
+  sourcePath: string | null;
+  createdAt: string;
+  data: MasterCv;
+}
+
+export interface MasterCvVersionOutput {
+  id: string;
+  version: number;
+  isCurrent: boolean;
+  sourceKind: string;
+  sourcePath: string | null;
+  createdAt: string;
+  facts: number;
 }
 
 export interface RenderFileOutput {

@@ -23,8 +23,13 @@ import {
   getApplicationStatsUseCase,
   getDashboardStatsUseCase,
   getMasterCvSummaryUseCase,
+  getMasterCvDetailUseCase,
+  listMasterCvVersionsUseCase,
+  editMasterCvUseCase,
+  activateMasterCvUseCase,
   parseCvUploadUseCase,
   CvParseError,
+  MasterCvEditError,
 } from "../application/use-cases";
 import { ensureDefaultUser } from "@jh/db";
 import { TailorPreconditionError } from "@jh/pipeline";
@@ -49,6 +54,68 @@ const renderSchema = z.object({
   variantId: z.string().uuid(),
   format: z.enum(["pdf", "docx", "txt", "all"]).default("all"),
 });
+
+const cvContactSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    email: z.union([z.string().trim().email(), z.literal("")]).optional(),
+    phone: z.string().trim().optional(),
+    location: z.string().trim().optional(),
+    links: z.array(z.string().trim()).optional(),
+  })
+  .strict();
+
+const cvExperienceSchema = z
+  .object({
+    company: z.string().trim().min(1),
+    title: z.string().trim().min(1),
+    location: z.string().optional(),
+    start: z.string().optional(),
+    end: z.string().nullable().optional(),
+    bullets: z.array(z.string()),
+  })
+  .strict();
+
+const cvEducationSchema = z
+  .object({
+    institution: z.string().trim().min(1),
+    degree: z.string().optional(),
+    field: z.string().optional(),
+    start: z.string().optional(),
+    end: z.string().optional(),
+  })
+  .strict();
+
+const cvProjectSchema = z
+  .object({
+    name: z.string().trim().min(1),
+    description: z.string(),
+    links: z.array(z.string()),
+  })
+  .strict();
+
+const cvCertificationSchema = z
+  .object({
+    name: z.string().trim().min(1),
+    issuer: z.string().optional(),
+    date: z.string().optional(),
+  })
+  .strict();
+
+export const cvPatchSchema = z
+  .object({
+    contact: cvContactSchema.optional(),
+    summary: z.string().nullable().optional(),
+    experience: z.array(cvExperienceSchema).optional(),
+    education: z.array(cvEducationSchema).optional(),
+    skills: z.array(z.string()).optional(),
+    projects: z.array(cvProjectSchema).optional(),
+    certifications: z.array(cvCertificationSchema).optional(),
+  })
+  .strict()
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
+    message: "Minimal satu field CV harus diisi",
+  });
 
 const applySchema = z.object({
   jobId: z.string().uuid(),
@@ -93,7 +160,11 @@ app.onError((err, c) => {
   if (err instanceof z.ZodError) {
     return c.json({ error: "Validation failed", issues: err.issues }, 400);
   }
-  if (err instanceof TailorPreconditionError || err instanceof CvParseError) {
+  if (
+    err instanceof TailorPreconditionError ||
+    err instanceof CvParseError ||
+    err instanceof MasterCvEditError
+  ) {
     const warnings = err instanceof CvParseError ? err.warnings : undefined;
     return c.json({ error: err.message, ...(warnings ? { warnings } : {}) }, 422);
   }
@@ -145,6 +216,44 @@ app.get("/api/cv", async (c) => {
   const userId = await ensureDefaultUser(sql);
   const summary = await getMasterCvSummaryUseCase(sql, userId);
   return c.json({ data: summary });
+});
+
+// Full current master CV (structured data)
+app.get("/api/cv/current", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const detail = await getMasterCvDetailUseCase(sql, userId);
+  return c.json({ data: detail });
+});
+
+// Master CV version history
+app.get("/api/cv/versions", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const versions = await listMasterCvVersionsUseCase(sql, userId);
+  return c.json({ data: versions });
+});
+
+// Edit current master CV -> new immutable version
+app.put("/api/cv/current", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (body === null) return c.json({ error: "Body JSON tidak valid" }, 400);
+  const patch = cvPatchSchema.parse(body);
+
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await editMasterCvUseCase(sql, userId, patch);
+  return c.json({ data: result }, 201);
+});
+
+// Activate an older version without creating a new one
+app.post("/api/cv/:id/activate", async (c) => {
+  const id = z.string().uuid().parse(c.req.param("id"));
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await activateMasterCvUseCase(sql, userId, id);
+  if (!result) return c.json({ error: "Versi CV tidak ditemukan" }, 404);
+  return c.json({ data: result });
 });
 
 // Upload + parse a master CV (PDF/DOCX/JSON/TXT)

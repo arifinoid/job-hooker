@@ -4,8 +4,25 @@
  * Pakai: bun run cli <command> [opsi]
  */
 import { buildRegistry, registryFromEnv } from "@jh/connectors";
-import { buildCoverageReport, extractDocument, extractKeywords, lintCv, parseCv } from "@jh/cv";
-import { currentMasterCv, ensureDefaultUser, findJobForTailoring, saveMasterCv } from "@jh/db";
+import {
+  applyCvEdit,
+  buildCoverageReport,
+  extractDocument,
+  extractFacts,
+  extractKeywords,
+  lintCv,
+  parseCv,
+  type CvEditPatch,
+  type SourceKind as CvSourceKind,
+} from "@jh/cv";
+import {
+  activateMasterCv,
+  currentMasterCv,
+  ensureDefaultUser,
+  findJobForTailoring,
+  listMasterCvVersions,
+  saveMasterCv,
+} from "@jh/db";
 import { TailorPreconditionError, tailorForJob } from "@jh/pipeline";
 import type { Connector } from "@jh/connectors";
 import { connectDb, countJobs, countSources, migrate, sourceHealth } from "@jh/db";
@@ -70,6 +87,14 @@ const USAGE = `Job Hooker CLI
   list [--limit=20]           Tampilkan lowongan terbaru
   enrich [--limit=100]        Ekstrak keyword lowongan → job_keyword
   cv parse <berkas>           Parse CV → master CV + fakta atomik (PDF/DOCX/JSON)
+  cv edit [opsi]              Edit CV aktif → simpan sebagai versi baru
+        --json=<berkas>         Patch lengkap/parsial dalam JSON
+        --name, --email, --phone, --location, --summary
+        --skills=a,b            Ganti seluruh daftar skill
+        --add-skill=x           Tambah satu skill
+        --remove-skill=x        Hapus satu skill
+  cv versions                 Riwayat versi master CV
+  cv activate <versi|uuid>    Jadikan versi lama sebagai current
   cv gap <berkas> [--job=<n>] Cocokkan CV dengan lowongan: gap report + lint
   tailor <job>                Sesuaikan CV ke lowongan → simpan cv_variant
   render <variant>            Render cv_variant → PDF/DOCX/TXT
@@ -172,7 +197,147 @@ async function cmdEnrich(flags: Flags): Promise<void> {
   });
 }
 
+function flagString(flags: Flags, key: string): string | undefined {
+  const value = flags[key];
+  return typeof value === "string" ? value : value === true ? "" : undefined;
+}
+
+async function editPatchFromFlags(flags: Flags): Promise<CvEditPatch> {
+  let patch: CvEditPatch = {};
+  const jsonPath = flagString(flags, "json");
+  if (jsonPath) {
+    if (!(await Bun.file(jsonPath).exists())) {
+      console.error(`Berkas patch tidak ditemukan: ${jsonPath}`);
+      process.exit(1);
+    }
+    const parsed = await Bun.file(jsonPath).json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      console.error("Isi --json harus berupa objek patch CV.");
+      process.exit(1);
+    }
+    patch = parsed as CvEditPatch;
+  }
+
+  const contact: NonNullable<CvEditPatch["contact"]> = { ...(patch.contact ?? {}) };
+  for (const key of ["name", "email", "phone", "location"] as const) {
+    const value = flagString(flags, key);
+    if (value !== undefined) contact[key] = value;
+  }
+  if (Object.keys(contact).length > 0) patch.contact = contact;
+
+  const summary = flagString(flags, "summary");
+  if (summary !== undefined) patch.summary = summary;
+
+  const skills = flagString(flags, "skills");
+  if (skills !== undefined) {
+    patch.skills = skills.split(",").map((skill) => skill.trim()).filter(Boolean);
+  }
+
+  return patch;
+}
+
+async function cmdCvVersions(): Promise<void> {
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    const versions = await listMasterCvVersions(sql, userId);
+    if (versions.length === 0) {
+      console.log("Belum ada master CV. Jalankan `bun run cli cv parse <berkas>`.");
+      return;
+    }
+    for (const version of versions) {
+      const mark = version.isCurrent ? "*" : " ";
+      console.log(
+        `${mark} v${version.version}  ${version.createdAt.slice(0, 10)}  ` +
+          `${version.sourceKind}/${version.sourcePath ?? "-"}  ${version.facts} fakta  ${version.id}`
+      );
+    }
+  });
+}
+
+async function cmdCvActivate(ref: string): Promise<void> {
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    const versions = await listMasterCvVersions(sql, userId);
+    const target = versions.find((version) => version.id === ref || String(version.version) === ref);
+    if (!target) {
+      console.error(`Versi CV tidak ditemukan: ${ref}`);
+      process.exitCode = 1;
+      return;
+    }
+    await activateMasterCv(sql, userId, target.id);
+    console.log(`✔ Master CV v${target.version} sekarang menjadi current.`);
+  });
+}
+
+async function cmdCvEdit(flags: Flags): Promise<void> {
+  const patch = await editPatchFromFlags(flags);
+  const addSkill = flagString(flags, "add-skill");
+  const removeSkill = flagString(flags, "remove-skill");
+  if (Object.keys(patch).length === 0 && addSkill === undefined && removeSkill === undefined) {
+    console.error("Tidak ada field yang diedit. Lihat `bun run cli cv edit --help` atau USAGE.");
+    process.exitCode = 1;
+    return;
+  }
+
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    const master = await currentMasterCv(sql, userId);
+    if (!master) {
+      console.error("Belum ada master CV. Upload dulu: bun run cli cv parse <berkas>");
+      process.exitCode = 1;
+      return;
+    }
+
+    if (addSkill !== undefined || removeSkill !== undefined) {
+      const skills = [...(patch.skills ?? master.data.skills)];
+      if (addSkill) skills.push(addSkill);
+      if (removeSkill) {
+        const target = removeSkill.trim().toLowerCase();
+        for (let i = skills.length - 1; i >= 0; i--) {
+          if (skills[i]!.trim().toLowerCase() === target) skills.splice(i, 1);
+        }
+      }
+      patch.skills = skills;
+    }
+
+    const updated = applyCvEdit(master.data as Parameters<typeof applyCvEdit>[0], patch);
+    const facts = extractFacts(updated, master.sourceKind as CvSourceKind);
+    const saved = await saveMasterCv(sql, userId, updated, master.sourceKind, {
+      sourcePath: "manual-edit",
+      facts: facts.map((fact) => ({
+        kind: fact.kind,
+        text: fact.text,
+        entities: fact.entities,
+        numbers: fact.numbers,
+        provenance: fact.provenance as Record<string, unknown>,
+      })),
+    });
+    console.log(
+      `✔ Tersimpan sebagai master CV v${saved.version} (${saved.factsCount} fakta). ` +
+        `Versi sebelumnya tetap tersedia.`
+    );
+  });
+}
+
 async function cmdCv(sub: string, flags: Flags, positional: string[]): Promise<void> {
+  if (sub === "versions") {
+    await cmdCvVersions();
+    return;
+  }
+  if (sub === "activate") {
+    const ref = positional[0];
+    if (!ref) {
+      console.error("Sebutkan versi: bun run cli cv activate <versi|uuid>");
+      process.exit(1);
+    }
+    await cmdCvActivate(ref);
+    return;
+  }
+  if (sub === "edit") {
+    await cmdCvEdit(flags);
+    return;
+  }
+
   const file = positional[0];
   if (!file) {
     console.error("Sebutkan berkas CV: bun run cli cv parse <berkas>");

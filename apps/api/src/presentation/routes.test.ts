@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { outcomeSchema } from "./routes";
+import { cvPatchSchema, outcomeSchema } from "./routes";
 
 describe("outcomeSchema", () => {
   it("menerima outcome tanpa applicationId karena ID diambil dari path", () => {
@@ -23,5 +23,27 @@ describe("outcomeSchema", () => {
   it("menolak applicationId yang bukan UUID", () => {
     const parsed = outcomeSchema.safeParse({ applicationId: "abc", kind: "rejected" });
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe("cvPatchSchema", () => {
+  it("menerima patch parsial contact dan summary", () => {
+    const parsed = cvPatchSchema.safeParse({
+      contact: { name: "Budi Santoso" },
+      summary: "Senior backend engineer",
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("menolak patch kosong", () => {
+    expect(cvPatchSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("menolak email tidak valid", () => {
+    expect(cvPatchSchema.safeParse({ contact: { email: "bukan-email" } }).success).toBe(false);
+  });
+
+  it("menolak field CV yang tidak dikenal", () => {
+    expect(cvPatchSchema.safeParse({ salary: 1000 }).success).toBe(false);
   });
 });

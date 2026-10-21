@@ -54,7 +54,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-011 | Embedding + hybrid search (pgvector) | P1 | `DONE` | JH-002, JH-010 |
 | JH-012 | Match scoring + persist + feedback/dismiss | P1 | `DONE` | JH-010, JH-011 |
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
-| JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
+| JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `DONE` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
 | JH-016 | Parser CV: layout multi-baris (pengalaman/pendidikan) | P1 | `DONE` | JH-002 |
 | JH-020 | Endpoint CV + halaman upload/parse | P1 | `DOING` | JH-014 |
@@ -323,7 +323,7 @@ FR-ATS-4 belum ada.
 
 ### JH-014 — Edit CV + versioning (API/CLI/UI)
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-21)
 
 **Masalah:** `saveMasterCv` sudah mendukung versi baru dan menonaktifkan versi
 lama, tetapi belum ada jalur edit. FR-CV-2 belum terpenuhi.
@@ -334,11 +334,21 @@ lama, tetapi belum ada jalur edit. FR-CV-2 belum terpenuhi.
 - Simpan sebagai versi baru; fakta atomik dihitung ulang.
 - Validasi input dengan Zod.
 
+**Implementasi (2026-10-21):**
+- CLI: `cv edit --json=<file>` / `cv edit --name=... --summary=... --skills=a,b`,
+  plus `cv versions` dan `cv activate <versi|uuid>`.
+- API: `GET /api/cv/current`, `GET /api/cv/versions`, `PUT /api/cv/current`,
+  `POST /api/cv/:id/activate`; semua input edit divalidasi Zod.
+- UI Settings: form edit nama/email/ringkasan/skill + riwayat versi dan tombol
+  **Jadikan current**.
+- Edit memakai `currentMasterCv` + `applyCvEdit`, menghitung ulang `extractFacts`,
+  lalu `saveMasterCv` (versi baru, versi lama tetap ada).
+
 **Acceptance:**
-- [ ] Edit menghasilkan versi baru; versi lama tetap ada.
-- [ ] `is_current` hanya satu per user.
-- [ ] Fakta atomik ikut diperbarui.
-- [ ] Ada test versioning.
+- [x] Edit menghasilkan versi baru; versi lama tetap ada.
+- [x] `is_current` hanya satu per user.
+- [x] Fakta atomik ikut diperbarui.
+- [x] Ada test versioning (`packages/db/src/versioning.test.ts`, `packages/cv/src/edit.test.ts`).
 
 ---
 
@@ -429,7 +439,7 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 - Diverifikasi manual: upload PDF/JSON → master CV tersimpan → tailor berhasil.
 
 **Sisa:**
-- `GET /api/cv/versions`, `PUT /api/cv/current`, dan halaman CV khusus (JH-014).
+- Halaman CV khusus (JH-014 sudah menyediakan edit + daftar versi di Settings).
 - Tampilkan warning parseability/lint secara detail di UI.
 - Test endpoint otomatis (mock DB atau integrasi).
 
@@ -437,8 +447,8 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 - API:
   - `POST /api/cv` (multipart PDF/DOCX/JSON/TXT, batas ukuran) — ✅
   - `GET /api/cv` — ✅
-  - `GET /api/cv/versions` — belum
-  - `PUT /api/cv/current` (lihat JH-014) — belum
+  - `GET /api/cv/versions` — ✅ (JH-014)
+  - `PUT /api/cv/current` — ✅ (JH-014)
 - Web: upload + preview parse + daftar versi + tombol jadikan current.
   Upload/status sudah ada di Settings; halaman khusus & versi belum.
 - Tampilkan warning parseability/lint.
@@ -914,6 +924,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-021 | Partial: download PDF/DOCX in-memory, gap keywords, Apply menyimpan `variantId`; metadata `renders` belum | `GET /api/variants/:id/render/:format`; smoke PDF 2.6 KB + DOCX 8.5 KB |
 | 2026-10-20 | JH-016 | Parser `0.2.0`: layout multi-baris, baris kosong hasil ekstraksi PDF, pendidikan, email; CV asli 6/6 pengalaman → master CV v3 | `bun test packages/` 68 pass; PR #12 |
 | 2026-10-20 | JH-021 | Perbaiki 404 download setelah tailor: merge PR #10 ke image API yang lama, rebuild container | PDF 200 (4.6 KB), DOCX 200 (9.8 KB) |
+| 2026-10-21 | JH-014 | Edit CV → versi baru + fakta recompute; API/CLI/UI versioning | `PUT /api/cv/current`; test DB versioning + patch; Settings edit/history |
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |
