@@ -39,6 +39,20 @@ export interface LlmFailure {
 
 export type LlmResult = LlmSuccess | LlmFailure;
 
+/**
+ * May CV content be sent to the LLM provider?
+ *
+ * The provider is a third party: the CV bullets leave the machine. The user
+ * must opt in (Settings) or the operator must force it (`LLM_OPT_IN=1`).
+ * Without an opt-in the app stays on the deterministic path (NFR-5).
+ */
+export function llmUseAllowed(
+  userOptIn: boolean,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return userOptIn || env.LLM_OPT_IN === "1";
+}
+
 export interface LlmConfig {
   apiKey?: string;
   baseUrl: string;

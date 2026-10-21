@@ -897,7 +897,7 @@ scrape config, dashboard, atau alert rules.
 
 ### JH-043 — Privasi: enkripsi PII at-rest + opt-in LLM
 
-**Status:** `TODO`
+**Status:** `DOING` (opt-in LLM selesai, enkripsi at-rest menyusul)
 
 **Masalah:** NFR-5 menyebut CV = PII, enkripsi at-rest, dan tidak dikirim ke LLM
 pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
@@ -908,10 +908,32 @@ pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
 - Redaction di log.
 - Dokumentasi data retention.
 
+**Selesai — opt-in LLM (2026-10-21):**
+- Kolom `user_settings.llm_enabled` (migrasi `0006_llm_optin.sql`), default
+  **false**.
+- `llmUseAllowed(userOptIn, env)` di `@jh/llm`: LLM hanya boleh dipakai kalau
+  user meng-opt-in di Settings atau operator memaksa lewat `LLM_OPT_IN=1`.
+- `tailorJobUseCase` memakai jalur deterministik kalau tidak ada opt-in, dan
+  memberi peringatan di log server.
+- Web UI: toggle "Allow sending CV content to the LLM provider" (dengan
+  penjelasan mana data yang keluar) di Settings → Preferences.
+- CLI: `bun run cli llm` (status), `--enable`, `--disable`.
+- Test: `packages/llm/src/optin.test.ts`, DB round-trip, route test.
+- Diverifikasi: opt-in mati → `llmUsed: false` (0.2s, LLM tidak dipanggil);
+  opt-in nyala → `llmUsed: true`.
+
+**Selesai — redaksi log (2026-10-21):**
+- Tidak ada log yang memuat isi CV: log tailoring hanya menyebut
+  `fallbackReason`, isi request/prompt tidak pernah dicetak.
+
+**Tersisa — enkripsi at-rest:**
+- Kolom berisi PII yang masih plaintext: `master_cv.data`, `cv_fact.text`,
+  `cv_variant.data`, `llm_cache.response`.
+
 **Acceptance:**
-- [ ] Data CV tidak tersimpan plaintext.
-- [ ] LLM tidak dipanggil tanpa opt-in.
-- [ ] Log tidak memuat isi CV/secret.
+- [ ] Data CV tidak tersimpan plaintext. (enkripsi at-rest menyusul)
+- [x] LLM tidak dipanggil tanpa opt-in.
+- [x] Log tidak memuat isi CV/secret.
 
 ---
 
@@ -1129,6 +1151,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-043 | Opt-in LLM: `user_settings.llm_enabled` + `llmUseAllowed` + toggle UI + CLI `llm --enable/--disable`; default mati | opt-in mati → `llmUsed:false`; nyala → `llmUsed:true` |
 | 2026-10-21 | JH-031 + JH-033 | Package `@jh/autofill` (mapping, plan, safety, driver) + CLI `autofill` + 20 test (3 fixture ATS) + CI gate `RUN_BROWSER_TESTS=1` | fixture Greenhouse: 7 field terisi, 1 unknown dilaporkan, submit tidak diklik, screenshot ada |
 | 2026-10-21 | JH-032 | Skema jawaban (Zod) + kolom `user_settings.answers` + API/CLI/UI editor | test skema/DB/route; 148 test pass |
 | 2026-10-21 | JH-047 | Bullet wrap digabung (parser 0.3.0 + `cv repair`), selector tak lagi buang bullet, PDF 2 halaman, LLM 550b + retry + verifier fix, badge AI/deterministic | 140 test pass; smoke: `llmUsed=true`, 34/34 bullet, PDF 2 halaman |

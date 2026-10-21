@@ -186,6 +186,8 @@ export interface LlmSettings {
 export interface UserSettings {
   searchDefaults: SearchDefaults;
   llm: LlmSettings;
+  /** True when the user allows CV content to be sent to the LLM provider. */
+  llmEnabled: boolean;
   /** Application answers (the "answers.json"), validated by @jh/tracking. */
   answers: Record<string, unknown>;
   hasAlertWebhook: boolean;

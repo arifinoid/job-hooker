@@ -28,6 +28,7 @@ interface Row {
   search_defaults: unknown;
   llm: unknown;
   answers: unknown;
+  llm_enabled: boolean;
   alert_webhook: string | null;
   updated_at: Date;
 }
@@ -41,7 +42,7 @@ function parseJson<T>(value: unknown, fallback: T): T {
 /** Reads the settings of one user; missing rows fall back to the defaults. */
 export async function getUserSettings(sql: Sql, userId: string): Promise<UserSettings> {
   const rows = await sql`
-    SELECT user_id, search_defaults, llm, answers, alert_webhook, updated_at
+    SELECT user_id, search_defaults, llm, answers, llm_enabled, alert_webhook, updated_at
     FROM user_settings WHERE user_id = ${userId} LIMIT 1`;
 
   if (rows.length === 0) {
@@ -49,6 +50,7 @@ export async function getUserSettings(sql: Sql, userId: string): Promise<UserSet
       searchDefaults: { ...DEFAULT_SEARCH_DEFAULTS },
       llm: { ...DEFAULT_LLM_SETTINGS },
       answers: {},
+      llmEnabled: false,
       hasAlertWebhook: false,
       updatedAt: null,
     };
@@ -59,6 +61,7 @@ export async function getUserSettings(sql: Sql, userId: string): Promise<UserSet
     searchDefaults: parseJson<SearchDefaults>(row.search_defaults, DEFAULT_SEARCH_DEFAULTS),
     llm: parseJson<LlmSettings>(row.llm, DEFAULT_LLM_SETTINGS),
     answers: parseJson<Record<string, unknown>>(row.answers, {}),
+    llmEnabled: Boolean(row.llm_enabled),
     hasAlertWebhook: Boolean(row.alert_webhook),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -67,6 +70,8 @@ export async function getUserSettings(sql: Sql, userId: string): Promise<UserSet
 export interface SaveUserSettingsInput {
   searchDefaults?: Partial<SearchDefaults>;
   llm?: Partial<LlmSettings>;
+  /** Allow (or forbid) sending CV content to the LLM provider. */
+  llmEnabled?: boolean;
   /** Application answers (the "answers.json"). */
   answers?: Record<string, unknown>;
   /** New webhook URL, or null to clear it. Never returned by the API. */
@@ -95,21 +100,24 @@ export async function saveUserSettings(
     input.alertWebhook === undefined ? undefined : input.alertWebhook === null ? null : input.alertWebhook;
 
   const answers = input.answers ?? current.answers;
+  const llmEnabled = input.llmEnabled ?? current.llmEnabled;
 
   const rows = await sql`
-    INSERT INTO user_settings (user_id, search_defaults, llm, answers)
+    INSERT INTO user_settings (user_id, search_defaults, llm, answers, llm_enabled)
     VALUES (
       ${userId},
       ${sql.json(searchDefaults as unknown as JsonInput)},
       ${sql.json(llm as unknown as JsonInput)},
-      ${sql.json(answers as unknown as JsonInput)}
+      ${sql.json(answers as unknown as JsonInput)},
+      ${llmEnabled}
     )
     ON CONFLICT (user_id) DO UPDATE SET
       search_defaults = EXCLUDED.search_defaults,
       llm = EXCLUDED.llm,
       answers = EXCLUDED.answers,
+      llm_enabled = EXCLUDED.llm_enabled,
       updated_at = now()
-    RETURNING user_id, search_defaults, llm, answers, alert_webhook, updated_at`;
+    RETURNING user_id, search_defaults, llm, answers, llm_enabled, alert_webhook, updated_at`;
 
   // The webhook is written in a separate statement so that `null` can clear it.
   if (webhook !== undefined) {
@@ -121,6 +129,7 @@ export async function saveUserSettings(
     searchDefaults,
     llm,
     answers,
+    llmEnabled,
     hasAlertWebhook: webhook === null ? false : webhook ? true : Boolean(row.alert_webhook),
     updatedAt: row.updated_at.toISOString(),
   };

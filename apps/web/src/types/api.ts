@@ -235,6 +235,8 @@ export interface LlmSettings {
 export interface UserSettings {
   searchDefaults: SearchDefaults
   llm: LlmSettings
+  /** True when the user allows CV content to be sent to the LLM provider. */
+  llmEnabled: boolean
   /** True when an alert webhook is stored. The URL itself is never returned. */
   hasAlertWebhook: boolean
   updatedAt: string | null
@@ -243,6 +245,7 @@ export interface UserSettings {
 export interface UserSettingsPatch {
   searchDefaults?: Partial<SearchDefaults>
   llm?: Partial<LlmSettings>
+  llmEnabled?: boolean
   alertWebhook?: string | null
 }
 

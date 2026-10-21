@@ -86,6 +86,7 @@ export function Settings() {
   const [defaultRemote, setDefaultRemote] = useState(false)
   const [llmProvider, setLlmProvider] = useState('nvidia')
   const [llmModel, setLlmModel] = useState('')
+  const [llmEnabled, setLlmEnabled] = useState(false)
   const [alertWebhook, setAlertWebhook] = useState('')
   const [apiToken, setApiToken] = useState('')
   const [settingsLoaded, setSettingsLoaded] = useState(false)
@@ -98,6 +99,7 @@ export function Settings() {
     setDefaultRemote(settings.data.searchDefaults.remote)
     setLlmProvider(settings.data.llm.provider)
     setLlmModel(settings.data.llm.model)
+    setLlmEnabled(settings.data.llmEnabled)
     setSettingsLoaded(true)
   }, [settings, settingsLoaded])
 
@@ -380,6 +382,25 @@ export function Settings() {
                   </div>
                 </div>
 
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-input"
+                      checked={llmEnabled}
+                      onChange={(e) => setLlmEnabled(e.target.checked)}
+                    />
+                    <span>
+                      <span className="font-medium">Allow sending CV content to the LLM provider</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        Tailoring sends your CV bullets to a third-party model provider (for example NVIDIA or
+                        OpenRouter) so the wording can be improved. Without this permission the deterministic
+                        path is used and nothing leaves your machine.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
                 <Separator />
 
                 <div>
@@ -406,6 +427,7 @@ export function Settings() {
                           remote: defaultRemote,
                         },
                         llm: { provider: llmProvider, model: llmModel },
+                        llmEnabled,
                         ...(alertWebhook.trim() ? { alertWebhook: alertWebhook.trim() } : {}),
                       })
                     }

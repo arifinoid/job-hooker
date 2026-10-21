@@ -556,6 +556,8 @@ const settingsSchema = z.object({
       model: z.string().trim().max(120).optional(),
     })
     .optional(),
+  /** Opt-in for sending CV content to the LLM provider (NFR-5). */
+  llmEnabled: z.boolean().optional(),
   // Write-only: the API never returns the webhook URL, only whether one is set.
   alertWebhook: z.string().trim().url().max(500).nullable().optional(),
 });
@@ -579,6 +581,7 @@ app.put("/api/settings", async (c) => {
   const settings = await saveUserSettings(sql, userId, {
     searchDefaults: patch.searchDefaults,
     llm: patch.llm,
+    llmEnabled: patch.llmEnabled,
     alertWebhook: patch.alertWebhook,
   });
   return c.json({ data: settings });

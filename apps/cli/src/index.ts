@@ -36,6 +36,7 @@ import {
 import { TailorPreconditionError, tailorForJob } from "@jh/pipeline";
 import { parseAnswers } from "@jh/tracking";
 import { ALLOWED_HOSTS, buildFieldValues, fillApplicationForm } from "@jh/autofill";
+import { llmUseAllowed } from "@jh/llm";
 import type { Connector } from "@jh/connectors";
 import { connectDb, countJobs, countSources, migrate, sourceHealth } from "@jh/db";
 import type { Sql } from "@jh/db";
@@ -131,6 +132,9 @@ const USAGE = `Job Hooker CLI
   outcome <job> <kind>        Record an outcome: applied|replied|interview|offer|rejected|ghosted
   sources                     Health of all connectors
   stats                       Summary of the database contents
+  llm                        Show the LLM opt-in status
+        --enable               Allow sending CV content to the LLM provider
+        --disable              Forbid it again (the deterministic path is used)
   autofill <url>              Fill an ATS application form and stop at the review
         --dry-run               Report what would be filled, write nothing
         --output=<file>         Screenshot path (default: ./var/artifacts/autofill-review.png)
@@ -937,6 +941,36 @@ async function cmdStats(): Promise<void> {
   });
 }
 
+async function cmdLlm(flags: Flags): Promise<void> {
+  const enable = flags.enable === true;
+  const disable = flags.disable === true;
+
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    if (enable || disable) {
+      const settings = await saveUserSettings(sql, userId, { llmEnabled: enable });
+      console.log(
+        settings.llmEnabled
+          ? "✔ Opt-in enabled: CV content may be sent to the LLM provider."
+          : "✔ Opt-in disabled: the deterministic path is used, nothing leaves this machine.",
+      );
+      return;
+    }
+
+    const settings = await getUserSettings(sql, userId);
+    console.log("LLM OPT-IN");
+    console.log(`  user opt-in      : ${settings.llmEnabled ? "yes" : "no"}`);
+    console.log(`  env LLM_OPT_IN   : ${process.env.LLM_OPT_IN === "1" ? "1 (forced on)" : "not set"}`);
+    console.log(`  provider / model : ${settings.llm.provider || "(env)"} / ${settings.llm.model || "(env)"}`);
+    console.log(
+      `  effective        : ${llmUseAllowed(settings.llmEnabled) ? "LLM may be used" : "deterministic only"}`,
+    );
+    if (!llmUseAllowed(settings.llmEnabled)) {
+      console.log("  Enable it with: bun run cli llm --enable");
+    }
+  });
+}
+
 async function cmdAutofill(flags: Flags, positional: string[]): Promise<void> {
   const url = positional[0];
   if (!url) {
@@ -1105,6 +1139,7 @@ try {
     case "stats": await cmdStats(); break;
     case "answers": await cmdAnswers(flags); break;
     case "autofill": await cmdAutofill(flags, positional); break;
+    case "llm": await cmdLlm(flags); break;
     case "playbook": await cmdPlaybook(positional[0] ?? "", positional.slice(1)); break;
     default: console.log(USAGE); break;
   }

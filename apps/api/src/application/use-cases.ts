@@ -20,7 +20,7 @@ import {
   renderDocx,
   renderTxt,
 } from "@jh/renderer";
-import { llmConfigForProvider } from "@jh/llm";
+import { llmConfigForProvider, llmUseAllowed } from "@jh/llm";
 import {
   createApplication,
   getApplicationByJob,
@@ -125,11 +125,13 @@ export async function tailorJobUseCase(
   input: TailorJobInput
 ): Promise<TailorJobOutput> {
   // The LLM provider/model come from the user settings; the API key stays in env.
+  // Sending CV content to a third party needs an explicit opt-in (NFR-5).
   const settings = await getUserSettings(sql, userId);
+  const allowLlm = llmUseAllowed(settings.llmEnabled);
   const result = await tailorForJob(sql, {
     userId,
     jobRef: input.jobId,
-    deterministicOnly: input.deterministicOnly,
+    deterministicOnly: input.deterministicOnly || !allowLlm,
     maxBulletsPerRole: input.maxBulletsPerRole,
     deps: {
       sql,
@@ -137,6 +139,11 @@ export async function tailorJobUseCase(
     },
   });
 
+  if (!allowLlm && !input.deterministicOnly) {
+    console.warn(
+      "[tailor] The LLM was not used: no opt-in for sending CV content to the provider.",
+    );
+  }
   if (result.fallbackReason && result.fallbackReason !== "deterministicOnly") {
     // The LLM path failed silently otherwise: log it so the reason is visible in the server logs.
     console.warn(`[tailor] LLM output not used (${result.fallbackReason}); deterministic path applied.`);

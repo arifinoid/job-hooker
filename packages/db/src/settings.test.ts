@@ -67,6 +67,22 @@ dbDescribe("user settings", () => {
     });
   });
 
+  it("stores the LLM opt-in and defaults to off", async () => {
+    const fresh = await ensureDefaultUser(sql, `optin-${crypto.randomUUID()}@local`);
+    try {
+      const before = await getUserSettings(sql, fresh);
+      expect(before.llmEnabled).toBe(false);
+
+      await saveUserSettings(sql, fresh, { llmEnabled: true });
+      expect((await getUserSettings(sql, fresh)).llmEnabled).toBe(true);
+
+      await saveUserSettings(sql, fresh, { llmEnabled: false });
+      expect((await getUserSettings(sql, fresh)).llmEnabled).toBe(false);
+    } finally {
+      await sql`DELETE FROM app_user WHERE id = ${fresh}`;
+    }
+  });
+
   it("merges a partial update without dropping other fields", async () => {
     await saveUserSettings(sql, userId, {
       searchDefaults: { keywords: ["frontend"], location: "Dubai", remote: false },

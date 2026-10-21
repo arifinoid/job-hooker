@@ -127,6 +127,8 @@ export interface TailorOptions extends SelectOptions {
   deps?: LlmDeps;
   /** true = force the deterministic path even when an API key is available (for tests). */
   deterministicOnly?: boolean;
+  /** Why the deterministic path was used (defaults to "deterministicOnly"). */
+  deterministicReason?: string;
 }
 
 export interface TailorOutcome extends TailorResult {
@@ -161,7 +163,7 @@ export async function tailorCv(
       diffSummary: diffSummary(masterCv, data),
       violations: [],
       fallbackApplied: true,
-      fallbackReason: "deterministicOnly",
+      fallbackReason: options.deterministicReason ?? "deterministicOnly",
       llmUsed: false,
     };
   }
