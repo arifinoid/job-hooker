@@ -308,6 +308,55 @@ export async function findJobForTailoring(sql: Sql, ref: string): Promise<JobRow
   };
 }
 
+// ============ EMBEDDING ============
+
+export interface JobEmbeddingRow {
+  jobId: string;
+  model: string;
+  vector: number[];
+}
+
+export async function jobEmbeddingTableExists(sql: Sql): Promise<boolean> {
+  try {
+    const rows = await sql`
+      SELECT to_regclass('public.job_embedding') IS NOT NULL AS table_exists`;
+    return Boolean(rows[0]?.table_exists);
+  } catch {
+    return false;
+  }
+}
+
+/** True bila tabel `job_embedding` ada dan sudah berisi minimal satu vektor. */
+export async function jobEmbeddingsAvailable(sql: Sql): Promise<boolean> {
+  if (!(await jobEmbeddingTableExists(sql))) return false;
+  const rows = await sql`SELECT EXISTS (SELECT 1 FROM job_embedding LIMIT 1) AS has_rows`;
+  return Boolean(rows[0]?.has_rows);
+}
+
+export async function saveJobEmbeddings(sql: Sql, rows: JobEmbeddingRow[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  try {
+    await sql.begin(async (tx) => {
+      for (const row of rows) {
+        const literal = `[${row.vector.join(",")}]`;
+        await tx`
+          INSERT INTO job_embedding (job_id, model, vector)
+          VALUES (${row.jobId}, ${row.model}, ${literal}::vector)
+          ON CONFLICT (job_id) DO UPDATE SET
+            model = EXCLUDED.model,
+            vector = EXCLUDED.vector`;
+      }
+    });
+    return rows.length;
+  } catch (err) {
+    // Tabel belum ada (pgvector tidak aktif) — enrich tetap boleh sukses.
+    if (typeof err === "object" && err !== null && "code" in err && err.code === "42P01") {
+      return 0;
+    }
+    throw err;
+  }
+}
+
 /** Fakta atomik milik master CV aktif. */
 export async function factsForMasterCv(sql: Sql, masterCvId: string): Promise<CvFactInput[]> {
   const rows = await sql`

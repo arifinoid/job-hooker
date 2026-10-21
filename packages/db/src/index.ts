@@ -39,18 +39,28 @@ export interface MigrationResult {
   skipped: string[];
 }
 
+async function pgvectorAvailable(sql: Sql): Promise<boolean> {
+  if (process.env.PGVECTOR_ENABLED === "0") return false;
+  if (process.env.PGVECTOR_ENABLED === "1") return true;
+  const rows = await sql`
+    SELECT 1 FROM pg_available_extensions WHERE name = 'vector' LIMIT 1`;
+  return rows.length > 0;
+}
+
 /**
  * Migrator sederhana + idempotent. File `*.sql` dijalankan berurutan; file yang
- * sudah tercatat di `schema_migration` dilewati. File bernama `*_optional*` atau
- * yang berada di daftar `skip` tidak dijalankan (mis. 0002_embeddings.sql butuh
- * ekstensi pgvector yang belum tentu ada).
+ * sudah tercatat di `schema_migration` dilewati. Migrasi embedding (0002)
+ * dijalankan otomatis bila ekstensi pgvector tersedia (mis. image Docker
+ * `pgvector/pgvector`), dan dilewati bila tidak. `PGVECTOR_ENABLED=1/0`
+ * memaksa migrasi jalan/dilewati.
  */
 export async function migrate(
   sql: Sql,
   options: { dir?: string; skip?: string[] } = {},
 ): Promise<MigrationResult> {
   const dir = options.dir ?? join(import.meta.dir, "..", "migrations");
-  const skip = new Set(options.skip ?? ["0002_embeddings.sql"]);
+  const skip = new Set(options.skip ?? []);
+  if (!(await pgvectorAvailable(sql))) skip.add("0002_embeddings.sql");
 
   await sql`CREATE TABLE IF NOT EXISTS schema_migration (
     name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()

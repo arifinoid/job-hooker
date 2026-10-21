@@ -81,10 +81,30 @@ SMARTRECRUITERS_IDS=BoschGroup
 BAYT_COUNTRIES=uae
 
 # LLM (for tailoring/rerank - optional, fallback deterministic)
-LLM_PROVIDER=openrouter
+# NVIDIA NIM free endpoint — Nemotron 3 Super
+LLM_PROVIDER=nvidia
 LLM_API_KEY=
+LLM_BASE_URL=https://integrate.api.nvidia.com/v1
+LLM_MODEL=nvidia/nemotron-3-super-120b-a12b
 OLLAMA_HOST=http://localhost:11434
+
+# Embedding hybrid search (optional; FTS-only without a key)
+# Jina AI free tier, 768-dim, multilingual. Key is separate from chat.
+LLM_EMBED_ENABLED=1
+LLM_EMBED_BASE_URL=https://api.jina.ai/v1
+LLM_EMBED_API_KEY=
+LLM_EMBED_MODEL=jina-embeddings-v5-text-nano
+LLM_EMBED_DIMENSIONS=768
+PGVECTOR_ENABLED=
 ```
+
+Embedding credentials can use `LLM_EMBED_API_KEY`/`LLM_EMBED_BASE_URL`
+independently from chat, e.g. Nemotron for tailoring + Jina for search.
+For local Ollama instead, point the same vars to
+`http://host.docker.internal:11434/v1` and `nomic-embed-text`.
+
+`docker compose` now loads `.env` into `api` and `worker`, so LLM settings are
+available in containers without duplicating them under `environment`.
 
 ---
 
@@ -120,7 +140,7 @@ Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
 > currently return captcha/Cloudflare challenges, so a connector would only
 > report degraded runs.
 
-### Job Search (FTS)
+### Job Search (FTS + optional embeddings)
 ```bash
 bun run cli search <query> [options]
   --limit=<n>                # Results (default 20)
@@ -131,6 +151,10 @@ bun run cli search <query> [options]
 # Example
 bun run cli search "backend engineer" --seniority=senior,lead --remote --limit 10
 ```
+
+Search always works with Postgres FTS. If `LLM_API_KEY` is set and the pgvector
+migration is active, query/job embeddings are combined with FTS automatically;
+otherwise it falls back to FTS without errors.
 
 ### CV Management
 ```bash
@@ -308,7 +332,7 @@ bun test packages/tracking
 bun run typecheck
 ```
 
-Current: **68 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors).
+Current: **79 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 

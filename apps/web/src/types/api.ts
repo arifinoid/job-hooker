@@ -7,6 +7,7 @@ export interface Job {
   remote: boolean | null
   description: string | null
   rank: number
+  similarity?: number
   source: string | null
   url: string | null
 }

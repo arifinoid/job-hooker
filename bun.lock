@@ -154,6 +154,8 @@
       "name": "@jh/matching",
       "version": "0.1.0",
       "dependencies": {
+        "@jh/db": "workspace:*",
+        "@jh/llm": "workspace:*",
         "sql-template-tag": "^5.0.1",
       },
       "devDependencies": {

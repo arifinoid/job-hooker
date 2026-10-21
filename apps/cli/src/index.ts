@@ -144,7 +144,8 @@ async function cmdIngest(flags: Flags): Promise<void> {
       const enriched = await enrichJobs(sql, { limit: limit ?? 200 });
       console.log(
         `Enrich: ${fmtNum(enriched.jobsProcessed)} job, ` +
-          `${fmtNum(enriched.keywordsWritten)} keyword, ${fmtNum(enriched.jobsSkipped)} dilewati.`,
+          `${fmtNum(enriched.keywordsWritten)} keyword, ` +
+          `${fmtNum(enriched.embeddingsWritten)} embedding, ${fmtNum(enriched.jobsSkipped)} dilewati.`,
       );
     }
 
@@ -163,6 +164,7 @@ async function cmdEnrich(flags: Flags): Promise<void> {
     console.log(
       `${fmtNum(result.jobsProcessed)} job diproses, ` +
         `${fmtNum(result.keywordsWritten)} keyword ditulis, ` +
+        `${fmtNum(result.embeddingsWritten)} embedding ditulis, ` +
         `${fmtNum(result.jobsSkipped)} dilewati.`,
     );
   });

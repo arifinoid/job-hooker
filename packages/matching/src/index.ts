@@ -3,7 +3,8 @@
  * Postgres FTS (tsvector) for first-pass, optional LLM rerank for precision.
  */
 import type { Keyword } from "@jh/core";
-import type { Sql } from "@jh/db";
+import { jobEmbeddingsAvailable, type Sql } from "@jh/db";
+import { embed, embedConfigFromEnv } from "@jh/llm";
 
 export interface SearchResult {
   jobId: string;
@@ -14,6 +15,8 @@ export interface SearchResult {
   remote: boolean | null;
   description: string | null;
   rank: number;
+  /** Cosine similarity bila hybrid search aktif; undefined saat FTS-only. */
+  similarity?: number;
   source: string | null;
   url: string | null;
 }
@@ -24,6 +27,26 @@ export interface SearchOptions {
   seniority?: string[];
   remote?: boolean;
   location?: string;
+  /** Disuntik untuk test; bila undefined, query di-embed otomatis bila tersedia. */
+  queryEmbedding?: number[] | null;
+}
+
+async function resolveQueryEmbedding(
+  sql: Sql,
+  query: string,
+  provided: number[] | null | undefined,
+): Promise<number[] | null> {
+  if (provided !== undefined) return provided;
+  if (!query) return null;
+  const config = embedConfigFromEnv();
+  if (config.enabled === false || !config.apiKey) return null;
+  if (!(await jobEmbeddingsAvailable(sql))) return null;
+  try {
+    const result = await embed([query], { sql, inputType: "query" });
+    return result.ok ? (result.vectors[0] ?? null) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function searchJobs(sql: Sql, options: SearchOptions): Promise<SearchResult[]> {
@@ -31,25 +54,43 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
   const query = options.query.trim();
   const conditions: string[] = ["j.is_active"];
   const params: (string | number | boolean | string[])[] = [];
+  const addParam = (value: string | number | boolean | string[]): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
 
   // Empty query + filters should still browse (e.g. remote-only), not error.
+  let ftsParam: string | null = null;
   if (query) {
-    conditions.push(`j.search @@ plainto_tsquery('english', $${params.length + 1})`);
-    params.push(query);
+    ftsParam = addParam(query);
+    conditions.push(`j.search @@ plainto_tsquery('english', ${ftsParam})`);
   }
 
   if (options.seniority?.length) {
-    conditions.push(`j.seniority = ANY($${params.length + 1})`);
-    params.push(options.seniority);
+    conditions.push(`j.seniority = ANY(${addParam(options.seniority)})`);
   }
   if (options.remote !== undefined) {
-    conditions.push(`j.remote = $${params.length + 1}`);
-    params.push(options.remote);
+    conditions.push(`j.remote = ${addParam(options.remote)}`);
   }
   if (options.location) {
-    conditions.push(`j.location ILIKE $${params.length + 1}`);
-    params.push(`%${options.location}%`);
+    conditions.push(`j.location ILIKE ${addParam(`%${options.location}%`)}`);
   }
+
+  const queryEmbedding = await resolveQueryEmbedding(sql, query, options.queryEmbedding);
+  const embeddingParam =
+    queryEmbedding && queryEmbedding.length > 0
+      ? addParam(`[${queryEmbedding.join(",")}]`)
+      : null;
+
+  const rankExpr = ftsParam
+    ? `ts_rank_cd(j.search, plainto_tsquery('english', ${ftsParam}))`
+    : "0";
+  const similarityExpr = embeddingParam
+    ? `(1 - (e.vector <=> ${embeddingParam}::vector))`
+    : "NULL::real";
+  const scoreExpr = embeddingParam
+    ? `(0.3 * ${rankExpr} + 0.7 * COALESCE(${similarityExpr}, 0))`
+    : rankExpr;
 
   const whereClause = conditions.join(" AND ");
   const sqlQuery = `
@@ -57,14 +98,15 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
            c.name AS company,
            (SELECT string_agg(DISTINCT source, ',') FROM job_source js WHERE js.job_id = j.id) AS source,
            (SELECT url FROM job_source js WHERE js.job_id = j.id ORDER BY first_seen_at LIMIT 1) AS url,
-           ${query ? "ts_rank_cd(j.search, plainto_tsquery('english', $1))" : "0"} AS rank
+           ${rankExpr} AS rank,
+           ${similarityExpr} AS similarity
     FROM job j
     LEFT JOIN company c ON c.id = j.company_id
+    ${embeddingParam ? "LEFT JOIN job_embedding e ON e.job_id = j.id" : ""}
     WHERE ${whereClause}
-    ORDER BY rank DESC, j.first_seen_at DESC NULLS LAST
-    LIMIT $${params.length + 1}
+    ORDER BY ${scoreExpr} DESC, j.first_seen_at DESC NULLS LAST
+    LIMIT ${addParam(limit)}
   `;
-  params.push(limit);
 
   const rows = await sql.unsafe(sqlQuery, params);
   return rows.map((r) => ({
@@ -76,6 +118,7 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
     remote: r.remote as boolean | null,
     description: r.description as string | null,
     rank: Number(r.rank),
+    similarity: r.similarity === null || r.similarity === undefined ? undefined : Number(r.similarity),
     source: r.source as string | null,
     url: r.url as string | null,
   }));
