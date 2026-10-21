@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
-import { healthApi, ingestApi, sourcesApi } from '@/api'
+import { healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { formatDistanceToNow } from 'date-fns'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
@@ -20,6 +20,8 @@ export function Settings() {
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     health: true,
     sources: true,
+    preferences: true,
+    session: false,
     ingest: true,
     database: true,
   })
@@ -34,6 +36,80 @@ export function Settings() {
     queryKey: ['sources', 'health'],
     queryFn: sourcesApi.health,
     refetchInterval: 60000,
+  })
+
+  const { data: session } = useQuery({
+    queryKey: ['session'],
+    queryFn: sessionApi.status,
+  })
+
+  const { data: settings, isLoading: settingsLoading } = useQuery({
+    queryKey: ['settings'],
+    queryFn: settingsApi.get,
+  })
+
+  const [defaultKeywords, setDefaultKeywords] = useState('')
+  const [defaultLocation, setDefaultLocation] = useState('')
+  const [defaultRemote, setDefaultRemote] = useState(false)
+  const [llmProvider, setLlmProvider] = useState('nvidia')
+  const [llmModel, setLlmModel] = useState('')
+  const [alertWebhook, setAlertWebhook] = useState('')
+  const [apiToken, setApiToken] = useState('')
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
+
+  // Fill the form once, when the stored settings arrive.
+  useEffect(() => {
+    if (!settings?.data || settingsLoaded) return
+    setDefaultKeywords(settings.data.searchDefaults.keywords.join(', '))
+    setDefaultLocation(settings.data.searchDefaults.location)
+    setDefaultRemote(settings.data.searchDefaults.remote)
+    setLlmProvider(settings.data.llm.provider)
+    setLlmModel(settings.data.llm.model)
+    setSettingsLoaded(true)
+  }, [settings, settingsLoaded])
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: (patch: Parameters<typeof settingsApi.save>[0]) => settingsApi.save(patch),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['settings'] })
+      toast({
+        title: 'Settings saved',
+        description: result.data.updatedAt
+          ? `Stored at ${new Date(result.data.updatedAt).toLocaleString()}`
+          : 'Stored',
+      })
+    },
+    onError: (err) => {
+      toast({
+        title: 'Failed to save settings',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const loginMutation = useMutation({
+    mutationFn: (token: string) => sessionApi.login(token),
+    onSuccess: () => {
+      setApiToken('')
+      queryClient.invalidateQueries({ queryKey: ['session'] })
+      toast({ title: 'Signed in', description: 'The session cookie is stored in your browser' })
+    },
+    onError: (err) => {
+      toast({
+        title: 'Sign in failed',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const logoutMutation = useMutation({
+    mutationFn: () => sessionApi.logout(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['session'] })
+      toast({ title: 'Signed out' })
+    },
   })
 
   const ingestMutation = useMutation({
@@ -187,6 +263,213 @@ export function Settings() {
               <RefreshCw className={cn('mr-2 h-4 w-4', sourcesLoading && 'animate-spin')} />
               Refresh
             </Button>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Preferences Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-100 dark:bg-emerald-900/30">
+              <Settings2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div>
+              <CardTitle>Preferences</CardTitle>
+              <CardDescription>Default search filters, LLM model, and alert webhook</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('preferences')} className="h-8 w-8">
+            {expandedSections.preferences ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.preferences && (
+          <CardContent className="space-y-4">
+            {settingsLoading ? (
+              <div className="h-20 animate-pulse rounded-lg border" />
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="default-keywords">Default keywords (comma-separated)</Label>
+                    <Input
+                      id="default-keywords"
+                      placeholder="backend engineer, remote, senior"
+                      value={defaultKeywords}
+                      onChange={(e) => setDefaultKeywords(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="default-location">Default location</Label>
+                    <Input
+                      id="default-location"
+                      list="popular-locations"
+                      placeholder="Jakarta, Riyadh, Dubai..."
+                      value={defaultLocation}
+                      onChange={(e) => setDefaultLocation(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 sm:col-span-2">
+                    <input
+                      id="default-remote"
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-input"
+                      checked={defaultRemote}
+                      onChange={(e) => setDefaultRemote(e.target.checked)}
+                    />
+                    <Label htmlFor="default-remote">Remote only by default</Label>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="llm-provider">LLM provider</Label>
+                    <Input
+                      id="llm-provider"
+                      placeholder="nvidia, openrouter, openai, ollama"
+                      value={llmProvider}
+                      onChange={(e) => setLlmProvider(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="llm-model">LLM model</Label>
+                    <Input
+                      id="llm-model"
+                      placeholder="nvidia/nemotron-3-super-120b-a12b"
+                      value={llmModel}
+                      onChange={(e) => setLlmModel(e.target.value)}
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      The API key stays in the server environment and is never sent to the browser.
+                    </p>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div>
+                  <Label htmlFor="alert-webhook">Alert webhook</Label>
+                  <Input
+                    id="alert-webhook"
+                    type="password"
+                    placeholder={settings?.data.hasAlertWebhook ? 'Stored (write-only) — type a new URL to replace it' : 'https://hooks.example.com/...'}
+                    value={alertWebhook}
+                    onChange={(e) => setAlertWebhook(e.target.value)}
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Write-only: the API stores the URL but never returns it to the browser.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    onClick={() =>
+                      saveSettingsMutation.mutate({
+                        searchDefaults: {
+                          keywords: defaultKeywords.split(',').map((k) => k.trim()).filter(Boolean),
+                          location: defaultLocation,
+                          remote: defaultRemote,
+                        },
+                        llm: { provider: llmProvider, model: llmModel },
+                        ...(alertWebhook.trim() ? { alertWebhook: alertWebhook.trim() } : {}),
+                      })
+                    }
+                    disabled={saveSettingsMutation.isPending}
+                  >
+                    {saveSettingsMutation.isPending ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="mr-2 h-4 w-4" />
+                        Save Preferences
+                      </>
+                    )}
+                  </Button>
+                  {settings?.data.hasAlertWebhook && (
+                    <Button
+                      variant="outline"
+                      onClick={() => saveSettingsMutation.mutate({ alertWebhook: null })}
+                      disabled={saveSettingsMutation.isPending}
+                    >
+                      Clear webhook
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </CardContent>
+        )}
+      </Card>
+
+      {/* API Session Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-100 dark:bg-indigo-900/30">
+              <KeyRound className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+            </div>
+            <div>
+              <CardTitle>API Session</CardTitle>
+              <CardDescription>
+                {session?.data.authenticated
+                  ? 'Signed in with a session cookie'
+                  : 'Sign in to allow write operations from this browser'}
+              </CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('session')} className="h-8 w-8">
+            {expandedSections.session ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.session && (
+          <CardContent className="space-y-3">
+            {session?.data.authenticated ? (
+              <Button
+                variant="outline"
+                onClick={() => logoutMutation.mutate()}
+                disabled={logoutMutation.isPending}
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                Sign out
+              </Button>
+            ) : (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-[16rem] flex-1">
+                  <Label htmlFor="api-token">API token</Label>
+                  <Input
+                    id="api-token"
+                    type="password"
+                    placeholder="Paste the API_TOKEN value"
+                    value={apiToken}
+                    onChange={(e) => setApiToken(e.target.value)}
+                  />
+                </div>
+                <Button
+                  onClick={() => loginMutation.mutate(apiToken)}
+                  disabled={loginMutation.isPending || !apiToken.trim()}
+                >
+                  {loginMutation.isPending ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Signing in...
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="mr-2 h-4 w-4" />
+                      Sign in
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              The token is exchanged for an HttpOnly cookie and is never stored in the browser.
+            </p>
           </CardContent>
         )}
       </Card>

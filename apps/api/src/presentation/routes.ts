@@ -31,9 +31,16 @@ import {
   CvParseError,
   MasterCvEditError,
 } from "../application/use-cases";
-import { ensureDefaultUser } from "@jh/db";
+import { ensureDefaultUser, getUserSettings, saveUserSettings } from "@jh/db";
 import { TailorPreconditionError } from "@jh/pipeline";
 import { enqueue, queueEnabled, queueStats } from "@jh/queue";
+import {
+  clearSessionCookieHeader,
+  readCookie,
+  SESSION_COOKIE_NAME,
+  sessionCookieHeader,
+  verifySessionCookie,
+} from "./session.ts";
 import {
   createRateLimiter,
   extractApiToken,
@@ -180,6 +187,8 @@ app.use(
     origin: (origin) => resolveCorsOrigin(origin, allowedOrigins),
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization", "X-API-Token"],
+    // The session cookie is sent cross-origin when the UI runs on another host.
+    credentials: true,
     exposeHeaders: [
       "X-RateLimit-Limit",
       "X-RateLimit-Remaining",
@@ -208,6 +217,8 @@ app.use("/api/*", async (c, next) => {
 
 app.use("/api/*", async (c, next) => {
   if (!mutationMethods.has(c.req.method) || authDisabled()) return next();
+  // The session endpoints perform the authentication themselves.
+  if (c.req.path === "/api/session") return next();
 
   const expectedToken = apiToken();
   if (!expectedToken) {
@@ -224,11 +235,20 @@ app.use("/api/*", async (c, next) => {
     c.req.header("authorization"),
     c.req.header("x-api-token")
   );
-  if (!supplied) {
-    return c.json({ error: "API token is required" }, 401);
+  if (supplied) {
+    if (!tokenMatches(expectedToken, supplied)) {
+      return c.json({ error: "Invalid API token" }, 403);
+    }
+    await next();
+    return;
   }
-  if (!tokenMatches(expectedToken, supplied)) {
-    return c.json({ error: "Invalid API token" }, 403);
+
+  // The web UI authenticates with an HttpOnly session cookie instead of a token.
+  const session = verifySessionCookie(
+    readCookie(c.req.header("cookie"), SESSION_COOKIE_NAME)
+  );
+  if (!session) {
+    return c.json({ error: "API token is required" }, 401);
   }
 
   await next();
@@ -517,6 +537,81 @@ app.post("/api/applications/:id/outcome", async (c) => {
     return c.json({ data: event });
   } finally {
   }
+});
+
+// ============ SETTINGS ============
+
+const settingsSchema = z.object({
+  searchDefaults: z
+    .object({
+      keywords: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+      location: z.string().trim().max(120).optional(),
+      remote: z.boolean().optional(),
+    })
+    .optional(),
+  llm: z
+    .object({
+      provider: z.string().trim().min(1).max(40).optional(),
+      model: z.string().trim().max(120).optional(),
+    })
+    .optional(),
+  // Write-only: the API never returns the webhook URL, only whether one is set.
+  alertWebhook: z.string().trim().url().max(500).nullable().optional(),
+});
+
+// Read the settings of the current user. Safe to expose: no secrets in it.
+app.get("/api/settings", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const settings = await getUserSettings(sql, userId);
+  return c.json({ data: settings });
+});
+
+// Update the settings of the current user.
+app.put("/api/settings", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (body === null) return c.json({ error: "Invalid JSON body" }, 400);
+  const patch = settingsSchema.parse(body);
+
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const settings = await saveUserSettings(sql, userId, {
+    searchDefaults: patch.searchDefaults,
+    llm: patch.llm,
+    alertWebhook: patch.alertWebhook,
+  });
+  return c.json({ data: settings });
+});
+
+// Exchange the API token for an HttpOnly session cookie (used by the web UI).
+app.post("/api/session", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const token = body && typeof body.token === "string" ? body.token : "";
+  const expected = apiToken();
+  if (!expected) return c.json({ error: "API is not configured" }, 503);
+  if (!token || !tokenMatches(expected, token)) {
+    return c.json({ error: "Invalid API token" }, 403);
+  }
+
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const secure = (c.req.header("x-forwarded-proto") ?? "").includes("https");
+  c.header("Set-Cookie", sessionCookieHeader(userId, process.env, secure));
+  return c.json({ data: { authenticated: true } });
+});
+
+// Report whether the current browser has a valid session.
+app.get("/api/session", (c) => {
+  const session = verifySessionCookie(
+    readCookie(c.req.header("cookie"), SESSION_COOKIE_NAME)
+  );
+  return c.json({ data: { authenticated: Boolean(session) } });
+});
+
+// Drop the session cookie.
+app.delete("/api/session", (c) => {
+  c.header("Set-Cookie", clearSessionCookieHeader());
+  return c.json({ data: { authenticated: false } });
 });
 
 // Ingest jobs

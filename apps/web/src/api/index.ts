@@ -22,12 +22,16 @@ import type {
   CvEditPatch,
   MatchFeedback,
   MatchInfo,
+  UserSettings,
+  UserSettingsPatch,
 } from '@/types/api'
 
 const instance = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
   timeout: 30000,
+  // The session cookie is HttpOnly; the browser attaches it automatically.
+  withCredentials: true,
 })
 
 instance.interceptors.response.use(
@@ -42,6 +46,7 @@ type ApiClient = {
   get<T>(url: string, config?: AxiosRequestConfig): Promise<T>
   post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
   put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+  delete<T>(url: string, config?: AxiosRequestConfig): Promise<T>
 }
 
 const api = instance as unknown as ApiClient
@@ -142,4 +147,17 @@ export const sourcesApi = {
 export const healthApi = {
   check: () =>
     api.get<{ ok: boolean; service: string; version: string }>('/health'),
+}
+
+export const settingsApi = {
+  get: () => api.get<{ data: UserSettings }>('/settings'),
+  save: (patch: UserSettingsPatch) =>
+    api.put<{ data: UserSettings }>('/settings', patch),
+}
+
+export const sessionApi = {
+  status: () => api.get<{ data: { authenticated: boolean } }>('/session'),
+  login: (token: string) =>
+    api.post<{ data: { authenticated: boolean } }>('/session', { token }),
+  logout: () => api.delete<{ data: { authenticated: boolean } }>('/session'),
 }

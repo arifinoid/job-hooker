@@ -20,6 +20,7 @@ import {
   renderDocx,
   renderTxt,
 } from "@jh/renderer";
+import { llmConfigForProvider } from "@jh/llm";
 import {
   createApplication,
   getApplicationByJob,
@@ -32,6 +33,7 @@ import {
 import {
   findJobForTailoring,
   ensureDefaultUser,
+  getUserSettings,
   currentMasterCv,
   factsForMasterCv,
   saveMasterCv,
@@ -122,12 +124,17 @@ export async function tailorJobUseCase(
   userId: string,
   input: TailorJobInput
 ): Promise<TailorJobOutput> {
+  // The LLM provider/model come from the user settings; the API key stays in env.
+  const settings = await getUserSettings(sql, userId);
   const result = await tailorForJob(sql, {
     userId,
     jobRef: input.jobId,
     deterministicOnly: input.deterministicOnly,
     maxBulletsPerRole: input.maxBulletsPerRole,
-    deps: { sql },
+    deps: {
+      sql,
+      config: llmConfigForProvider(settings.llm.provider, settings.llm.model),
+    },
   });
 
   const scored = await scoreMatchForJob(sql, userId, result.job.id);
