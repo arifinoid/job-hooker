@@ -9,7 +9,10 @@ import {
   tailorForJob,
 } from "@jh/pipeline";
 import {
+  ensureMatchForJob,
+  scoreMatchForJob,
   searchJobs,
+  setMatchFeedback,
   shortlistForCv,
 } from "@jh/matching";
 import {
@@ -62,6 +65,16 @@ export async function searchJobsUseCase(
   return searchJobs(sql, input);
 }
 
+/** Save/dismiss match feedback for a job. */
+export async function setMatchFeedbackUseCase(
+  sql: Sql,
+  userId: string,
+  jobId: string,
+  feedback: "dismissed" | "saved"
+) {
+  return setMatchFeedback(sql, userId, jobId, feedback);
+}
+
 /** Shortlist jobs with coverage against user's master CV */
 export async function shortlistJobsUseCase(
   sql: Sql,
@@ -86,6 +99,8 @@ export async function shortlistJobsUseCase(
     similarity: r.similarity,
     source: r.source,
     url: r.url,
+    coverage: r.coverage,
+    match: r.match,
   }));
 }
 
@@ -103,6 +118,8 @@ export async function tailorJobUseCase(
     deps: { sql },
   });
 
+  const scored = await scoreMatchForJob(sql, userId, result.job.id);
+
   return {
     job: {
       id: result.job.id,
@@ -116,6 +133,7 @@ export async function tailorJobUseCase(
       mustHaveScore: result.coverage.mustHaveScore,
       items: result.coverage.items,
     },
+    match: scored.match,
     violations: result.violations.map((v) => ({
       kind: v.kind,
       detail: v.detail,
@@ -200,13 +218,31 @@ export async function createApplicationUseCase(
   input: CreateApplicationInput
 ): Promise<ApplicationOutput> {
   const { createApplication, getApplication } = await import("@jh/tracking");
+
+  // Match bersifat opsional: aplikasi tetap bisa dicatat tanpa master CV.
+  let matchId: string | undefined;
+  try {
+    const match = await ensureMatchForJob(sql, userId, input.jobId);
+    matchId = match.matchId;
+  } catch {
+    matchId = undefined;
+  }
+
   const created = await createApplication(sql, {
     jobId: input.jobId,
     cvVariantId: input.variantId,
     channel: input.channel,
-    matchId: undefined,
+    matchId,
   });
   const app = (await getApplication(sql, created.applicationId)) ?? created;
+
+  if (matchId) {
+    try {
+      await setMatchFeedback(sql, userId, input.jobId, "applied");
+    } catch {
+      // Status match tidak boleh menggagalkan pencatatan aplikasi.
+    }
+  }
   return {
     applicationId: app.applicationId,
     jobId: app.jobId,

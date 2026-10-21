@@ -80,8 +80,10 @@ const USAGE = `Job Hooker CLI
         --seniority=         Filter seniority (kompis koma)
         --remote                Hanya remote
         --location=<teks>       Filter lokasi
-  shortlist <query>           Shortlist + coverage untuk CV aktif
+  shortlist <query>           Shortlist + coverage + match score untuk CV aktif
         --limit=<n>             Batas hasil (default 20)
+  dismiss <job>               Tandai match dismissed (tidak muncul di shortlist)
+  save <job>                  Tandai match saved
   apply <job>                 Buat/catat aplikasi untuk lowongan
         --variant=<uuid>        cv_variant yang dipakai
         --channel=url|email     Saluran aplikasi
@@ -300,6 +302,15 @@ async function cmdTailor(flags: Flags, positional: string[]): Promise<void> {
     for (const v of result.violations.slice(0, 8)) {
       console.log(`  ${v.blocking ? "✘ BLOKIR" : "⚠"} [${v.kind}] ${v.detail}`);
     }
+    const { scoreMatchForJob } = await import("@jh/matching");
+    const scored = await scoreMatchForJob(sql, userId, result.job.id);
+    console.log(`\nMatch          : ${scored.match.score}/100` +
+      ` (skill ${Math.round(scored.match.subscores.skill * 100)}%,` +
+      ` seniority ${Math.round(scored.match.subscores.seniority * 100)}%,` +
+      ` location ${Math.round(scored.match.subscores.location * 100)}%,` +
+      ` recency ${Math.round(scored.match.subscores.recency * 100)}%)`);
+    for (const reason of scored.match.reasons) console.log(`  - ${reason}`);
+
     console.log(`\n✔ cv_variant disimpan: ${result.variantId}`);
   });
 }
@@ -415,11 +426,13 @@ async function cmdShortlist(flags: Flags, positional: string[]): Promise<void> {
       const tags = [r.seniority, r.remote ? "remote" : null].filter(Boolean).join(", ");
       const cov = r.coverage;
       const pct = cov ? `${(cov.score * 100).toFixed(0)}% (must-have ${(cov.mustHaveScore * 100).toFixed(0)}%)` : "-";
-      console.log(`• ${r.title}\n    ${r.company ?? "?"} — ${r.location ?? "?"}${tags ? `  [${tags}]` : ""}  ⟨rank: ${r.rank.toFixed(4)}⟩  ⟨cov: ${pct}⟩  ⟨${r.source}⟩`);
+      const match = r.match;
+      console.log(`• ${r.title}\n    ${r.company ?? "?"} — ${r.location ?? "?"}${tags ? `  [${tags}]` : ""}  ⟨rank: ${r.rank.toFixed(4)}⟩  ⟨cov: ${pct}⟩  ⟨match: ${match.score}/100⟩  ⟨${r.source}⟩`);
       if (cov) {
         const kurang = cov.items.filter((i) => i.bucket === "kurang").map((i) => i.term).slice(0, 8);
         if (kurang.length) console.log(`    KURANG: ${kurang.join(", ")}`);
       }
+      for (const reason of match.reasons.slice(0, 3)) console.log(`    - ${reason}`);
     }
   });
 }
@@ -469,11 +482,22 @@ async function cmdApply(flags: Flags, positional: string[]): Promise<void> {
       return;
     }
     const { createApplication } = await import("@jh/tracking");
-    const app = await createApplication(sql, { jobId: job.id, cvVariantId: variantId, channel });
+    const { ensureMatchForJob, setMatchFeedback } = await import("@jh/matching");
+    const match = await ensureMatchForJob(sql, userId, job.id).catch(() => null);
+    const app = await createApplication(sql, {
+      jobId: job.id,
+      cvVariantId: variantId,
+      channel,
+      matchId: match?.matchId,
+    });
+    if (match) {
+      await setMatchFeedback(sql, userId, job.id, "applied").catch(() => undefined);
+    }
     console.log(`✔ Aplikasi dibuat: ${app.applicationId}`);
     console.log(`  Lowongan: ${job.title} — ${job.company ?? "?"}`);
     console.log(`  Status: ${app.status}`);
     console.log(`  CV Variant: ${variantId ?? "belum ada"}`);
+    console.log(`  Match: ${match ? `${match.score}/100 (${match.matchId})` : "belum ada"}`);
   });
 }
 
@@ -594,6 +618,33 @@ async function cmdOutcome(flags: Flags, positional: string[]): Promise<void> {
   });
 }
 
+async function cmdFeedback(
+  flags: Flags,
+  positional: string[],
+  feedback: "dismissed" | "saved",
+): Promise<void> {
+  const jobRef = positional[0] ?? (typeof flags.job === "string" ? flags.job : undefined);
+  if (!jobRef) {
+    console.error(`Sebutkan lowongan: bun run cli ${feedback === "dismissed" ? "dismiss" : "save"} <uuid|potongan judul>`);
+    process.exit(1);
+  }
+
+  await withDb(async (sql) => {
+    const { ensureDefaultUser, findJobForTailoring } = await import("@jh/db");
+    const { setMatchFeedback } = await import("@jh/matching");
+    const userId = await ensureDefaultUser(sql);
+    const job = await findJobForTailoring(sql, jobRef);
+    if (!job) {
+      console.error(`Lowongan tidak ditemukan: ${jobRef}`);
+      process.exitCode = 1;
+      return;
+    }
+    const match = await setMatchFeedback(sql, userId, job.id, feedback);
+    console.log(`✔ Match ${feedback}: ${job.title} — ${match.score}/100`);
+    console.log(`  match_id: ${match.matchId}`);
+  });
+}
+
 async function cmdSourcesHealth(): Promise<void> {
   await withDb(async (sql) => {
     const health = await sourceHealth(sql);
@@ -671,6 +722,8 @@ try {
     case "render": await cmdRender(flags, positional); break;
     case "search": await cmdSearch(flags, positional); break;
     case "shortlist": await cmdShortlist(flags, positional); break;
+    case "dismiss": await cmdFeedback(flags, positional, "dismissed"); break;
+    case "save": await cmdFeedback(flags, positional, "saved"); break;
     case "apply": await cmdApply(flags, positional); break;
     case "track": await cmdTrack(flags, positional); break;
     case "followup": await cmdFollowup(); break;

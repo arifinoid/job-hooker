@@ -187,11 +187,17 @@ bun run cli render <variant_uuid> [options]
 # Output: PDF (32KB), DOCX (8KB), TXT (216B) with lint check
 ```
 
-### Shortlist (Search + Coverage)
+### Shortlist (Search + Match Score)
 ```bash
 bun run cli shortlist <query> [--limit=20]
-# Returns FTS-ranked jobs + keyword coverage vs your master CV
+# Returns FTS-ranked jobs + keyword coverage + deterministic match score
+
+bun run cli dismiss <job_id|title>   # hide from future shortlists
+bun run cli save <job_id|title>      # mark match as saved
 ```
+
+Jobs page juga menampilkan badge `Match <score>` (hover untuk subscores/reasons)
+plus tombol simpan/dismiss.
 
 ### Application Tracking (CRM)
 ```bash
@@ -231,7 +237,7 @@ packages/
   cv/            PDF/DOCX parsing, keyword extraction, linting
   tailor/        Fact selection, LLM rewrite, deterministic verifier
   renderer/      PDF (Playwright), DOCX (docx lib), TXT + round-trip lint
-  matching/      Postgres FTS search + coverage shortlist
+  matching/      Postgres FTS search + deterministic match scoring
   tracking/      Application lifecycle + outcome events
   pipeline/      Ingest orchestration, tailoring orchestration
   llm/           Provider abstraction, caching
@@ -332,7 +338,7 @@ bun test packages/tracking
 bun run typecheck
 ```
 
-Current: **79 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **89 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 
@@ -345,7 +351,7 @@ Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`
 | v0.1 | Ingest 4+ sources → Postgres | ✅ |
 | v0.2 | CV parse, facts, gap, lint | ✅ |
 | v0.3 | Tailoring + verifier + PDF/DOCX/TXT | ✅ |
-| v0.4 | FTS search + shortlist + coverage | ✅ |
+| v0.4 | FTS search + shortlist + match scoring/feedback | ✅ |
 | v0.5 | Apply + tracking CRM | ✅ |
 | v1.0 | Autofill (Chromium), Web UI, monitoring, eval set | 🔄 |
 

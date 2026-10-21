@@ -3,7 +3,7 @@
 > **Milestone 2026-10-20:** aplikasi perdana terkirim — **Caspar Health,
 > Senior Fullstack Engineer (Arbeitnow)** — memakai tailored CV dari halaman Jobs.
 >
-> **Status per 2026-10-20.** Dokumen ini adalah backlog kanban resmi untuk pekerjaan
+> **Status per 2026-10-21.** Dokumen ini adalah backlog kanban resmi untuk pekerjaan
 > yang belum selesai. Temuan berasal dari audit repo + `docs/03-handoff.md`.
 > `docs/03-handoff.md` tetap berguna untuk konteks historis dan jebakan, tetapi
 > **status terkini ada di dokumen ini**.
@@ -52,7 +52,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-004 | CI dengan Postgres/Redis + migration | P0 | `DONE` | JH-002 |
 | JH-010 | Enrich job keyword → `job_keyword` | P1 | `DONE` | JH-002 |
 | JH-011 | Embedding + hybrid search (pgvector) | P1 | `DONE` | JH-002, JH-010 |
-| JH-012 | Match scoring + persist + feedback/dismiss | P1 | `TODO` | JH-010, JH-011 |
+| JH-012 | Match scoring + persist + feedback/dismiss | P1 | `DONE` | JH-010, JH-011 |
 | JH-013 | Role playbook | P2 | `TODO` | JH-010 |
 | JH-014 | Edit CV + versioning (API/CLI/UI) | P1 | `TODO` | JH-002 |
 | JH-015 | Strategi renderer PDF (Puppeteer vs Playwright) | P1 | `DONE` | JH-001 |
@@ -259,7 +259,7 @@ jalankan migration, lalu test. Pisahkan test unit vs integrasi bila perlu.
 
 ### JH-012 — Match scoring + persist + feedback/dismiss
 
-**Status:** `TODO`
+**Status:** `DONE`
 
 **Masalah:** Tabel `match` (`0001_core.sql:107`) tidak pernah dipakai.
 `shortlistForCv` hanya menghitung coverage in-memory. FR-MATCH AC1–AC3 belum
@@ -279,11 +279,24 @@ terpenuhi: belum ada `score` 0–100, `subscores`, `reasons`, dan feedback dismi
 - API: `POST /api/jobs/:id/feedback`; CLI: `bun run cli dismiss <job>`.
 - Saat apply, isi `match_id` bila ada.
 
+**Implementasi (2026-10-21):**
+- `packages/matching/src/score.ts`: skor deterministik `0.55 skill + 0.20
+  seniority + 0.15 location + 0.10 recency`, dengan `subscores` dan `reasons`.
+- `packages/db/src/match.ts`: UPSERT `(job_id, master_cv_id)`; recompute tidak
+  menimpa feedback. Feedback: `saved`, `dismissed`, `applied`.
+- Shortlist menulis semua match, lalu mengecualikan `dismissed`; tailor dan
+  apply ikut menghitung/menyimpan match.
+- API: `POST /api/jobs/:id/feedback` (`saved`/`dismissed`); CLI:
+  `dismiss <job>` / `save <job>`. Apply mengisi `match_id`.
+- Web Jobs: memakai shortlist (fallback search bila belum ada master CV),
+  badge `Match <score>` dengan tooltip subscores/reasons, tombol
+  simpan/dismiss. Dismiss langsung menghilangkan kartu setelah refetch.
+
 **Acceptance:**
-- [ ] `match` terisi setelah shortlist/tailor.
-- [ ] `score` 0–100 + `subscores` + `reasons` dapat dibaca dari API/CLI.
-- [ ] Job yang di-dismiss tidak muncul lagi di shortlist berikutnya.
-- [ ] Apply menyimpan `match_id` yang benar.
+- [x] `match` terisi setelah shortlist/tailor.
+- [x] `score` 0–100 + `subscores` + `reasons` dapat dibaca dari API/CLI.
+- [x] Job yang di-dismiss tidak muncul lagi di shortlist berikutnya.
+- [x] Apply menyimpan `match_id` yang benar.
 
 ---
 
@@ -826,7 +839,7 @@ upload CV → cari/ingest lowongan → tailor → download → apply/track.
 3. **Queue tanpa producer:** jangan menambah worker baru sebelum JH-003.
 4. **Dua stack browser:** renderer memakai Puppeteer, Docker memakai Playwright.
    Selesaikan JH-015/JH-030 sebelum autofill.
-5. **`match_id` selalu null** saat apply (`use-cases.ts:166`). Perbaiki di JH-012.
+5. ~~`match_id` selalu null saat apply~~ — selesai di JH-012; apply menghitung/menyimpan match dan mengisi `match_id`.
 6. **Render menulis file lokal container:** web tidak bisa mengakses
    `./var/artifacts`. Perbaiki di JH-021.
 7. **`cors()` terbuka + tanpa auth:** jangan deploy publik sebelum JH-026.
@@ -892,3 +905,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-024 | Apply sekarang memetakan `variantId` → `cv_variant_id`; sebelumnya variant tailored tidak tersimpan di application | `createApplicationUseCase`; typecheck |
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |
+| 2026-10-21 | JH-012 | Skor match deterministik (skill/seniority/location/recency), UPSERT `match`, shortlist exclude dismissed, endpoint feedback, CLI dismiss/save, apply isi `match_id`, badge + tombol save/dismiss di Jobs | API smoke; browser smoke (badge Match 66, save state, dismiss hilang); 89 tests pass; PR #22 |

@@ -17,6 +17,8 @@ import type {
   DashboardStats,
   MasterCvSummary,
   CvUploadResult,
+  MatchFeedback,
+  MatchInfo,
 } from '@/types/api'
 
 const instance = axios.create({
@@ -49,6 +51,9 @@ export const jobsApi = {
 
   tailor: (data: TailorRequest) =>
     api.post<{ data: TailorResponse | QueuedJob }>('/tailor', data),
+
+  feedback: (jobId: string, kind: Extract<MatchFeedback, 'saved' | 'dismissed'>) =>
+    api.post<{ data: MatchInfo }>(`/jobs/${jobId}/feedback`, { kind }),
 
   render: (data: RenderRequest) =>
     api.post<{ data: RenderResponse[] }>('/render', data),

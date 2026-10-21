@@ -8,7 +8,9 @@
   "dependencies": {
     "@jh/db": "workspace:*",
     "@jh/llm": "workspace:*",
-    "sql-template-tag": "^5.0.1"
+    "sql-template-tag": "^5.0.1",
+    "@jh/core": "workspace:*",
+    "@jh/cv": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.1.0",
