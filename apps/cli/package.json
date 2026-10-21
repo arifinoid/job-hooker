@@ -11,6 +11,7 @@
     "@jh/cv": "workspace:*",
     "@jh/db": "workspace:*",
     "@jh/llm": "workspace:*",
+    "@jh/pii": "workspace:*",
     "@jh/pipeline": "workspace:*",
     "@jh/tailor": "workspace:*"
   }

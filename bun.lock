@@ -20,6 +20,7 @@
         "@jh/db": "workspace:*",
         "@jh/llm": "workspace:*",
         "@jh/matching": "workspace:*",
+        "@jh/pii": "workspace:*",
         "@jh/pipeline": "workspace:*",
         "@jh/queue": "workspace:*",
         "@jh/renderer": "workspace:*",
@@ -45,6 +46,7 @@
         "@jh/cv": "workspace:*",
         "@jh/db": "workspace:*",
         "@jh/llm": "workspace:*",
+        "@jh/pii": "workspace:*",
         "@jh/pipeline": "workspace:*",
         "@jh/tailor": "workspace:*",
       },
@@ -158,6 +160,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@jh/core": "workspace:*",
+        "@jh/pii": "workspace:*",
         "postgres": "^3.4.5",
       },
     },
@@ -188,6 +191,17 @@
       },
       "devDependencies": {
         "@jh/tailor": "workspace:*",
+        "@types/bun": "^1.1.0",
+        "typescript": "^5.6.0",
+      },
+    },
+    "packages/pii": {
+      "name": "@jh/pii",
+      "version": "0.1.0",
+      "dependencies": {
+        "@jh/core": "workspace:*",
+      },
+      "devDependencies": {
         "@types/bun": "^1.1.0",
         "typescript": "^5.6.0",
       },
@@ -370,6 +384,8 @@
     "@jh/llm": ["@jh/llm@workspace:packages/llm"],
 
     "@jh/matching": ["@jh/matching@workspace:packages/matching"],
+
+    "@jh/pii": ["@jh/pii@workspace:packages/pii"],
 
     "@jh/pipeline": ["@jh/pipeline@workspace:packages/pipeline"],
 

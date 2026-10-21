@@ -48,6 +48,15 @@ services:
     env_file:
       - path: .env
         required: false
+    volumes:
+      # The PII key: needed to read the encrypted CV rows. The directory is
+      # mounted read-only and never baked into the image. A fresh checkout
+      # without var/pii-key keeps working: the payloads are then read as they
+      # are stored.
+      - type: bind
+        source: ./var
+        target: /app/var
+        read_only: true
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/jobhooker
       REDIS_URL: redis://redis:6379
@@ -77,6 +86,12 @@ services:
     env_file:
       - path: .env
         required: false
+    volumes:
+      # The PII key: needed to read the encrypted CV rows.
+      - type: bind
+        source: ./var
+        target: /app/var
+        read_only: true
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/jobhooker
       REDIS_URL: redis://redis:6379

@@ -34,6 +34,7 @@ import {
 import { ensureDefaultUser, getUserSettings, saveUserSettings } from "@jh/db";
 import { parseAnswers } from "@jh/tracking";
 import { TailorPreconditionError } from "@jh/pipeline";
+import { PiiKeyError } from "@jh/pii";
 import { enqueue, queueEnabled, queueStats } from "@jh/queue";
 import {
   clearSessionCookieHeader,
@@ -266,6 +267,19 @@ app.onError((err, c) => {
   ) {
     const warnings = err instanceof CvParseError ? err.warnings : undefined;
     return c.json({ error: err.message, ...(warnings ? { warnings } : {}) }, 422);
+  }
+  if (err instanceof PiiKeyError) {
+    // The CV rows are encrypted and the key does not fit them. The user has
+    // to restore the key file; the details of the failure would only leak
+    // information about the key.
+    console.error("[api] pii key error", err.message);
+    return c.json(
+      {
+        error: "The CV data is encrypted and cannot be read with the current key.",
+        hint: "Restore the key file the rows were written with (PII_KEY_FILE).",
+      },
+      503,
+    );
   }
   console.error("[api] unhandled error", err);
   return c.json({ error: "Internal Server Error" }, 500);
