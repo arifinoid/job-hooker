@@ -107,8 +107,8 @@ dan `violations: 0` saat tanpa API key (fallback deterministik).
 
 ### 2. Renderer PDF + DOCX + TXT ✅
 - Tabel tujuan: `cv_variant` (punya kolom file PDF/DOCX/TXT?)
-- PDF: **jangan** pakai Chromium (belum bisa jalan). Opsi ringan & deterministik:
-  `pdf-lib` atau PDF generator manual seperti fixture (sudah terbukti bekerja).
+- PDF: Chromium **boleh** dipakai lewat `@jh/browser` (stack Playwright).
+  Di host dev tanpa library browser, fallback deterministik `pdf-lib` dipakai.
 - DOCX: `docx` npm, TXT: trivial.
 - Wajib: renderer harus menghasilkan teks yang **lolos `lintCv`** dan tetap mengandung
   semua angka yang diverifikasi (round-trip test: render → extract → parse → bandingkan angka).
@@ -120,8 +120,10 @@ dan `violations: 0` saat tanpa API key (fallback deterministik).
 - **SELESAI**: CLI `search` + `shortlist` jalan, package `@jh/matching` baru, test lulus.
 
 ### 4. Autofill ⬜ BLOCKED
-Diblokir Chromium/Playwright. Jangan mulai sebelum itu jalan. Alternatif yang lebih
-murah: adapter setengah-otomatis (generate jawaban form dari fakta, user copy-paste).
+Diblokir keputusan stack browser (selesai di JH-015/JH-030: Playwright lewat
+`@jh/browser`) + smoke test browser (`bun run smoke:browser`, PASS di Docker).
+Alternatif yang lebih murah: adapter setengah-otomatis (generate jawaban form
+dari fakta, user copy-paste).
 
 ### 5. Tracking CRM (apply/track/followup/outcome) ✅
 - Package `@jh/tracking` baru: application lifecycle + outcome events.

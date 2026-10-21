@@ -604,6 +604,25 @@ OLLAMA_HOST=http://localhost:11434
   dan parser tetap multi-bahasa** — itu data, bukan UI.
 - Angka/tanggal mengikuti locale (`date-fns/locale/id` untuk relative time).
 
+## 12.2 Browser Stack (keputusan JH-015/JH-030)
+
+**Satu stack: Playwright.** Renderer PDF, smoke test browser, dan adapter
+autofill (JH-031) memakai Chromium lewat package `@jh/browser`.
+
+- `packages/browser` mengekspor `launchChromium()` dan
+  `resolveChromiumExecutable()`. Resolusi binary berurutan:
+  1. `CHROME_PATH` / `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+  2. Browser dari install `playwright-core` (`~/.cache/ms-playwright`)
+  3. Image Docker `mcr.microsoft.com/playwright` (`/ms-playwright`)
+- `puppeteer` tidak lagi dipakai; tidak ada dua stack browser.
+- `docker/Dockerfile` memakai image `mcr.microsoft.com/playwright` dengan
+  `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` (browser bawaan image, tanpa unduhan
+  kedua).
+- Bila Chromium tidak bisa start (mis. host tanpa `libglib`), renderer
+  jatuh ke fallback `pdf-lib` deterministik dan memberi warning.
+- Smoke test: `bun run smoke:browser` (di host: `docker compose exec api bun
+  run smoke:browser`).
+
 ## 13. Pertanyaan Terbuka untuk Tech Spec
 
 - **Q-T1:** Drizzle vs SQL mentah untuk migrasi. *(Rekomendasi: Drizzle, tapi migrasi ditulis sebagai SQL eksplisit yang di-commit, bukan generate-and-forget.)*
