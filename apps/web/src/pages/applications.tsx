@@ -92,7 +92,10 @@ export function Applications() {
           <CardTitle>Filter & Search</CardTitle>
         </CardHeader>
         <CardContent>
-          <form className="space-y-4 sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {/* `gap-4` (not `space-y-4`): the space utility adds a top margin to
+              every child but the first, which pushed the select and the button
+              16px below the input. */}
+          <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-center">
             <div>
               <label htmlFor="search" className="sr-only">Search applications</label>
               <div className="relative">
