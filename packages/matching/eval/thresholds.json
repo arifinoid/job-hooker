@@ -1,0 +1,8 @@
+{
+  "precisionAt10": 0.55,
+  "coverageCalibration": 0.9,
+  "maxViolations": 0,
+  "maxDurationMs": 5000,
+  "requireFabricationGuard": true,
+  "minRolePrecisionAt10": 0.4
+}

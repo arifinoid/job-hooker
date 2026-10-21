@@ -69,7 +69,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-031 | Autofill adapter Greenhouse/Lever/Ashby | P3 | `BLOCKED` | JH-030, JH-014 |
 | JH-032 | `answers.json` + editor jawaban form | P3 | `TODO` | JH-031 |
 | JH-033 | Safety test autofill (review-only, no submit) | P3 | `BLOCKED` | JH-031 |
-| JH-040 | Eval set + harness regresi kualitas match | P3 | `TODO` | JH-010, JH-012 |
+| JH-040 | Eval set + harness regresi kualitas match | P3 | `DONE` | JH-010, JH-012 |
 | JH-041 | Monitoring: dashboard + alert rules | P3 | `TODO` | JH-003 |
 | JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `TODO` | JH-026 |
@@ -706,7 +706,7 @@ autofill dimulai.
 
 ### JH-040 — Eval set + harness regresi kualitas
 
-**Status:** `TODO`
+**Status:** `DONE`
 
 **Scope:**
 - Fixture 20 JD + 5 role + expected keyword/coverage.
@@ -718,10 +718,22 @@ autofill dimulai.
   - durasi.
 - Threshold regresi antar rilis.
 
+**Implementasi (2026-10-21):**
+- `packages/matching/eval/fixtures.ts`: 5 role persona + 20 JD (4 per role),
+  label relevansi, dan expected coverage (`match`/`miss`) per JD.
+- `packages/matching/eval/run.ts`: precision@10 per role, kalibrasi coverage,
+  violations dari tailor deterministik + verifier, golden fabricated CV
+  (unknown number + entity), dan durasi.
+- `packages/matching/eval/thresholds.json`: ambang regresi; script exit 1 bila
+  turun. Baseline: precision@10 **60%**, coverage **100% (120/120)**,
+  violations **0**, fabrication guard PASS, ~15–20 ms.
+- `bun run eval` menulis `var/eval/latest.json`; CI menjalankannya dan upload
+  artifact `match-eval` (selalu, termasuk saat gagal).
+
 **Acceptance:**
-- [ ] Eval bisa dijalankan lokal/CI.
-- [ ] Hasil stabil dan tersimpan sebagai artifact.
-- [ ] Perubahan yang menurunkan kualitas terdeteksi.
+- [x] Eval bisa dijalankan lokal/CI.
+- [x] Hasil stabil dan tersimpan sebagai artifact.
+- [x] Perubahan yang menurunkan kualitas terdeteksi.
 
 ---
 
@@ -906,3 +918,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | — | **Apply perdana** Caspar Health via Jobs + tailored CV | application `be0accf6-6193-4831-af2b-d9dc0b29653b` (link variant kosong karena bug mapping lama) |
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |
 | 2026-10-21 | JH-012 | Skor match deterministik (skill/seniority/location/recency), UPSERT `match`, shortlist exclude dismissed, endpoint feedback, CLI dismiss/save, apply isi `match_id`, badge + tombol save/dismiss di Jobs | API smoke; browser smoke (badge Match 66, save state, dismiss hilang); 89 tests pass; PR #22 |
+| 2026-10-21 | JH-040 | Eval offline 5 role + 20 JD: precision@10, coverage calibration, violations, fabrication guard, durasi; threshold regresi + artifact CI | baseline precision@10 60%, coverage 100%, 0 violations; `bun run eval` PASS; PR #23 |
