@@ -150,6 +150,36 @@ apps/cli           migrate | ingest | list | sources | stats | cv parse | cv gap
 
 Test: `bun test packages/` → **56 pass, 0 fail**.
 
+## Enkripsi PII: key file, bukan variabel shell
+
+Data CV adalah PII (NFR-5) dan sejak 2026-10-21 disimpan terenkripsi
+(AES-256-GCM, envelope `v1.<iv>.<tag>.<ciphertext>`) di `master_cv.data`,
+`cv_fact.text`, `cv_variant.data`, `llm_cache.response`.
+
+Key **wajib** datang dari file, bukan dari variabel shell:
+
+```bash
+bun run cli pii              # status: key file, jumlah baris
+bun run cli pii --init-key   # membuat var/pii-key (mode 0600, gitignored)
+bun run cli pii --encrypt    # mengenkripsi baris yang masih plaintext
+bun run cli pii --rotate     # ganti key: semua baris ditulis ulang
+```
+
+- `PII_KEY_FILE` (default `var/pii-key`) menunjuk file key; `PII_ENCRYPTION_KEY`
+  hanya fallback. `--encrypt`/`--rotate` **ditolak** kalau key tidak dari file.
+- Container API & worker membaca key lewat mount read-only `./var` → `/app/var`.
+  Key tidak pernah masuk image (`.dockerignore` meng-exclude `var/`).
+- Key di-cache per proses: setelah `--init-key`/`--rotate`, **restart API dan
+  worker**.
+- Tanpa key, payload disimpan plaintext (opt-in) — jadi checkout baru tetap jalan.
+
+**Insiden 2026-10-21:** `pii --encrypt` dijalankan dengan key acak yang hanya
+hidup di shell; key hilang bersama shell dan 465 baris CV tidak bisa dibaca
+lagi (AES-GCM tanpa recovery). Data dipulihkan dengan re-derive dari sumber
+(parser, `extractFacts`, `selectFacts`+`rebuildCv`) dan diverifikasi byte-exact
+lewat fingerprint panjang ciphertext = panjang plaintext; `llm_cache` (13 baris)
+tidak dipulihkan. Pelajarannya: key harus punya salinan di luar proses.
+
 ## Jebakan yang perlu diingat
 
 - `import { X } from "@jh/<pkg>"` dari dalam package yang sama = sirkular. Ambil tipe

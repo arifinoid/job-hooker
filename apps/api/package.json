@@ -15,6 +15,7 @@
     "@jh/llm": "workspace:*",
     "@jh/matching": "workspace:*",
     "@jh/pipeline": "workspace:*",
+    "@jh/pii": "workspace:*",
     "@jh/queue": "workspace:*",
     "@jh/renderer": "workspace:*",
     "@jh/tailor": "workspace:*",

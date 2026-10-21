@@ -135,6 +135,21 @@ dbDescribe("settings API", () => {
     expect(body.data).toMatchObject({ salaryExpectation: "30-40 juta", remotePreference: "hybrid" });
   });
 
+  it("stores the LLM opt-in flag", async () => {
+    const save = await app.request("/api/settings", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ llmEnabled: true }),
+    });
+    expect(save.status).toBe(200);
+    const saved = (await save.json()) as { data: { llmEnabled: boolean } };
+    expect(saved.data.llmEnabled).toBe(true);
+
+    const reload = await app.request("/api/settings");
+    const body = (await reload.json()) as { data: { llmEnabled: boolean } };
+    expect(body.data.llmEnabled).toBe(true);
+  });
+
   it("rejects an invalid answers payload", async () => {
     const res = await app.request("/api/answers", {
       method: "PUT",

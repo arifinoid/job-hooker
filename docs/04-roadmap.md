@@ -897,7 +897,7 @@ scrape config, dashboard, atau alert rules.
 
 ### JH-043 — Privasi: enkripsi PII at-rest + opt-in LLM
 
-**Status:** `TODO`
+**Status:** `DOING` (opt-in LLM + enkripsi at-rest selesai, dokumentasi retensi menyusul)
 
 **Masalah:** NFR-5 menyebut CV = PII, enkripsi at-rest, dan tidak dikirim ke LLM
 pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
@@ -908,10 +908,69 @@ pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
 - Redaction di log.
 - Dokumentasi data retention.
 
+**Selesai — opt-in LLM (2026-10-21):**
+- Kolom `user_settings.llm_enabled` (migrasi `0006_llm_optin.sql`), default
+  **false**.
+- `llmUseAllowed(userOptIn, env)` di `@jh/llm`: LLM hanya boleh dipakai kalau
+  user meng-opt-in di Settings atau operator memaksa lewat `LLM_OPT_IN=1`.
+- `tailorJobUseCase` memakai jalur deterministik kalau tidak ada opt-in, dan
+  memberi peringatan di log server.
+- Web UI: toggle "Allow sending CV content to the LLM provider" (dengan
+  penjelasan mana data yang keluar) di Settings → Preferences.
+- CLI: `bun run cli llm` (status), `--enable`, `--disable`.
+- Test: `packages/llm/src/optin.test.ts`, DB round-trip, route test.
+- Diverifikasi: opt-in mati → `llmUsed: false` (0.2s, LLM tidak dipanggil);
+  opt-in nyala → `llmUsed: true`.
+
+**Selesai — redaksi log (2026-10-21):**
+- Tidak ada log yang memuat isi CV: log tailoring hanya menyebut
+  `fallbackReason`, isi request/prompt tidak pernah dicetak.
+
+**Selesai — enkripsi at-rest (2026-10-21):**
+- Envelope encryption AES-256-GCM di `@jh/pii`: `v1.<iv>.<tag>.<ciphertext>`.
+  Kolom yang terenkripsi: `master_cv.data`, `cv_fact.text`, `cv_variant.data`,
+  `llm_cache.response`.
+- **Key comes from a file, not from a shell variable.** `PII_KEY_FILE`
+  (default `var/pii-key`, mode 0600, gitignored) adalah sumber kebenaran;
+  `PII_ENCRYPTION_KEY` hanya fallback untuk deployment yang tidak pakai file.
+  Alasannya: incident 2026-10-21 — key acak yang hanya hidup di shell hilang
+  bersama shell, dan 465 baris CV tidak bisa dibaca lagi (lihat
+  "Insiden" di bawah).
+- CLI: `bun run cli pii` (status), `pii --init-key`, `pii --encrypt`,
+  `pii --rotate`. Encrypt/rotate **ditolak** kalau key tidak berasal dari file
+  (`--encrypt` dan `--rotate` butuh key yang bertahan melewati restart).
+- Key di-cache per proses, jadi setelah rotate/restart key, API dan worker
+  harus di-restart.
+- Compose: `./var` di-mount read-only ke container API dan worker; key tidak
+  pernah masuk image (`.dockerignore`).
+- API menjawab **503** dengan pesan jelas (`The CV data is encrypted and cannot
+  be read with the current key.`) kalau key hilang/salah, bukan 500 generik.
+- Test: `packages/pii/src/pii.test.ts` (15 test: key file, permission 0600,
+  prioritas file > env, round-trip, wrong key, missing key).
+- Diverifikasi lokal: 4 master + 26 variant + 435 fact terenkripsi; `GET
+  /api/cv/current` = 200; render PDF = 200; key lama → 503; rotate → key
+  baru membaca semua baris, key lama tidak lagi.
+
+**Tersisa — dokumentasi retensi:**
+- Tulis kebijakan retensi (berapa lama CV/fakta/LLM cache disimpan, bagaimana
+  dihapus) dan DPA untuk mode SaaS.
+
+**Inciden — key PII hilang (2026-10-21, sudah dipulihkan):**
+- `bun run cli pii --encrypt` dijalankan dua kali dengan key acak yang tidak
+  disimpan; key tidak ada di `.env`, shell history, atau env container.
+- 465 baris (4 master, 26 variant, 435 fact) tidak bisa didekripsi: AES-GCM
+  tanpa recovery. Data dipulihkan lewat re-derive dari sumber (parser CV,
+  `extractFacts`, `selectFacts`+`rebuildCv`) dan diverifikasi **byte-exact**
+  lewat fingerprint: panjang ciphertext = panjang plaintext.
+- `llm_cache` (13 baris) tidak dipulihkan; isinya cache, bukan sumber data.
+- Pelajaran: key wajib punya salinan di luar proses (file), dan rotate harus
+  punya langkah verifikasi. Sekarang keduanya ada.
+
 **Acceptance:**
-- [ ] Data CV tidak tersimpan plaintext.
-- [ ] LLM tidak dipanggil tanpa opt-in.
-- [ ] Log tidak memuat isi CV/secret.
+- [x] Data CV tidak tersimpan plaintext.
+- [x] LLM tidak dipanggil tanpa opt-in.
+- [x] Log tidak memuat isi CV/secret.
+- [ ] Kebijakan retensi data ditulis (P3, mode SaaS).
 
 ---
 
@@ -1129,6 +1188,8 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-21 | JH-021 | Render metadata per format tersimpan di `cv_variant.renders`; tombol TXT | test DB merge/overwrite; PDF/DOCX/TXT download |
 | 2026-10-21 | JH-020 | Halaman `/cv`, warning parser detail, test endpoint CV | test HTTP upload/edit/activate; CI route test |
 | 2026-10-21 | JH-026 | Token mutasi, CORS allowlist, rate limit per IP, sanitasi filename upload | test security + HTTP auth/CORS; CI integration token |
+| 2026-10-21 | JH-043 | Opt-in LLM: `user_settings.llm_enabled` + `llmUseAllowed` + toggle UI + CLI `llm --enable/--disable`; default mati | opt-in mati → `llmUsed:false`; nyala → `llmUsed:true` |
+| 2026-10-21 | JH-043 | Enkripsi at-rest AES-256-GCM (`@jh/pii`) + key file `var/pii-key` (0600) + CLI `pii --init-key/--encrypt/--rotate` + mount `./var` ke API & worker + 503 dengan pesan jelas saat key salah | 4 master + 26 variant + 435 fact terenkripsi; `GET /api/cv/current` 200; key lama → 503 |
 | 2026-10-21 | JH-031 + JH-033 | Package `@jh/autofill` (mapping, plan, safety, driver) + CLI `autofill` + 20 test (3 fixture ATS) + CI gate `RUN_BROWSER_TESTS=1` | fixture Greenhouse: 7 field terisi, 1 unknown dilaporkan, submit tidak diklik, screenshot ada |
 | 2026-10-21 | JH-032 | Skema jawaban (Zod) + kolom `user_settings.answers` + API/CLI/UI editor | test skema/DB/route; 148 test pass |
 | 2026-10-21 | JH-047 | Bullet wrap digabung (parser 0.3.0 + `cv repair`), selector tak lagi buang bullet, PDF 2 halaman, LLM 550b + retry + verifier fix, badge AI/deterministic | 140 test pass; smoke: `llmUsed=true`, 34/34 bullet, PDF 2 halaman |

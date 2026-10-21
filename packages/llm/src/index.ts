@@ -7,6 +7,10 @@
  */
 import { createHash } from "node:crypto";
 import type { Sql } from "@jh/db";
+import { decodePiiPayload, encodePiiPayload } from "@jh/db";
+
+/** JSONB params must go through `sql.json()` so they are not stored as a string. */
+type JsonValue = Parameters<Sql["json"]>[0];
 
 export interface LlmMessage {
   role: "system" | "user" | "assistant";
@@ -38,6 +42,20 @@ export interface LlmFailure {
 }
 
 export type LlmResult = LlmSuccess | LlmFailure;
+
+/**
+ * May CV content be sent to the LLM provider?
+ *
+ * The provider is a third party: the CV bullets leave the machine. The user
+ * must opt in (Settings) or the operator must force it (`LLM_OPT_IN=1`).
+ * Without an opt-in the app stays on the deterministic path (NFR-5).
+ */
+export function llmUseAllowed(
+  userOptIn: boolean,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return userOptIn || env.LLM_OPT_IN === "1";
+}
 
 export interface LlmConfig {
   apiKey?: string;
@@ -320,9 +338,10 @@ export async function complete(request: LlmRequest, deps: LlmDeps = {}): Promise
   if (deps.sql) {
     const hit = await deps.sql`SELECT response FROM llm_cache WHERE key = ${key} LIMIT 1`;
     if (hit.length > 0) {
-      const stored = hit[0]!.response as { text?: string };
-      if (typeof stored.text === "string") {
-        return { ok: true, text: stored.text, cached: true, model };
+      // The cached response contains CV text: it is stored encrypted.
+      const decoded = (await decodePiiPayload(hit[0]!.response)) as { text?: string };
+      if (typeof decoded.text === "string") {
+        return { ok: true, text: decoded.text, cached: true, model };
       }
     }
   }
@@ -369,7 +388,8 @@ export async function complete(request: LlmRequest, deps: LlmDeps = {}): Promise
     }
     if (deps.sql) {
       await deps.sql`
-        INSERT INTO llm_cache (key, response) VALUES (${key}, ${deps.sql.json({ text })})
+        INSERT INTO llm_cache (key, response)
+        VALUES (${key}, ${deps.sql.json((await encodePiiPayload({ text })) as JsonValue)})
         ON CONFLICT (key) DO NOTHING`;
     }
     return {

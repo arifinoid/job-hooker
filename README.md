@@ -266,6 +266,22 @@ LLM notes: the model must be available for your account, otherwise the provider
 answers 404 and tailoring falls back to the deterministic path. `LLM_TIMEOUT_MS`
 (default 60s) should be raised for reasoning models.
 
+### LLM Opt-in
+
+```bash
+# CV bullets are sent to a third-party model provider when the CV is tailored.
+# That needs an explicit permission:
+bun run cli llm            # show the status
+bun run cli llm --enable   # allow it
+bun run cli llm --disable  # forbid it again
+
+# Or force it for every user on the server:
+LLM_OPT_IN=1
+```
+
+Without the opt-in the deterministic path is used and no CV content leaves the
+machine. The toggle lives in the UI too: Settings -> Preferences.
+
 ### ATS Autofill
 
 ```bash
