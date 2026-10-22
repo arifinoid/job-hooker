@@ -577,6 +577,19 @@ volumes: { pgdata: }
 2. Layer terpisah: unduh `curl-impersonate` release, ekstrak ke `/opt/curl-impersonate`. Diverifikasi ada saat build (fail build kalau tidak ada), bukan saat runtime.
 3. Copy workspace → `bun install --frozen-lockfile` → jalankan migrasi → start.
 
+**Mount `./var` (keputusan JH-043 + JH-054):** `./var` berisi key PII dan
+artifact render, jadi keduanya tidak boleh punya aturan yang sama.
+
+- `./var` → `/app/var` **read-only**: key PII tidak boleh berubah selama
+  container jalan, dan tidak boleh ditulis dari dalam.
+- `./var/artifacts` → `/app/var/artifacts` **writable**: `POST /api/render`
+  menulis file hasil render di sini. Docker memasang mount yang lebih dalam
+  terakhir, jadi direktori ini tetap bisa ditulis sementara key PII tetap
+  read-only. Tanpa mount ini, endpoint tersebut balas 500 dengan
+  `EROFS: read-only file system`.
+- `./var/artifacts` harus ada di host sebelum stack jalan (lihat README),
+  supaya file-nya milik user host, bukan root.
+
 ## 11. Konfigurasi
 
 `.env.example`:
