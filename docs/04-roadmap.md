@@ -77,7 +77,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-033 | Safety test autofill (review-only, no submit) | P3 | `DONE` | JH-031 |
 | JH-040 | Eval set + harness regresi kualitas match | P3 | `DONE` | JH-010, JH-012 |
 | JH-041 | Monitoring: dashboard + alert rules | P3 | `DONE` | JH-003 |
-| JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
+| JH-042 | Deploy/backup/runbook final | P3 | `DONE` | JH-027, JH-041 |
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `DONE` | JH-026 |
 | JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `DONE` | JH-043 |
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `TODO` | JH-002 |
@@ -909,7 +909,8 @@ scrape config, dashboard, atau alert rules.
 
 ### JH-042 — Deploy/backup/runbook final
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-22 — `docs/08-runbook.md` + `scripts/backup.sh` /
+`scripts/restore.sh`)
 
 **Scope:**
 - Perbaiki perintah deploy (lihat JH-027).
@@ -919,9 +920,36 @@ scrape config, dashboard, atau alert rules.
 - Dokumentasi Coolify bila masih dipakai.
 
 **Acceptance:**
-- [ ] `docker compose up -d --build` dari nol berhasil.
-- [ ] Backup/restore teruji.
-- [ ] Runbook bisa diikuti tanpa pengetahuan percakapan sebelumnya.
+- [x] `docker compose up -d --build` dari nol berhasil.
+- [x] Backup/restore teruji.
+- [x] Runbook bisa diikuti tanpa pengetahuan percakapan sebelumnya.
+
+**Hasil (2026-10-22):**
+- `scripts/backup.sh`: dump `pg_dump -Fc` + salinan `var/pii-key` (mode 0600) +
+  `manifest.txt` (timestamp, image, jumlah baris, sha256). Default ke
+  `var/backups/<timestamp>/`.
+- `scripts/restore.sh`: cek checksum dulu, tolak database yang masih berisi
+  data kecuali `--force`, `pg_restore --clean --if-exists`, `--with-key` untuk
+  mengembalikan key PII, dan cetak jumlah baris setelah restore.
+- `docs/08-runbook.md`: peta service, deploy pertama, strategi migration
+  (forward-only, tabel `schema_migration`, tanpa `down` → rollback = restore
+  backup), cek health, restart, rotasi `API_TOKEN`/`SESSION_SECRET`, backup,
+  restore, rollback, dan bagian Coolify.
+- `.env.example` dibersihin: `LLM_PROVIDER` dan `OLLAMA_HOST` (tidak dibaca
+  kode) dihapus, `INGEST_CRON` duplikat dihapus, `SESSION_SECRET`,
+  `OPENAI_API_KEY`, `API_URL`, `PORT`, `PLAYWRIGHT_BROWSERS_PATH` dan
+  `POSTGRES_PASSWORD` ditambahkan.
+- README: tabel service lengkap (`migrate`, `prometheus`, `grafana`), blok
+  `.env` disinkronkan, angka test diperbarui, `down -v` diperjelas, dan
+  bagian Backup/Restore + link ke runbook.
+- Test penjaga `scripts/ops-docs.test.ts`: tidak ada env var mati di
+  `.env.example`, tidak ada env var yang dibaca kode tapi tidak ada di
+  `.env.example`, tidak ada variabel dobel, dan semua service compose ada di
+  tabel README.
+- Teruji di stack scratch (project compose terpisah, volume sendiri): stack
+  dari nol → 7 migrasi terapplied, `/api/health` 200, web 200; backup →
+  data diubah → restore `--force` → data kembali; checksum rusak ditolak;
+  restore tanpa `--force` ditolak.
 
 ---
 
@@ -1592,3 +1620,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-22 | — | PR #46: `PUT /api/answers` jadi partial update (field yang tidak disebut tidak direset, key asing → 400); webhook cuma dihapus kalau `clearAlertWebhook: true`; favicon + 2 smoke test read-only | `bun test` 248 pass; `RUN_DB_TESTS=1` 16 pass; typecheck clean; PR #46 merged |
 | 2026-10-22 | JH-041 | `packages/monitoring` (aturan alert + kirim webhook), tabel `alert_state`, `GET /api/alerts`, metrik connector/antrean/cache LLM, compose profile `monitoring` (Prometheus + Grafana) | 12 test monitoring pass; Prometheus scrape `up=1`; dashboard ter-provision di Grafana |
 | 2026-10-22 | — | Fix: ingest dari web timeout — axios (30s) dan nginx (60s) memotong request yang butuh menit; ingest sekarang timeout 600s, nginx `proxy_read_timeout 600s`, plus test penjaga `scripts/web-timeouts.test.ts` | ingest via `localhost:5173` 200 dalam ~54s (sebelumnya 97s langsung ke API); 2051 record, 15 sumber ok; `bun test` 257 pass; typecheck clean |
+| 2026-10-22 | JH-042 | `scripts/backup.sh` + `scripts/restore.sh` (dump custom-format, salinan key PII, manifest + sha256, restore dengan `--force`/`--with-key`), `docs/08-runbook.md` (deploy, migrasi, health, rotasi token, rollback, Coolify), `.env.example` + README disinkronkan, test penjaga `scripts/ops-docs.test.ts` | stack dari nol di project scratch: 7 migrasi, `/api/health` 200, web 200; backup → ubah data → restore `--force` → data kembali; checksum rusak & restore tanpa `--force` ditolak; `bun test` 262 pass / DB 349 pass |

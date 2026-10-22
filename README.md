@@ -42,6 +42,11 @@ docker compose restart api worker
 Back up `var/pii-key` together with the database: without it the encrypted
 rows cannot be read. See [PII Encryption](#pii-encryption).
 
+**Operating the stack** (deploy from zero, migrations, health checks, token
+rotation, backup, restore, rollback) is in
+[`docs/08-runbook.md`](docs/08-runbook.md) — it is written for someone who has
+not read this README.
+
 ---
 
 ## Local Development (without Docker)
@@ -93,6 +98,8 @@ CHROME_PATH=
 # API security
 # Token required for all POST/PUT/PATCH/DELETE /api/* (Bearer or X-API-Token)
 API_TOKEN=
+# Signs the session cookie of the web UI. Empty = API_TOKEN is used.
+SESSION_SECRET=
 # Local dev only: 1 = mutation auth disabled. Public deploy: 0 + API_TOKEN.
 AUTH_DISABLED=1
 # Allowed cross-origin origins, comma separated. Empty = same-origin only.
@@ -111,11 +118,13 @@ INDEED_COUNTRIES=
 
 # LLM (for tailoring/rerank - optional, fallback deterministic)
 # NVIDIA NIM free endpoint — Nemotron 3 Super
-LLM_PROVIDER=nvidia
+# The provider is chosen per user in the Settings page; only the key and the
+# endpoint come from the environment.
 LLM_API_KEY=
 LLM_BASE_URL=https://integrate.api.nvidia.com/v1
 LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b
-OLLAMA_HOST=http://localhost:11434
+# For a local Ollama, point LLM_BASE_URL at it:
+# LLM_BASE_URL=http://host.docker.internal:11434/v1
 
 # PII encryption (optional; the payloads stay in the clear without a key)
 # The key lives in a file, not here: a key in a shell variable is lost with the
@@ -584,15 +593,19 @@ Test: `bun test packages/tailor` — includes negative fixture (CV without "Kube
 |---------|------|-------------|
 | db | 5433→5432 | pgvector/pgvector:pg17 |
 | redis | 6379 | redis:7-alpine |
+| migrate | — | Runs the migrations, then exits (api/worker wait for it) |
 | api | 3000→3000 | Hono API + CLI |
 | worker | — | BullMQ consumers |
 | web | 5173→80 | React SPA (nginx) |
+| prometheus | 9090 | Metrics + alert rules (profile `monitoring`) |
+| grafana | 3001 | Dashboard (profile `monitoring`) |
 
 ### Docker Commands
 ```bash
 # Start/stop
 docker compose up -d --build
-docker compose down -v  # -v removes pgdata volume
+docker compose down      # keeps the data (the pgdata volume)
+docker compose down -v   # DELETES the database volume — only for a fresh start
 
 # Logs
 docker compose logs -f api
@@ -606,6 +619,17 @@ docker compose exec api bun run cli ingest --limit 50
 docker compose exec db pg_isready -U postgres
 docker compose exec redis redis-cli ping
 ```
+
+### Backup and restore
+```bash
+bash scripts/backup.sh                       # -> var/backups/<timestamp>/
+bash scripts/restore.sh var/backups/<stamp>  # refuses a database that holds data
+bash scripts/restore.sh var/backups/<stamp> --force
+```
+The backup holds the database dump **and** the PII key. Without the key the
+encrypted CV rows cannot be read anymore, so keep them together. The full
+runbook (deploy, migrations, health, token rotation, rollback) is in
+[`docs/08-runbook.md`](docs/08-runbook.md).
 
 ---
 
@@ -696,7 +720,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **317 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply, db privacy/retention); **243 pass / 115 skip** without it.
+Current: **349 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply, db privacy/retention, monitoring); **262 pass / 132 skip** without it.
 
 ---
 
@@ -736,8 +760,8 @@ ls $CURL_IMPERSONATE_DIR/curl_chrome116
 
 ### Docker port conflicts
 - Change host ports in `docker-compose.yml`:
-  - Postgres: `5433:5432` (if local Postgres on 5432)
-  - App: `8080:3000` (if local dev server on 3000)
+  - Postgres: `5433:5432` (if a local Postgres already uses 5432)
+  - API: `3000:3000` (if a local dev server already uses 3000)
 
 ### The host CLI cannot reach the Docker database
 `DATABASE_URL` in `.env` points at the **native** cluster of the project
