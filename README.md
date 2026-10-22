@@ -106,6 +106,8 @@ ASHBY_ORGS=ramp
 LEVER_SLUGS=outreach,matchgroup
 SMARTRECRUITERS_IDS=BoschGroup
 BAYT_COUNTRIES=uae
+# Country codes for Indeed (id, sg, uk, ...). Empty = derived from --location.
+INDEED_COUNTRIES=
 
 # LLM (for tailoring/rerank - optional, fallback deterministic)
 # NVIDIA NIM free endpoint — Nemotron 3 Super
@@ -163,15 +165,21 @@ bun run cli ingest [options]
 bun run cli ingest --keyword="backend engineer" --location="Jakarta" --limit 50
 bun run cli ingest --source=linkedin,bayt --keyword="engineer" --location="Riyadh" --limit 20
 bun run cli ingest --source=glints --keyword="developer" --location="Jakarta" --limit 20
+bun run cli ingest --source=indeed --keyword="backend engineer" --location="Jakarta" --limit 20
 ```
 
 Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
-`weworkremotely`, `hn-hiring`, `linkedin`, `glints`, plus `bayt` when
-`CURL_IMPERSONATE_DIR` is available.
+`weworkremotely`, `hn-hiring`, `linkedin`, `glints`, plus `bayt` and `indeed`
+when `CURL_IMPERSONATE_DIR` is available.
 
-> Naukri, Indeed, and JobStreet are not enabled yet: their public endpoints
-> currently return captcha/Cloudflare challenges, so a connector would only
-> report degraded runs.
+> `bayt` and `indeed` are Tier-2: they only work through TLS impersonation
+> (`curl-impersonate`), because Cloudflare blocks on the TLS fingerprint — a
+> plain HTTP request always gets a 403. Without `CURL_IMPERSONATE_DIR` they are
+> not registered at all.
+>
+> Naukri and JobStreet are not enabled yet: their public endpoints still
+> return captcha/Cloudflare challenges, so a connector would only report
+> degraded runs.
 
 ### Job Search (FTS + optional embeddings)
 ```bash
@@ -478,7 +486,7 @@ docker compose exec redis redis-cli ping
 
 ---
 
-## Supported Job Sources (14)
+## Supported Job Sources (15)
 
 | Source | Type | Auth | Notes |
 |--------|------|------|-------|
@@ -489,6 +497,7 @@ docker compose exec redis redis-cli ping
 | LinkedIn | Public guest API/HTML | None | Guest search + per-job description fetch |
 | Glints | Next.js HTML | None | Parses `__NEXT_DATA__`; Indonesia/SEA |
 | Bayt | HTML (impersonate) | None | `BAYT_COUNTRIES`, `safari15_5` profile, location→country mapping |
+| Indeed | HTML (impersonate) | None | `INDEED_COUNTRIES`, `chrome124` profile with fingerprint rotation, location→country host mapping |
 | RemoteOK | Aggregator | None | Public RSS |
 | Remotive | Aggregator | None | Public API |
 | Arbeitnow | Aggregator | None | Public API |
@@ -564,7 +573,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **231 tests passing** (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm).
+Current: **255 tests passing** (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm).
 
 ---
 

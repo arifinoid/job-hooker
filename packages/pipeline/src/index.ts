@@ -76,6 +76,7 @@ async function runOneConnector(
   let merged = 0;
   let updated = 0;
   let error: string | undefined;
+  let degraded = false;
 
   try {
     const query: JobQuery = { limit: 100, fanout: true, ...options.query };
@@ -101,10 +102,16 @@ async function runOneConnector(
     }
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
-    log(`[${connector.id}] FAILED: ${error}`);
+    // The request itself worked, the source just had no usable data. That is
+    // DEGRADED, not FAILED (tech spec §6.3) — the health check must tell the
+    // difference between "the board is down" and "the board changed".
+    degraded = err instanceof DegradedSourceError;
+    log(`[${connector.id}] ${degraded ? "DEGRADED" : "FAILED"}: ${error}`);
   }
 
-  const status = classifyConnectorStatus(records, connector.meta.expectedMinRecords, error);
+  const status = degraded
+    ? "degraded"
+    : classifyConnectorStatus(records, connector.meta.expectedMinRecords, error);
   const summary: ConnectorRunSummary = {
     source: connector.id,
     status,
