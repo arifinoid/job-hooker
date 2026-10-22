@@ -140,8 +140,11 @@ export const applyApi = {
   screenshotUrl: (applicationId: string) => `/api/apply/screenshot/${applicationId}`,
 }
 
-export const ingestApi = {  run: (data: IngestRequest) =>
-    api.post<{ data: IngestResult | QueuedJob }>('/ingest', data),
+export const ingestApi = {
+  // An ingest walks every source and takes minutes, so the default 30s
+  // axios timeout would abort it while the server is still working.
+  run: (data: IngestRequest) =>
+    api.post<{ data: IngestResult | QueuedJob }>('/ingest', data, { timeout: 600_000 }),
 }
 
 export const cvApi = {

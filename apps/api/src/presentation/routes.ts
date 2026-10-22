@@ -940,11 +940,10 @@ app.post("/api/ingest", async (c) => {
   }
 
   const sql = getSql();
-  try {
-    const report = await ingestJobsUseCase(sql, body);
-    return c.json({ data: report });
-  } finally {
-  }
+  // Without a queue the ingest runs here: it walks every source and takes
+  // minutes, so the client has to wait for it.
+  const report = await ingestJobsUseCase(sql, body);
+  return c.json({ data: report });
 });
 
 // Queue status (optional; the producer can be disabled)
