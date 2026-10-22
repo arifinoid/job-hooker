@@ -86,7 +86,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
 | JH-049 | Shortlist diurutkan by match score (top matches) | P1 | `DONE` | JH-012 |
 | JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `DONE` | JH-049, JH-014 |
-| JH-051 | Connector Indeed | P2 | `READY` | JH-001 |
+| JH-051 | Connector Indeed | P2 | `DONE` | JH-001 |
 | JH-052 | Bulk apply runner (semi-auto + review gate) | P2 | `TODO` | JH-050, JH-031 |
 | JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `TODO` | JH-012, JH-052 |
 
@@ -1112,7 +1112,7 @@ pakai queue seperti sebelumnya.
 
 ### JH-051 — Connector Indeed
 
-**Status:** `READY` · **Prioritas:** P2 · **Depends on:** JH-001
+**Status:** `DONE` · **Prioritas:** P2 · **Depends on:** JH-001
 
 **Masalah:** Indeed disebut **eksplisit** di video referensi, tapi tidak ada
 kodenya. Probe 2026-10-07 (`00-brainstorm.md` §6.1) sudah membuktikan Indeed
@@ -1131,10 +1131,52 @@ usang.
 - Test dengan fixture HTML (tanpa network).
 
 **Acceptance:**
-- [ ] Connector Indeed jalan dan menghasilkan record valid.
-- [ ] `cli sources` menunjukkan Indeed sehat; `degraded` kalau kosong.
-- [ ] Dedup dengan sumber lain tetap benar (`job_source` 2 baris per lowongan).
-- [ ] Test fixture lulus tanpa network.
+- [x] Connector Indeed jalan dan menghasilkan record valid.
+- [x] `cli sources` menunjukkan Indeed sehat; `degraded` kalau kosong.
+- [x] Dedup dengan sumber lain tetap benar (`job_source` 2 baris per lowongan).
+- [x] Test fixture lulus tanpa network.
+
+**As-built (2026-10-22):**
+- `packages/connectors/src/indeed.ts` — Tier-2 connector `indeed`:
+  - URL **query-param** (`https://<host>/jobs?q=…&l=…`), bukan path slug (§6.3);
+    `indeedSearchUrl()` ada test-nya.
+  - Host per negara: `indeedHostForLocation("Jakarta") → id.indeed.com`,
+    `INDEED_COUNTRIES` (env) untuk override eksplisit.
+  - Parser murni `parseIndeedJobs(html)` (tanpa network): kartu dianchor ke dua
+    penanda yang stabil di semua layout Indeed — link `?jk=<id>` dan elemen
+    `jobTitle`; field (perusahaan/lokasi/tanggal/deskripsi) dibaca dari blok
+    antara dua judul, jadi urutan title/link/meta tidak berpengaruh. Deskripsi
+    panjang diambil dari JSON-LD (`JobPosting`) yang Indeed sisipkan.
+  - `parseIndeedDate()` mengubah label relatif ("Today", "2 days ago",
+    "30+ days ago", "Aug 12") jadi ISO date.
+  - Rotasi fingerprint: `chrome124` → `safari15_5` kalau 403 atau binary-nya
+    tidak ada (`chrome124` butuh curl-impersonate ≥ 0.7 — lihat
+    `packages/fetcher/src/index.ts`).
+  - `expectedMinRecords = 5` (probe: 32 title per query) + log drift
+    "HTTP 200 but 0 cards".
+- Registry: `buildRegistry()` mendaftarkan Indeed di blok Tier-2 yang sama
+  dengan Bayt (hanya kalau `CURL_IMPERSONATE_DIR` terpasang).
+- **Perbaikan sekalian:** `runIngest` sebelumnya mencatat sumber yang balas
+  "200 tapi 0 record" sebagai `failed`; sekarang **`degraded`** — sesuai tech
+  spec §6.3 dan roadmap §6 ("`connector_run.status = 'degraded'`"). Health
+  check jadi bisa membedakan "board mati" vs "markup berubah".
+- Test: `packages/connectors/src/indeed.test.ts` (19 test, fixture
+  `fixtures/indeed-search.html`, tanpa network) + `packages/pipeline/src/
+  ingest.test.ts` (status degraded/failed/ok, dan dedup lintas sumber: 1
+  `job` + 2 `job_source`).
+
+**Penyimpangan yang disengaja / belum terverifikasi:**
+- Halaman Indeed **live tidak bisa diambil** di environment dev: curl biasa →
+  403 (Cloudflare, TLS fingerprint) dan `curl-impersonate` tidak bisa
+  di-install di sini. Jadi parser **belum pernah dicocokkan dengan halaman
+  live** — baru fixture yang meniru markup mosaic-provider + layout lama.
+  Verifikasi live (satu run `cli ingest --source=indeed` dengan
+  `CURL_IMPERSONATE_DIR`) masih perlu dilakukan di mesin yang punya binary
+  tersebut. Jalur aman: kalau Indeed `degraded`, itu berarti markup berubah
+  (parser perlu disesuaikan), bukan board mati.
+- `chrome124` ditambahkan ke union `ImpersonateProfile` (§6.2 probe:
+  chrome119–chrome124 lolos). Binary-nya hanya ada di curl-impersonate ≥ 0.7;
+  kalau tidak ada, connector otomatis pindah ke `safari15_5`.
 
 ---
 

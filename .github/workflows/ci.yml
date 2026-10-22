@@ -96,6 +96,7 @@ jobs:
           bun test packages/db
           packages/matching/src/shortlist.test.ts
           packages/pipeline/src/bulk-tailor.test.ts
+          packages/pipeline/src/ingest.test.ts
           apps/api/src/presentation/cv-routes.test.ts
           apps/api/src/presentation/settings-routes.test.ts
           apps/api/src/presentation/bulk-tailor-routes.test.ts
