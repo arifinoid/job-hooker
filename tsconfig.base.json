@@ -40,6 +40,6 @@
       "@jh/queue/*": ["packages/queue/src/*"]
     }
   },
-  "include": ["packages/**/*.ts", "apps/api/**/*.ts", "apps/cli/**/*.ts", "apps/worker/**/*.ts"],
+  "include": ["packages/**/*.ts", "apps/api/**/*.ts", "apps/cli/**/*.ts", "apps/worker/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules", "var", "apps/web"]
 }

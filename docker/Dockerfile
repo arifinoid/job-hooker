@@ -23,6 +23,7 @@ WORKDIR /app
 # Copy package files first for better layer caching.
 # Keep the workspace directory structure intact so Bun can link local packages.
 COPY package.json bun.lock ./
+COPY packages/apply/package.json ./packages/apply/
 COPY packages/autofill/package.json ./packages/autofill/
 COPY packages/browser/package.json ./packages/browser/
 COPY packages/connectors/package.json ./packages/connectors/

@@ -684,7 +684,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **315 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply, db privacy/retention); **241 pass / 115 skip** without it.
+Current: **317 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply, db privacy/retention); **243 pass / 115 skip** without it.
 
 ---
 
@@ -726,6 +726,27 @@ ls $CURL_IMPERSONATE_DIR/curl_chrome116
 - Change host ports in `docker-compose.yml`:
   - Postgres: `5433:5432` (if local Postgres on 5432)
   - App: `8080:3000` (if local dev server on 3000)
+
+### The host CLI cannot reach the Docker database
+`DATABASE_URL` in `.env` points at the **native** cluster of the project
+(`scripts/pg-dev.sh`, port 55432). The Postgres of the compose stack is
+published on **5433**. So a host-side `bun run cli ...` fails with
+`ECONNREFUSED` while the containers are fine.
+
+```bash
+# Inside the containers (no port juggling):
+docker compose exec api bun run cli stats
+
+# Or on the host, with the Docker port:
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5433/jobhooker bun run cli stats
+```
+
+### The image does not build: "listed in bun.lock but not on disk"
+Every workspace of the monorepo needs its `package.json` copied into the
+build stage, because `bun install --frozen-lockfile` resolves the lockfile
+against the disk. When a new package is added, add its manifest to
+`docker/Dockerfile` too — `scripts/docker-workspaces.test.ts` fails the build
+when that is forgotten.
 
 ### "Cannot find package '@jh/...' "
 - Run `bun install` from repo root
