@@ -26,7 +26,7 @@ jobs:
         run: bun run typecheck
 
       - name: Run unit tests
-        run: bun test packages/ apps/api/src/presentation/session.test.ts apps/api/src/presentation/routes.test.ts
+        run: bun test packages/ scripts/ apps/api/src/presentation/session.test.ts apps/api/src/presentation/routes.test.ts
 
       - name: Match eval regression
         run: bun run eval
