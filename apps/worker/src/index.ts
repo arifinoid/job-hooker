@@ -88,6 +88,17 @@ function createTailorWorker() {
   );
 }
 
+/** True when the API answers its own health check. */
+async function probeApi(): Promise<boolean> {
+  const base = process.env.API_URL ?? "http://api:3000";
+  try {
+    const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(5000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 function createHealthcheckWorker() {
   return new Worker(
     "healthcheck",
@@ -95,51 +106,47 @@ function createHealthcheckWorker() {
       const sql = await connectDb();
       try {
         const { sourceHealth } = await import("@jh/db");
+        const { dispatchAlerts, resolveWebhook } = await import("@jh/monitoring");
         const health = await sourceHealth(sql);
-        const unhealthy = health.filter((h) => h.lastStatus !== "ok");
-        if (unhealthy.length > 0) {
-          console.error(`HEALTHCHECK: ${unhealthy.length} unhealthy sources`);
-          
-          // Send webhook alert if configured
-          const webhookUrl = process.env.SLACK_WEBHOOK || process.env.GENERIC_WEBHOOK;
-          if (webhookUrl) {
-            const payload = {
-              text: `🚨 Job Hooker Health Alert: ${unhealthy.length} source(s) unhealthy`,
-              blocks: [
-                {
-                  type: "section",
-                  text: {
-                    type: "mrkdwn",
-                    text: `*Job Hooker Health Alert* — ${unhealthy.length} connector(s) unhealthy`,
-                  },
-                },
-                {
-                  type: "section",
-                  fields: unhealthy.map((h) => ({
-                    type: "mrkdwn",
-                    text: `*${h.source}*: ${h.lastStatus} (${h.failures7d} failures in 7d, last run: ${h.lastRunAt})`,
-                  })),
-                },
-              ],
-            };
-            
-            try {
-              const response = await fetch(webhookUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
-              });
-              if (!response.ok) {
-                console.error(`Webhook failed: ${response.status} ${response.statusText}`);
-              }
-            } catch (err) {
-              console.error("Webhook send error:", err);
-            }
-          }
-          
+
+        let queueDepth: Record<string, number> = {};
+        let queueFailed: Record<string, number> = {};
+        try {
+          const { queueStatsDetailed } = await import("@jh/queue");
+          const queues = await queueStatsDetailed();
+          queueDepth = Object.fromEntries(Object.entries(queues).map(([q, d]) => [q, d.depth]));
+          queueFailed = Object.fromEntries(Object.entries(queues).map(([q, d]) => [q, d.failed]));
+        } catch {
+          // Redis is not reachable: the queues are not part of the alerts.
+        }
+
+        // The webhook of the user has the priority over the one of the env.
+        const webhookUrl = await resolveWebhook(sql);
+        const result = await dispatchAlerts({
+          sql,
+          webhookUrl,
+          queueDepth,
+          queueFailed,
+          apiReachable: await probeApi(),
+        });
+
+        for (const alert of result.alerts) {
+          console.error(`[healthcheck] ${alert.severity}: ${alert.title} — ${alert.detail}`);
+        }
+        if (result.sent.length > 0) {
+          console.error(`[healthcheck] sent ${result.sent.length} alert(s) to the webhook`);
+        }
+        for (const key of result.errors) {
+          console.error(`[healthcheck] the webhook refused the alert ${key}`);
+        }
+        if (result.alerts.some((alert) => alert.severity === "critical")) {
           process.exitCode = 2;
         }
-        return { checked: health.length, unhealthy: unhealthy.length };
+        return {
+          checked: health.length,
+          alerts: result.alerts.length,
+          sent: result.sent.length,
+        };
       } finally {
         await sql.end({ timeout: 5 });
       }

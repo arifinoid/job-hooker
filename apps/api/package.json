@@ -15,6 +15,7 @@
     "@jh/db": "workspace:*",
     "@jh/llm": "workspace:*",
     "@jh/matching": "workspace:*",
+    "@jh/monitoring": "workspace:*",
     "@jh/pii": "workspace:*",
     "@jh/pipeline": "workspace:*",
     "@jh/queue": "workspace:*",

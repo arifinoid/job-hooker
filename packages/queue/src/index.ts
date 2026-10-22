@@ -145,6 +145,12 @@ export interface QueueStats {
   healthcheck: number;
 }
 
+/** The depth and the failed jobs of every queue. */
+export interface QueueDetail {
+  depth: number;
+  failed: number;
+}
+
 export async function queueStats(): Promise<QueueStats> {
   const entries = await Promise.all(
     QUEUE_NAMES.map(async (name) => {
@@ -155,8 +161,73 @@ export async function queueStats(): Promise<QueueStats> {
   return Object.fromEntries(entries) as unknown as QueueStats;
 }
 
+/**
+ * True when a Redis is configured. The API only reads the queues when one is
+ * there, so an install without Redis keeps working without a failed scrape.
+ */
+export function redisConfigured(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(env.REDIS_URL);
+}
+
+/**
+ * A connection for the read-only stats. It gives up instead of retrying, so a
+ * Redis that is down fails the read quickly instead of hanging the scrape.
+ */
+function createStatsConnection(url: string): Redis {
+  return new Redis(url, {
+    maxRetriesPerRequest: 1,
+    connectTimeout: 2000,
+    enableReadyCheck: true,
+    lazyConnect: true,
+    retryStrategy: () => null,
+  });
+}
+
+let statsConnection: Redis | null = null;
+let statsQueues: Map<QueueName, Queue> | null = null;
+
+async function getStatsQueues(): Promise<Map<QueueName, Queue>> {
+  if (!statsQueues) {
+    const connection = createStatsConnection(process.env.REDIS_URL ?? "redis://localhost:6379");
+    connection.on("error", (err) => console.error("[queue:stats]", err.message));
+    statsConnection = connection;
+    statsQueues = new Map(
+      QUEUE_NAMES.map((name) => [name, new Queue(name, { connection })] as const),
+    );
+  }
+  return statsQueues;
+}
+
+/**
+ * The depth and the failed jobs of every queue, for the monitoring. It reads
+ * the queues even when this process never produces them, so the metrics of the
+ * worker are visible from the API.
+ */
+export async function queueStatsDetailed(): Promise<Record<string, QueueDetail>> {
+  const queues = await getStatsQueues();
+  const entries = await Promise.all(
+    QUEUE_NAMES.map(async (name) => {
+      const counts = await queues.get(name)!.getJobCounts("waiting", "active", "delayed", "failed");
+      const depth = (counts.waiting ?? 0) + (counts.active ?? 0) + (counts.delayed ?? 0);
+      return [name, { depth, failed: counts.failed ?? 0 }] as const;
+    }),
+  );
+  return Object.fromEntries(entries);
+}
+
 export async function closeQueues(): Promise<void> {
   const open = [...queues.values()];
   queues.clear();
   await Promise.all(open.map((queue) => queue.close()));
+
+  if (statsQueues) {
+    const statQueues = [...statsQueues.values()];
+    statsQueues = null;
+    await Promise.all(statQueues.map((queue) => queue.close()));
+  }
+  if (statsConnection) {
+    const connection = statsConnection;
+    statsConnection = null;
+    await connection.quit().catch(() => connection.disconnect());
+  }
 }
