@@ -13,6 +13,12 @@ export interface SearchJobsInput {
   location?: string;
 }
 
+/** Search input for the shortlist, which ranks by match score. */
+export interface ShortlistJobsInput extends SearchJobsInput {
+  /** How many search candidates to score before picking the best ones. */
+  candidateLimit?: number;
+}
+
 export interface MatchOutput {
   matchId: string;
   masterCvId: string;

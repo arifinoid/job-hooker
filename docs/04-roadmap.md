@@ -84,6 +84,11 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
 | JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
 | JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
+| JH-049 | Shortlist diurutkan by match score (top matches) | P1 | `DONE` | JH-012 |
+| JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `READY` | JH-049, JH-014 |
+| JH-051 | Connector Indeed | P2 | `READY` | JH-001 |
+| JH-052 | Bulk apply runner (semi-auto + review gate) | P2 | `TODO` | JH-050, JH-031 |
+| JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `TODO` | JH-012, JH-052 |
 
 ---
 
@@ -1014,6 +1019,149 @@ otomatis.
       yang belum tidak).
 - [ ] Unduh data + hapus data tersedia di web dan API.
 - [ ] Template DPA + daftar sub-processor ada di `docs/`.
+
+---
+
+### JH-049 — Shortlist diurutkan by match score (top matches)
+
+**Status:** `DONE` · **Prioritas:** P1 · **Depends on:** JH-012
+
+**Masalah:** Janji inti produk (dan video referensi) adalah "apply ke lowongan
+dengan **match tertinggi**". Tapi `shortlistForCv` mengurutkan hasil **by search
+rank** (FTS/cosine), bukan by match score. Akibatnya "top matches" tidak ada:
+lowongan terbaru bisa mendahului lowongan yang paling cocok, dan user harus
+scan manual. Lihat gap P1 di [`05-video-fidelity.md`](05-video-fidelity.md).
+
+**Scope:**
+- `shortlistForCv` mengurutkan by `match.score` menurun; tie-break by search
+  rank lalu judul supaya urutannya stabil.
+- **Candidate pool**: scoring kandidat lebih banyak dari yang dikembalikan
+  (default `3 × limit`, cap 150, bisa diatur) — kalau tidak, "top N" cuma
+  "top N dari potongan sembarang".
+- CLI `cli shortlist` menerima query kosong (cari lowongan paling cocok tanpa
+  kata kunci) + flag `--candidates=<n>`.
+- API `GET /api/jobs/shortlist` menerima `candidates=<n>`.
+- Web `/jobs` menampilkan urutan yang sama + label "ordered by match score".
+
+**Bug yang ketemu & ikut diperbaiki:** `searchJobs` dengan query kosong gagal
+di SQL (`ORDER BY 0` dibaca Postgres sebagai posisi kolom → *"ORDER BY position
+0 is not in select list"*). Query kosong = "cari lowongan yang paling cocok",
+jadi jalur ini harus jalan.
+
+**Acceptance (semua ✅ terverifikasi 2026-10-22):**
+- [x] `shortlistForCv` mengembalikan item terurut `match.score` menurun.
+- [x] Tie-break deterministik (skor sama → rank → judul), tidak berubah antar run.
+- [x] `location` diteruskan ke shortlist (sebelumnya diabaikan diam-diam).
+- [x] `candidateLimit` bisa diatur; default > `limit`, ada cap.
+- [x] Job berstatus `dismissed` tetap dikeluarkan.
+- [x] CLI + API + web menampilkan urutan yang sama.
+- [x] Query kosong tidak error lagi di SQL.
+- [x] Test: comparator (unit) + integrasi DB (`packages/matching/src/shortlist.test.ts`, jalan di CI).
+- [x] `bun run typecheck` bersih · `bun test` 221 pass / 0 fail (dengan DB).
+
+---
+
+### JH-050 — Bulk tailor: N lowongan → N `cv_variant`
+
+**Status:** `READY` · **Prioritas:** P1 · **Depends on:** JH-049, JH-014
+
+**Masalah:** PRD §4 langkah 4 = "pilih 20 lowongan → **tailor semua**". Tidak
+ada endpoint/API/CLI untuk itu; `cli tailor` hanya satu-satu. Ini yang membuat
+janji "100 lowongan sekaligus" belum terpenuhi.
+
+**Scope:**
+- CLI `cli tailor --top=<n>` (shortlist teratas by match score) dan
+  `cli tailor --job-ids=a,b,c` (daftar eksplisit).
+- API `POST /api/tailor/bulk` → memakai queue `"tailor"` per lowongan, atau
+  sinkron kalau `QUEUE_ENABLED=0`.
+- Ringkasan hasil: per lowongan → variant id / status / coverage / alasan gagal.
+- Batas keras: `--max` untuk thwart runaway; tidak ada `--yes`, tidak ada
+  auto-submit.
+- Rate limit LLM: pakai cache `llm_cache` yang sudah ada (NFR-2).
+
+**Acceptance:**
+- [ ] Satu perintah/API menghasilkan N variant untuk N lowongan.
+- [ ] Kegagalan satu lowongan tidak membatalkan yang lain; dilaporkan per item.
+- [ ] Ringkasan bisa dibaca manusia (CLI + JSON).
+- [ ] Biaya LLM per lamaran tetap < $0.05 (cache by `description_hash`).
+- [ ] `bun run typecheck` + `bun test` lulus.
+
+---
+
+### JH-051 — Connector Indeed
+
+**Status:** `READY` · **Prioritas:** P2 · **Depends on:** JH-001
+
+**Masalah:** Indeed disebut **eksplisit** di video referensi, tapi tidak ada
+kodenya. Probe 2026-10-07 (`00-brainstorm.md` §6.1) sudah membuktikan Indeed
+**HTTP 200** via `curl-impersonate` (TLS fingerprint modern) — 46 `data-jk`,
+32 `jobTitle`. `README.md` masih menyebut Indeed "captcha/Cloudflare" → info
+usang.
+
+**Scope:**
+- `packages/connectors/src/indeed.ts`: HTML → `RawJob[]` deterministik
+  (pola `data-jk` / `jobTitle` / lokasi / perusahaan / tanggal).
+- Tier-2: butuh `CURL_IMPERSONATE_DIR`; daftarkan di registry hanya kalau env
+  tersedia.
+- Pertahankan `?text=`-style query param, bukan path slug (pola §6.3).
+- Health check: `expectedMinRecords` realistis, dan `degraded` kalau 0 record
+  (silent failure SmartRecruiters, §6.3).
+- Test dengan fixture HTML (tanpa network).
+
+**Acceptance:**
+- [ ] Connector Indeed jalan dan menghasilkan record valid.
+- [ ] `cli sources` menunjukkan Indeed sehat; `degraded` kalau kosong.
+- [ ] Dedup dengan sumber lain tetap benar (`job_source` 2 baris per lowongan).
+- [ ] Test fixture lulus tanpa network.
+
+---
+
+### JH-052 — Bulk apply runner (semi-auto + review gate)
+
+**Status:** `TODO` · **Prioritas:** P2 · **Depends on:** JH-050, JH-031
+
+**Masalah:** "Apply" sekarang cuma `window.open(url)` + tulis baris DB
+(`apps/web/src/pages/jobs.tsx:122`). Autofill beneran ada (`packages/autofill`)
+tapi **CLI-only**, tidak pernah submit, dan host-nya cuma greenhouse/lever/ashby.
+
+**Scope:**
+- `cli apply --top=<n>`: buat baris `application` untuk N shortlist teratas
+  (status `found`), **tanpa** membuka browser.
+- `cli autofill --job=<id>`: isi form ATS dari baris application + `answers`,
+  berhenti di halaman review, simpan screenshot.
+- Web: tombol "Apply" memakai variant yang sama dan membuka halaman review
+  ATS yang sudah terisi (bukan cuma link mentah).
+- **Tetap semi-auto**: tidak ada auto-submit, tidak ada bypass MFA.
+- Tidak melanggar FR-APPLY AC2 (berhenti di review) dan NFR-8.
+
+**Acceptance:**
+- [ ] N lamaran tercatat dari satu perintah.
+- [ ] Autofill jalan dari web dan CLI, `stoppedAtReview: true`, tidak submit.
+- [ ] Field yang tidak dijawab dibiarkan kosong + dilaporkan.
+- [ ] Tidak ada path kode yang bisa men-klik submit.
+
+---
+
+### JH-053 — Feedback loop: outcome → kalibrasi skor
+
+**Status:** `TODO` · **Prioritas:** P2 · **Depends on:** JH-012, JH-052
+
+**Masalah:** `match.feedback` cuma label; `MATCH_WEIGHTS` konstanta hardcoded;
+**tidak ada yang membaca `outcome_event`**. Target G7 (callback rate) di PRD
+jadi mustahil diukur, dan skor tidak pernah membaik dari pengalaman.
+
+**Scope:**
+- Hitung statistik outcome per bucket skill/seniority/location (mis. skill
+  "Kubernetes" yang sering ditolak).
+- Expose lewat `GET /api/matching/insights` + `cli match insights`.
+- Scoring tetap deterministik: bobot hanya boleh berubah lewat konfigurasi
+  eksplisit, bukan diam-diam menggeser hasil.
+- Baseline callback rate (PRD §7) dihitung dari data yang sudah ada.
+
+**Acceptance:**
+- [ ] Insight terhitung dari `outcome_event` dan bisa dibaca.
+- [ ] Bobot skor tidak berubah tanpa persetujuan eksplisit.
+- [ ] Baseline callback rate terukur dan tercatat di docs.
 
 ---
 

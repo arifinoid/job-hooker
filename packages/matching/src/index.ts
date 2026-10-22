@@ -1,6 +1,8 @@
 /**
- * FTS search + LLM rerank + shortlist.
- * Postgres FTS (tsvector) for first-pass, optional LLM rerank for precision.
+ * FTS search + shortlist + match scoring.
+ * Postgres FTS (tsvector) for the first pass, optional embeddings for the
+ * hybrid ranking. The shortlist itself is ordered by the deterministic match
+ * score, so "top matches" means the best-fitting jobs — not the newest ones.
  */
 import type { Keyword, MasterCv } from "@jh/core";
 import { extractKeywords } from "@jh/cv";
@@ -99,9 +101,14 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
   const similarityExpr = embeddingParam
     ? `(1 - (e.vector <=> ${embeddingParam}::vector))`
     : "NULL::real";
-  const scoreExpr = embeddingParam
+  // ORDER BY needs a real expression. A bare "0" is read as a column position
+  // by Postgres ("ORDER BY position 0 is not in select list"), so browsing
+  // without a query needs an explicit NULL.
+  const orderExpr = embeddingParam
     ? `(0.3 * ${rankExpr} + 0.7 * COALESCE(${similarityExpr}, 0))`
-    : rankExpr;
+    : ftsParam
+      ? rankExpr
+      : "NULL::real";
 
   const whereClause = conditions.join(" AND ");
   const sqlQuery = `
@@ -115,7 +122,7 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
     LEFT JOIN company c ON c.id = j.company_id
     ${embeddingParam ? "LEFT JOIN job_embedding e ON e.job_id = j.id" : ""}
     WHERE ${whereClause}
-    ORDER BY ${scoreExpr} DESC, j.first_seen_at DESC NULLS LAST
+    ORDER BY ${orderExpr} DESC, j.first_seen_at DESC NULLS LAST
     LIMIT ${addParam(limit)}
   `;
 
@@ -154,6 +161,40 @@ export interface MatchInfo {
 export interface ShortlistItem extends SearchResult {
   coverage: MatchScoreResult["coverage"];
   match: MatchInfo;
+}
+
+export interface ShortlistOptions {
+  query: string;
+  /** How many items to return. */
+  limit?: number;
+  seniority?: string[];
+  remote?: boolean;
+  location?: string;
+  /**
+   * How many search candidates to score before picking the best ones.
+   * Defaults to `limit * DEFAULT_CANDIDATE_MULTIPLIER`, capped at
+   * MAX_CANDIDATE_POOL. Scoring is not free, so this stays bounded.
+   */
+  candidateLimit?: number;
+}
+
+/** How many items a shortlist returns when the caller does not say. */
+export const DEFAULT_SHORTLIST_LIMIT = 20;
+/** Score this many times as many candidates as we return. */
+export const DEFAULT_CANDIDATE_MULTIPLIER = 3;
+/** Upper bound for the candidate pool. */
+export const MAX_CANDIDATE_POOL = 150;
+
+/**
+ * Order shortlist items by match score, descending.
+ *
+ * Ties fall back to the search rank (higher is better) and then to the title,
+ * so repeated calls return the same order.
+ */
+export function compareShortlistItems(a: ShortlistItem, b: ShortlistItem): number {
+  if (b.match.score !== a.match.score) return b.match.score - a.match.score;
+  if (b.rank !== a.rank) return b.rank - a.rank;
+  return a.title.localeCompare(b.title);
 }
 
 interface MatchJobRow extends MatchJobInput {
@@ -280,12 +321,25 @@ export async function ensureMatchForJob(
 export async function shortlistForCv(
   sql: Sql,
   userId: string,
-  options: { query: string; limit?: number; seniority?: string[]; remote?: boolean }
+  options: ShortlistOptions
 ): Promise<ShortlistItem[]> {
   const master = await currentMasterCv(sql, userId);
   if (!master) throw new Error("No master CV found");
 
-  const results = await searchJobs(sql, { ...options, limit: options.limit ?? 50 });
+  const limit = options.limit ?? DEFAULT_SHORTLIST_LIMIT;
+  // Score a wider pool than we return, otherwise "top N" is just the top N of
+  // an arbitrary slice (e.g. the newest jobs) instead of the best matches.
+  const candidateLimit =
+    options.candidateLimit ??
+    Math.min(limit * DEFAULT_CANDIDATE_MULTIPLIER, MAX_CANDIDATE_POOL);
+
+  const results = await searchJobs(sql, {
+    query: options.query,
+    seniority: options.seniority,
+    remote: options.remote,
+    location: options.location,
+    limit: candidateLimit,
+  });
   if (results.length === 0) return [];
 
   const jobs = await loadMatchJobs(sql, results.map((result) => result.jobId));
@@ -302,5 +356,6 @@ export async function shortlistForCv(
     if (scored.match.feedback === "dismissed") continue;
     items.push({ ...result, coverage: scored.coverage, match: scored.match });
   }
-  return items.slice(0, options.limit ?? 20);
+  items.sort(compareShortlistItems);
+  return items.slice(0, limit);
 }

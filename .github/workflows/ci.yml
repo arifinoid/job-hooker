@@ -94,6 +94,7 @@ jobs:
           CORS_ORIGINS=https://allowed.example
           RUN_DB_TESTS=1
           bun test packages/db
+          packages/matching/src/shortlist.test.ts
           apps/api/src/presentation/cv-routes.test.ts
           apps/api/src/presentation/settings-routes.test.ts
 

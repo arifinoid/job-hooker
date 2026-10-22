@@ -63,6 +63,11 @@ const searchSchema = z.object({
   location: z.string().optional(),
 });
 
+/** The shortlist ranks by match score, so it can score a wider candidate pool. */
+const shortlistSchema = searchSchema.extend({
+  candidates: z.coerce.number().int().positive().max(300).optional(),
+});
+
 const tailorSchema = z.object({
   jobId: z.string().uuid(),
   deterministicOnly: z.coerce.boolean().optional(),
@@ -405,13 +410,20 @@ app.get("/api/jobs/search", async (c) => {
   }
 });
 
-// Shortlist with coverage
+// Shortlist with coverage, ordered by match score
 app.get("/api/jobs/shortlist", async (c) => {
-  const query = searchSchema.parse(c.req.query());
+  const query = shortlistSchema.parse(c.req.query());
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
   try {
-    const results = await shortlistJobsUseCase(sql, userId, query);
+    const results = await shortlistJobsUseCase(sql, userId, {
+      query: query.query,
+      limit: query.limit,
+      seniority: query.seniority,
+      remote: query.remote,
+      location: query.location,
+      candidateLimit: query.candidates,
+    });
     return c.json({ data: results, count: results.length });
   } catch (err) {
     if (err instanceof Error && err.message === "No master CV found") {
