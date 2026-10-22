@@ -6,6 +6,7 @@
  * posting mentions and what has NO supporting evidence in the master CV (gap report FR-ATS-2).
  */
 import type { CoverageBucket, CoverageItem, CoverageReport, Keyword, LintFinding, MasterCv } from "@jh/core";
+import { match } from "ts-pattern";
 
 /** English+Indonesian stopwords that never make useful ATS keywords. */
 const STOPWORDS: Record<string, true> = {
@@ -107,6 +108,40 @@ function stem(term: string): string {
 }
 
 /**
+ * What the evidence index says about one keyword. The three cases are a
+ * closed set, so the match that uses them can be exhaustive.
+ */
+type Evidence =
+  | { kind: "covered"; sentence: string }
+  | { kind: "weak" }
+  | { kind: "missing" };
+
+/**
+ * How much of a keyword's weight a bucket earns: the full weight for a
+ * covered keyword, half for a weak one, nothing for a missing one.
+ *
+ * `.exhaustive()` makes the compiler fail when a fourth bucket appears, so an
+ * unknown bucket can never be scored as "missing" by accident.
+ */
+const bucketCredit = (bucket: CoverageBucket): number =>
+  match(bucket)
+    .with("covered", () => 1)
+    .with("weak", () => 0.5)
+    .with("missing", () => 0)
+    .exhaustive();
+
+/** The weighted score of a set of coverage items (0 when there are none). */
+function weightedScore(items: CoverageItem[]): number {
+  const total = items.reduce((sum, item) => sum + item.weight, 0);
+  if (total === 0) return 0;
+  const earned = items.reduce(
+    (sum, item) => sum + item.weight * bucketCredit(item.bucket),
+    0,
+  );
+  return round2(earned / total);
+}
+
+/**
  * Gap report (FR-ATS-2). Buckets:
  * - "covered": literal evidence found
  * - "weak": only the root word was found (e.g. CV says "cache", posting says "caching")
@@ -120,31 +155,39 @@ export function buildCoverageReport(
   const stems = new Set<string>();
   for (const key of evidence.keys()) stems.add(stem(key));
 
-  const items: CoverageItem[] = keywords.map((kw) => {
+  const classify = (kw: Keyword): Evidence => {
     const literal = evidence.get(kw.termNorm);
-    if (literal) {
-      return { term: kw.term, bucket: "covered", weight: kw.weight, evidence: truncate(literal) };
-    }
-    const stemHit = stems.has(stem(kw.termNorm));
-    if (stemHit) return { term: kw.term, bucket: "weak", weight: kw.weight };
-    return { term: kw.term, bucket: "missing", weight: kw.weight };
-  });
+    if (literal) return { kind: "covered", sentence: literal };
+    if (stems.has(stem(kw.termNorm))) return { kind: "weak" };
+    return { kind: "missing" };
+  };
 
-  const total = items.reduce((sum, i) => sum + i.weight, 0);
-  const earned = items.reduce(
-    (sum, i) => sum + i.weight * (i.bucket === "covered" ? 1 : i.bucket === "weak" ? 0.5 : 0),
-    0,
+  const items: CoverageItem[] = keywords.map((kw): CoverageItem =>
+    match(classify(kw))
+      .with({ kind: "covered" }, ({ sentence }): CoverageItem => ({
+        term: kw.term,
+        bucket: "covered",
+        weight: kw.weight,
+        evidence: truncate(sentence),
+      }))
+      .with({ kind: "weak" }, (): CoverageItem => ({
+        term: kw.term,
+        bucket: "weak",
+        weight: kw.weight,
+      }))
+      .with({ kind: "missing" }, (): CoverageItem => ({
+        term: kw.term,
+        bucket: "missing",
+        weight: kw.weight,
+      }))
+      .exhaustive(),
   );
+
   const mustItems = items.filter((i) => i.weight >= 2);
-  const mustTotal = mustItems.reduce((s, i) => s + i.weight, 0);
-  const mustEarned = mustItems.reduce(
-    (s, i) => s + i.weight * (i.bucket === "covered" ? 1 : i.bucket === "weak" ? 0.5 : 0),
-    0,
-  );
 
   return {
-    score: total === 0 ? 0 : round2(earned / total),
-    mustHaveScore: mustTotal === 0 ? 0 : round2(mustEarned / mustTotal),
+    score: weightedScore(items),
+    mustHaveScore: weightedScore(mustItems),
     items,
   };
 }

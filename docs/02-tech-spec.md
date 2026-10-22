@@ -56,6 +56,30 @@ core  ←  db, fetcher, llm, ats, cv, connectors
 
 `core` tidak boleh mengimpor apa pun dari package lain. `connectors` tidak boleh mengimpor `db` (hanya `core` + `fetcher`) — supaya connector bisa diuji tanpa database.
 
+### 2.1 Konvensi `ts-pattern` (keputusan JH-044)
+
+Cabang yang Closed set ditulis dengan [`ts-pattern`](https://github.com/arcanis/ts-pattern) v5, bukan dengan rantai `if`/ternary bertingkat. Tujuannya satu: **kompilator yang memastikan cabang lengkap**, bukan gaya penulisan.
+
+**Pakai `ts-pattern` kalau:**
+
+- subjeknya union dari literal (`"pdf" | "docx" | "txt"`, `"ok" | "skipped" | "failed"`, `"error" | "warning" | "info"`);
+- subjeknya objek dengan discriminator (`{ kind: "covered" }`, `{ kind: "weak" }`);
+- cabang-cabangnya punya nilai balik berbeda (ikon, label, payload).
+
+Selalu tutup dengan `.exhaustive()`. Tanpanya, `match` hanya jadi `if` yang lebih panjang dan tidak catching typo.
+
+**Tetap pakai `if`/ternary biasa kalau:**
+
+- ambangnya angka (`weight >= 2`, `length > 300`);
+- polanya regex (`.test(...)`);
+- pohon guard di JSX (`cond && <div/>`);
+- `instanceof` atas kelas yang tidak saling berkerabat (lihat jebakan di bawah);
+- flag berbentuk `string | boolean | undefined` — bukan closed set, jadi tidak bisa diexhaustif.
+
+**Jebakan `ts-pattern` v5 (sudah ketemu di repo ini):** saat mencocokkan union dari kelas error, ts-pattern menghitung sisa tipe dengan `Exclude<Input, Error & Class>`. Kalau ada kelas yang **tidak menambah member baru di luar `Error`** (mis. `class TailorPreconditionError extends Error {}`), sisa itu collapse jadi `never` dan semua `.with()` setelahnya menerima `never` — arm-nya tidak bisa di-body-kan. Casting ke union kelas tidak memperbaikinya. Untuk rantai `instanceof` seperti itu, `if` biasa adalah bentuk yang benar.
+
+**Dependency:** `ts-pattern` ditambahkan ke workspace yang memakainya saja (`packages/cv`, `apps/api`, `apps/cli`) — Bun tidak hoist dependency workspace ke root, jadi `scripts/` tidak bisa mengimpornya.
+
 ## 3. Skema Database
 
 ```sql
