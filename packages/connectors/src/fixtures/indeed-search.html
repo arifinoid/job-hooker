@@ -1,0 +1,88 @@
+<!doctype html>
+<!--
+  Fixture: an Indeed search results page, reduced to the parts the connector
+  reads. The three cards use the three layouts the parser must tolerate:
+    1. mosaic provider — the job link wraps the details block
+    2. older cardOutline — the title link sits inside the title element
+    3. cardOutline with an empty overlay link — the title comes before the link
+  The JSON-LD block carries the description of the first posting, which the
+  HTML cards do not contain.
+-->
+<html lang="en">
+  <head>
+    <title>Backend Engineer Jobs (Jakarta) - Indeed</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Backend Engineer",
+        "datePosted": "2026-10-20",
+        "description": "You will build and maintain backend services with TypeScript and PostgreSQL. You will work with the platform team to keep the API fast and reliable.",
+        "hiringOrganization": { "@type": "Organization", "name": "Acme Corp" },
+        "jobLocation": {
+          "@type": "Place",
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Jakarta",
+            "addressCountry": "ID"
+          }
+        },
+        "url": "https://id.indeed.com/viewjob?jk=1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8"
+      }
+    </script>
+  </head>
+  <body>
+    <div id="searchResults">
+      <ul class="css-8nkvf">
+        <li class="css-1stqdym" data-jk="1kgq7s3" data-testid="slate-card">
+          <div class="mosaic-provider-jobcards">
+            <a
+              class="tapItem"
+              href="/viewjob?jk=1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8&amp;vjs=1"
+              aria-label="Backend Engineer - Acme Corp - Jakarta"
+            >
+              <div class="mosaic-provider-jobcards__details">
+                <h2 class="jobTitle jcs-JobTitle">Backend Engineer</h2>
+                <div class="companyLocation">
+                  <span class="company">Acme Corp</span>
+                  <div class="location">Jakarta</div>
+                </div>
+                <div class="date">2 days ago</div>
+              </div>
+            </a>
+          </div>
+        </li>
+
+        <li class="css-1stqdym" data-jk="2kgq7s3" data-testid="slate-card">
+          <div class="cardOutline" data-jk="2kgq7s3">
+            <img class="company-logo" src="https://logo.indeed.com/globex.png" alt="Globex logo" />
+            <h2 class="jobTitle">
+              <a class="tapItem" href="/viewjob?jk=2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0&amp;vjs=1"
+                >Senior Platform Engineer</a
+              >
+            </h2>
+            <span class="company">Globex</span>
+            <div class="location">Singapore</div>
+            <div class="date">30+ days ago</div>
+            <div class="description">Run Kubernetes clusters and keep the deployment pipeline healthy.</div>
+          </div>
+        </li>
+
+        <li class="css-1stqdym" data-jk="3kgq7s3" data-testid="slate-card">
+          <div class="cardOutline" data-jk="3kgq7s3">
+            <h2 class="jobTitle jcs-JobTitle">Data Analyst</h2>
+            <span class="company">Initech</span>
+            <div class="location">Remote</div>
+            <div class="date">Today</div>
+            <a class="tapItem" href="/viewjob?jk=3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1&amp;vjs=1"></a>
+          </div>
+        </li>
+      </ul>
+
+      <div class="sponsoredAd">
+        <span class="company">Sponsored Ad Corp</span>
+        <div class="location">Jakarta</div>
+      </div>
+    </div>
+  </body>
+</html>

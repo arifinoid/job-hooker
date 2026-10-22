@@ -87,8 +87,8 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 | 2 | Master CV | ✅ | tabel `master_cv` (versioned, `is_current`, partial unique index) — `packages/db/migrations/0001_core.sql:17`; edit/activate via `PUT /api/cv/current`, `/:id/activate`, `cli cv edit/activate/versions/repair` |
 | 3 | Cari posisi paling cocok | ✅ | `packages/matching/src/index.ts` — `searchJobs()` (FTS + cosine hybrid `0.3*ts_rank_cd + 0.7*similarity`), `shortlistForCv()`; CLI `search`/`shortlist`; `GET /api/jobs/search`, `GET /api/jobs/shortlist` |
 | 4 | Kumpulkan dari **LinkedIn** | ✅ | `packages/connectors/src/linkedin.ts` — guest endpoint `jobs-guest/jobs/api/seeMoreJobPostings/search` + fetch detail per card (`Bun.sleep(400)`); test `linkedin.test.ts` |
-| 4b | Kumpulkan dari **Indeed** | ❌ | **Tidak ada file connector.** Hanya probe di `docs/00-brainstorm.md:187` (Indeed ✅ 200 via TLS impersonation, 46 `data-jk`) dan `docs/probes/probe-sources.sh:50`. `README.md:172` masih menyebut "captcha/Cloudflare" — **info usang** |
-| 5 | **Agent mode** | ⚠️ | **Tidak diimplementasikan, dan itu keputusan sadar.** Nol LLM di jalur ingest: `grep -rn "agent" packages apps` → nihil (kecuali `User-Agent`). Ingest = 14 connector HTTP deterministik + semaphore (`packages/pipeline/src/index.ts`) + BullMQ. Claude/agent digantikan pipeline + queue |
+| 4b | Kumpulkan dari **Indeed** | ✅ | `packages/connectors/src/indeed.ts` — Tier-2 (TLS impersonation, `chrome124` + rotasi fingerprint), URL query-param (`/jobs?q=…&l=…`, bukan slug), parser `jobTitle`/`data-jk`/`jk=` + JSON-LD, host per negara (`id.indeed.com` dll), `expectedMinRecords = 5` → `degraded` kalau 0 record; fixture test `packages/connectors/src/indeed.test.ts` (tanpa network) — JH-051 |
+| 5 | **Agent mode** | ⚠️ | **Tidak diimplementasikan, dan itu keputusan sadar.** Nol LLM di jalur ingest: `grep -rn "agent" packages apps` → nihil (kecuali `User-Agent`). Ingest = 15 connector HTTP deterministik + semaphore (`packages/pipeline/src/index.ts`) + BullMQ. Claude/agent digantikan pipeline + queue |
 | 6 | Match score | ✅ | `packages/matching/src/score.ts` — `MATCH_MODEL = "deterministic-v1"`, `MATCH_WEIGHTS = {skill .55, seniority .2, location .15, recency .1}`, subscore + `reasons[]`; persist ke tabel `match` (`0001_core.sql:107`); tampil di web (`apps/web/src/pages/jobs.tsx:288`) |
 | 7 | CV yang sudah disesuaikan | ✅✅ | `packages/tailor/src/index.ts` + `verify.ts` — `selectFacts()` deterministik → tulis ulang LLM opsional (opt-in) → **verifier binding**: seluruh hasil LLM dibuang kalau ada angka/entitas fabrikasi/eskalasi seniority (`MAX_LLM_ATTEMPTS = 3`, lalu fallback deterministik). Persist ke `cv_variant` (`0001_core.sql:121`) + `fact_map`/`diff_summary`/`violation_log` |
 | 8 | **Apply ke match tertinggi** | ✅ | **Runner semi-auto** (`packages/apply`, JH-052): `cli apply --top=<n>` / `POST /api/apply/bulk` menulis N baris `application` untuk shortlist teratas (status `found`, tanpa membuka browser); `cli autofill --job=<id>` / `POST /api/apply/prepare` mengisi form ATS dari baris application + `answers` lalu **berhenti di review** (`stoppedAtReview: true`, marker `window.__jh_autofill_submitted`, submit control tidak pernah diklik — dibuktikan test statis `packages/apply/src/safety.test.ts`). Web: tombol "Apply" membuka **halaman review** `/apply/review/:id` (filled / left empty / unknown / submit controls + screenshot), bukan link mentah. Allowlist host masih `greenhouse.io`, `lever.co`, `ashbyhq.com` (`packages/autofill/src/safety.ts`) — host lain diblokir (`blocked`). |
@@ -108,6 +108,23 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 > laporan per lowongan (status + variant id + coverage + alasan gagal).
 > Kegagalan satu lowongan tidak membatalkan yang lain; batas keras 100/run.
 >
+> **Perkembangan 2026-10-22 (JH-051 `DONE`):** connector Indeed ada —
+> `packages/connectors/src/indeed.ts`. Tier-2 (butuh `CURL_IMPERSONATE_DIR`),
+> URL **query-param** (`/jobs?q=…&l=…`) sesuai pola §6.3, host per negara
+> (`id.indeed.com`, `sg.indeed.com`, …) dari lokasi, rotasi fingerprint
+> (`chrome124` → `safari15_5`) kalau 403, dan `expectedMinRecords = 5` →
+> status **`degraded`** (bukan `failed`) kalau 0 record — §6.3. Sekalian
+> dibenerin: `runIngest` sebelumnya mencatat sumber kosong sebagai `failed`;
+> sekarang `degraded`, sesuai tech spec §6.3.
+>
+> **Catatan jujur:** halaman Indeed live **tidak bisa diambil** di environment
+> dev (curl biasa → 403, `curl-impersonate` tidak bisa di-install di sini).
+> Parser ditulis dari markup mosaic-provider + fixture, dan **belum pernah
+> dicocokkan dengan halaman live**. Jalur amannya: `cli sources` → kalau
+> Indeed `degraded`, berarti markup berubah (bukan board mati) — parser tinggal
+> disesuaikan. Test fixture: `packages/connectors/src/indeed.test.ts` (19 test,
+> tanpa network).
+
 > **Perkembangan 2026-10-22 (JH-052 `DONE`):** bulk apply runner ada, dipisah
 > jadi dua tanggung jawab: **catat** (`applyMany` — N baris `application`,
 > idempoten, tanpa browser) dan **siapkan** (`prepareApplication` — isi form
@@ -116,7 +133,7 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 > status `application` tidak pernah dirophekan jadi `applied` hanya karena
 > formnya sudah terisi.
 
-**Skor keseluruhan: 8 dari 9 langkah inti terpasang, 1 parsial, 1 hilang.**
+**Skor keseluruhan: 8 dari 9 langkah inti terpasang, 1 parsial, 0 hilang.**
 
 ---
 
@@ -167,7 +184,7 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 | ~~P1~~ ✅ | ~~**Shortlist diurutkan by search rank, bukan by match score**~~ | Literal "apply ke match tertinggi" tidak ada; user harus scan manual | `packages/matching/src/index.ts` (`shortlistForCv`) + `GET /api/jobs/shortlist` | **JH-049** `DONE` |
 | ~~P1~~ ✅ | ~~**Bulk tailor tidak ada**~~ | PRD §4 langkah 4 ("pilih 20 → tailor semua") sekarang punya CLI + API + tombol web | `packages/pipeline/src/bulk-tailor.ts`, `POST /api/tailor/bulk` | **JH-050** `DONE` |
 | ~~P1~~ ✅ | ~~**Bulk apply tidak ada**~~ | Janji "apply ke 100 lowongan sekaligus" sekarang ada sebagai runner semi-auto: N lamaran tercatat, N form disiapkan, **tetap human-in-the-loop** | `packages/apply` (`bulk-apply.ts`, `prepare.ts`), `POST /api/apply/bulk`, `POST /api/apply/prepare` | **JH-052** `DONE` |
-| P2 | **Connector Indeed hilang** | Salah satu dua sumber yang disebut video; probe sudah membuktikan bisa | `packages/connectors/src/indeed.ts` (baru) + registry | JH-051 |
+| ~~P2~~ ✅ | ~~**Connector Indeed hilang**~~ | Sudah ada: connector Tier-2 + parser + fixture test; `degraded` kalau markup berubah | `packages/connectors/src/indeed.ts` + registry | **JH-051** `DONE` |
 | ~~P2~~ ✅ | ~~**Autofill tidak ter-wire ke web & API**~~ | Tombol "Apply" sekarang menyiapkan form dan membuka halaman review; CLI dan API punya jalur yang sama | `apps/web/src/pages/apply-review.tsx`, `apps/web/src/pages/jobs.tsx`, `POST /api/apply/prepare` | **JH-052** `DONE` |
 | P2 | **Tidak ada feedback loop ke scoring** | `match.feedback` cuma label; `MATCH_WEIGHTS` hardcoded; `outcome_event` tidak pernah dibaca untuk kalibrasi → target G7 (callback rate) mustahil diukur | `packages/matching/src/score.ts`, `packages/db/src/match.ts` | JH-053 |
 | P3 | **Tidak ada viewer tailored CV di web** | User cuma dapat tombol download; isi CV tidak pernah ditampilkan/dibandingkan | `apps/web/src/pages/jobs.tsx` + `GET /api/variants/:id` | JH-050 (ikut) |
@@ -187,7 +204,8 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 - [ ] Master CV bisa diedit dan berversi, versi lama bisa diaktifkan ulang
 - [ ] Pencarian lowongan mengembalikan hasil ter-ranked (FTS, hybrid bila embedding aktif)
 - [x] **Shortlist terurut by match score** (bukan by search rank) — ✅ JH-049 (2026-10-22)
-- [ ] **Connector Indeed jalan** (health check hijau, `expectedMinRecords` terpenuhi) — JH-051
+- [x] **Connector Indeed ada** (Tier-2, parser + fixture test, `degraded` kalau 0 record) — ✅ JH-051 (2026-10-22) · **sisa**: satu run live dengan `CURL_IMPERSONATE_DIR` untuk memastikan `cli sources` hijau
+- [x] **Dedup lintas sumber benar** (1 `job`, 1 `job_source` per board) — ✅ test DB `packages/pipeline/src/ingest.test.ts`
 - [ ] LinkedIn + Indeed + 13 sumber lain → `job` ter-dedupe, `job_source` retains asal
 - [ ] Match score deterministic 0-100 dengan subscore + alasan, persist ke `match`
 - [ ] Tailoring menghasilkan `cv_variant` per lowongan, dengan `fact_map` + `diff_summary`

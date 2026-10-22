@@ -14,15 +14,21 @@ export type FetchMode = "plain" | "impersonate" | "browser";
 /**
  * ONLY profiles verified to pass Cloudflare (probe 2026-10-07).
  * DO NOT add chrome99..chrome116 or edge99/101: they all return 403.
- * v0.6.1 only has: chrome116, ff117, safari15_5
+ * chrome119..chrome124 and modern firefox/safari fingerprints pass (probe §6.2).
+ *
+ * v0.6.1 only ships: chrome116, ff117, safari15_5 — `chrome124` needs
+ * curl-impersonate >= 0.7. A missing binary is reported as a ConfigError, never
+ * as a silent fallback, so connectors can rotate to another profile.
  */
 export type ImpersonateProfile =
   | "chrome116"
+  | "chrome124"
   | "ff117"
   | "safari15_5";
 
 export const VERIFIED_PROFILES: readonly ImpersonateProfile[] = [
   "chrome116",
+  "chrome124",
   "ff117",
   "safari15_5",
 ];
