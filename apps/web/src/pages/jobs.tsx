@@ -9,6 +9,7 @@ import { jobsApi, applicationsApi, settingsApi, applyApi } from '@/api'
 import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { TOUR_PREPARE_EVENT, TOUR_SAMPLE_QUERY } from '@/components/tour/tour-steps'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
 import type { MatchInfo, ShortlistJob, TailorResponse } from '@/types/api'
 
@@ -53,6 +54,23 @@ export function Jobs() {
 
   const debouncedQuery = useDebouncedValue(query, 400)
   const shouldFetch = !!debouncedQuery || !!seniority || !!remote || !!location
+
+  // The onboarding tour asks for a sample search, so the Tailor and Apply
+  // buttons the later steps point at are really on the screen. The saved
+  // filters are dropped for the sample search: they are too narrow to show
+  // anything on most databases, and an empty list teaches nothing.
+  useEffect(() => {
+    const onPrepare = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      if (detail !== 'show-jobs') return
+      setDefaultsApplied(true)
+      setQuery((current) => current || TOUR_SAMPLE_QUERY)
+      setLocation('')
+      setRemote(false)
+    }
+    window.addEventListener(TOUR_PREPARE_EVENT, onPrepare)
+    return () => window.removeEventListener(TOUR_PREPARE_EVENT, onPrepare)
+  }, [])
 
   const { data: jobsData, isLoading, error, refetch } = useQuery({
     queryKey: ['jobs', 'search', { query: debouncedQuery, seniority, remote, location, limit }],
@@ -240,6 +258,7 @@ export function Jobs() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="query"
+                  data-tour="jobs-search"
                   placeholder="Search jobs... (e.g. backend engineer, remote, senior)"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -411,6 +430,7 @@ export function Jobs() {
                       <Button
                         variant="outline"
                         size="sm"
+                        data-tour="jobs-tailor"
                         onClick={() => handleTailor(job.jobId)}
                         disabled={isLoading}
                       >
@@ -418,6 +438,7 @@ export function Jobs() {
                       </Button>
                       <Button
                         size="sm"
+                        data-tour="jobs-apply"
                         onClick={() => handleApply(job.jobId, job.url, variantIds[job.jobId])}
                         disabled={isLoading}
                       >
@@ -489,6 +510,7 @@ export function Jobs() {
                             key={format}
                             variant="outline"
                             size="sm"
+                            data-tour="jobs-download"
                             onClick={() => handleDownload(tailorResults[job.jobId]!.variantId, format)}
                             disabled={downloading === `${tailorResults[job.jobId]!.variantId}-${format}`}
                           >
@@ -523,6 +545,7 @@ export function Jobs() {
                           key={format}
                           variant="outline"
                           size="sm"
+                          data-tour="jobs-download"
                           onClick={() => handleDownload(variantIds[job.jobId]!, format)}
                           disabled={downloading === `${variantIds[job.jobId]!}-${format}`}
                         >

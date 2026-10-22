@@ -9,13 +9,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { answersApi, healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
 import type { ApplicationAnswers } from '@/types/api'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList } from 'lucide-react'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { formatDistanceToNow } from 'date-fns'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
+import { useTour } from '@/components/tour/tour-provider'
 
 export function Settings() {
   const queryClient = useQueryClient()
+  const { start: startTour } = useTour()
   const [ingestKeywords, setIngestKeywords] = useState('')
   const [ingestLocation, setIngestLocation] = useState('')
   const [ingestLimit, setIngestLimit] = useState(100)
@@ -857,6 +859,10 @@ export function Settings() {
           <Button variant="outline" onClick={() => queryClient.invalidateQueries()}>
             <RefreshCw className="mr-2 h-4 w-4" />
             Invalidate All Cache
+          </Button>
+          <Button variant="outline" onClick={startTour} data-tour="settings-tour">
+            <Compass className="mr-2 h-4 w-4" />
+            Start the tour
           </Button>
         </CardContent>
       </Card>

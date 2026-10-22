@@ -719,6 +719,33 @@ autofill (JH-031) memakai Chromium lewat package `@jh/browser`.
 - Smoke test: `bun run smoke:browser` (di host: `docker compose exec api bun
   run smoke:browser`).
 
+## 12.3 Onboarding Tour (keputusan JH-045)
+
+**Implementasi custom, tanpa dependency baru.** driver.js/joyride butuh
+dependency dan styling sendiri; kebutuhan kita kecil (6 step, satu spotlight),
+jadi kode sendiri lebih ringan dan tidak menambah ukuran bundle.
+
+- `apps/web/src/components/tour/tour-steps.ts` — data step + status storage +
+  math penempatan. **Modul murni tanpa import React**, supaya bisa diuji di
+  CI (`bun test scripts/`) tanpa DOM.
+- `apps/web/src/components/tour/tour-provider.tsx` — state, navigasi antar
+  halaman, polling target, auto-start. Dipasang di `main.tsx` di atas `<App />`
+  (butuh router, dan harus di atas halaman).
+- `apps/web/src/components/tour/tour-overlay.tsx` — spotlight + kartu.
+  `pointer-events-none` supaya halaman tetap bisa diklik, `role="dialog"`,
+  Escape/panah kiri-kanan, `aria-live`, fokus pindah ke tiap step.
+- Elemen yang disorot ditandai `data-tour="…"` di halaman terkait. Step yang
+  targetnya bisa hilang (tombol download hanya ada setelah tailor) memakai
+  `fallbackTarget`; kalau tetap tidak ketemu, kartu pindah ke tengah layar.
+- Halaman yang butuh menyiapkan data mendengarkan event `jh-tour:prepare`
+  (Jobs melakukan sample search). Tour tidak pernah menjalankan tailor atau
+  apply.
+- Status selesai disimpan di `localStorage` key `jh-tour-status`
+  (`completed` | `skipped`) → tour tidak muncul lagi otomatis; bisa diputar
+  ulang dari Settings.
+- `scripts/tour.test.ts` adalah test penjaga: ia memindai source web dan
+  membuktikan setiap target dan route di step benar-benar ada.
+
 ## 13. Pertanyaan Terbuka untuk Tech Spec
 
 - **Q-T1:** Drizzle vs SQL mentah untuk migrasi. *(Rekomendasi: Drizzle, tapi migrasi ditulis sebagai SQL eksplisit yang di-commit, bukan generate-and-forget.)*

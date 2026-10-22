@@ -87,7 +87,7 @@ export function Applications() {
         <h1 className="text-3xl font-bold tracking-tight">Applications</h1>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden" data-tour="applications">
         <CardHeader>
           <CardTitle>Filter & Search</CardTitle>
         </CardHeader>
