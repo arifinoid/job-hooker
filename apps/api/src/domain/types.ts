@@ -151,6 +151,78 @@ export interface ApplicationOutput {
   updatedAt: string;
 }
 
+// Apply runner (JH-052)
+export interface BulkApplyInput {
+  /** Explicit posting ids. Wins over `top`. */
+  jobIds?: string[];
+  /** Take the top N postings of the shortlist (ordered by match score). */
+  top?: number;
+  query?: string;
+  /** Hard cap on how many postings are recorded. */
+  limit?: number;
+  channel?: string;
+}
+
+export interface BulkApplyItemOutput {
+  jobId: string;
+  applicationId: string | null;
+  title: string | null;
+  company: string | null;
+  jobUrl: string | null;
+  status: "created" | "existing" | "failed";
+  cvVariantId: string | null;
+  matchScore: number | null;
+  reason: string | null;
+}
+
+export interface BulkApplyOutput {
+  requested: number;
+  attempted: number;
+  dropped: number;
+  created: number;
+  existing: number;
+  failed: number;
+  warnings: string[];
+  items: BulkApplyItemOutput[];
+}
+
+export interface PrepareApplicationInput {
+  /** The posting to prepare (creates the application when it is missing). */
+  jobId?: string;
+  /** The application to prepare. */
+  applicationId?: string;
+  /** Report what would happen without writing anything. */
+  dryRun?: boolean;
+}
+
+export interface PrepareApplicationOutput {
+  status: "prepared" | "blocked" | "unavailable" | "failed";
+  applicationId: string | null;
+  jobId: string | null;
+  title: string | null;
+  company: string | null;
+  formUrl: string | null;
+  summary: string;
+  filled: string[];
+  skipped: string[];
+  unknown: string[];
+  submitControls: string[];
+  screenshotPath: string | null;
+  /** True when a review screenshot can be fetched. */
+  hasScreenshot: boolean;
+  stoppedAtReview: true;
+  reason: string | null;
+}
+
+export interface ApplyReviewOutput {
+  applicationId: string;
+  preparedAt: string;
+  formUrl: string;
+  status: string;
+  report: Record<string, unknown>;
+  hasScreenshot: boolean;
+}
+
 export interface MasterCvSummaryOutput {
   id: string;
   version: number;

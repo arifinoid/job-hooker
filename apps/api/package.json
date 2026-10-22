@@ -8,22 +8,23 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@jh/apply": "workspace:*",
     "@jh/connectors": "workspace:*",
     "@jh/core": "workspace:*",
     "@jh/cv": "workspace:*",
     "@jh/db": "workspace:*",
     "@jh/llm": "workspace:*",
     "@jh/matching": "workspace:*",
-    "@jh/pipeline": "workspace:*",
     "@jh/pii": "workspace:*",
+    "@jh/pipeline": "workspace:*",
     "@jh/queue": "workspace:*",
     "@jh/renderer": "workspace:*",
     "@jh/tailor": "workspace:*",
     "@jh/tracking": "workspace:*",
     "hono": "^4.6.0",
-    "zod": "^3.23.0",
     "postgres": "^3.4.0",
-    "prom-client": "^15.1.0"
+    "prom-client": "^15.1.0",
+    "zod": "^3.23.0"
   },
   "devDependencies": {
     "@types/bun": "^1.1.0",

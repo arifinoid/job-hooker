@@ -100,6 +100,8 @@ jobs:
           apps/api/src/presentation/cv-routes.test.ts
           apps/api/src/presentation/settings-routes.test.ts
           apps/api/src/presentation/bulk-tailor-routes.test.ts
+          packages/apply/src/bulk-apply.test.ts
+          apps/api/src/presentation/apply-routes.test.ts
 
       - name: Verify database
         run: bun run cli stats
@@ -141,7 +143,7 @@ jobs:
         run: bun run smoke:browser --screenshot ./var/artifacts/browser-smoke.png
 
       - name: Autofill safety tests
-        run: RUN_BROWSER_TESTS=1 bun test packages/autofill
+        run: RUN_BROWSER_TESTS=1 bun test packages/autofill packages/apply
 
       - name: Upload screenshot
         if: always()

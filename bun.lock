@@ -14,6 +14,7 @@
       "name": "@jh/api",
       "version": "0.1.0",
       "dependencies": {
+        "@jh/apply": "workspace:*",
         "@jh/connectors": "workspace:*",
         "@jh/core": "workspace:*",
         "@jh/cv": "workspace:*",
@@ -40,6 +41,7 @@
       "name": "@jh/cli",
       "version": "0.1.0",
       "dependencies": {
+        "@jh/apply": "workspace:*",
         "@jh/autofill": "workspace:*",
         "@jh/connectors": "workspace:*",
         "@jh/core": "workspace:*",
@@ -104,6 +106,21 @@
         "@jh/tracking": "workspace:*",
         "bullmq": "^5.16.0",
         "ioredis": "^5.4.1",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.1.0",
+        "typescript": "^5.6.0",
+      },
+    },
+    "packages/apply": {
+      "name": "@jh/apply",
+      "version": "0.1.0",
+      "dependencies": {
+        "@jh/autofill": "workspace:*",
+        "@jh/core": "workspace:*",
+        "@jh/db": "workspace:*",
+        "@jh/matching": "workspace:*",
+        "@jh/tracking": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.1.0",
@@ -369,6 +386,8 @@
     "@ioredis/commands": ["@ioredis/commands@1.10.0", "", {}, "sha512-UmeW7z4LfctwoQ5wkhVzgq8tXkreED2xZGpX+Bg+zA+WJFZCT6c062AfCK/Dfk81xZnnwdhJCUMkitihRaoC2Q=="],
 
     "@jh/api": ["@jh/api@workspace:apps/api"],
+
+    "@jh/apply": ["@jh/apply@workspace:packages/apply"],
 
     "@jh/autofill": ["@jh/autofill@workspace:packages/autofill"],
 

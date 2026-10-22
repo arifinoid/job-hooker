@@ -11,6 +11,11 @@ import type {
   RenderResponse,
   Application,
   CreateApplicationRequest,
+  BulkApplyRequest,
+  BulkApplyResponse,
+  PrepareApplicationRequest,
+  PrepareApplicationResponse,
+  ApplyReview,
   OutcomeRequest,
   IngestRequest,
   IngestResult,
@@ -116,8 +121,23 @@ export const applicationsApi = {
     ),
 }
 
-export const ingestApi = {
-  run: (data: IngestRequest) =>
+export const applyApi = {
+  // Record many applications at once. Nothing is filled and nothing is
+  // submitted by this call.
+  bulk: (data: BulkApplyRequest) =>
+    api.post<{ data: BulkApplyResponse }>('/apply/bulk', data, { timeout: 120_000 }),
+
+  // Fill the ATS form and stop at the review page.
+  prepare: (data: PrepareApplicationRequest) =>
+    api.post<{ data: PrepareApplicationResponse }>('/apply/prepare', data, { timeout: 120_000 }),
+
+  review: (applicationId: string) =>
+    api.get<{ data: ApplyReview }>(`/apply/review/${applicationId}`),
+
+  screenshotUrl: (applicationId: string) => `/api/apply/screenshot/${applicationId}`,
+}
+
+export const ingestApi = {  run: (data: IngestRequest) =>
     api.post<{ data: IngestResult | QueuedJob }>('/ingest', data),
 }
 

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { jobsApi, applicationsApi, settingsApi } from '@/api'
+import { jobsApi, applicationsApi, settingsApi, applyApi } from '@/api'
 import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -154,14 +154,43 @@ export function Jobs() {
   }
 
   const handleApply = async (jobId: string, url?: string | null, variantId?: string) => {
+    // The window is opened synchronously: after an await the browser would
+    // block the popup.
+    const popup = window.open('', '_blank')
     try {
-      if (url) window.open(url, '_blank', 'noopener,noreferrer')
-      await applicationsApi.create({ jobId, channel: 'url', variantId })
+      const created = await applicationsApi.create({ jobId, channel: 'url', variantId })
+      const applicationId = created.data.applicationId
+
+      // The server fills the ATS form and stops at the review page. Nothing is
+      // ever submitted: the review page shows what was written.
+      const prepared = await applyApi.prepare({ applicationId })
+      const result = prepared.data
+
+      if (result.status === 'prepared') {
+        if (popup) {
+          popup.location.href = `/apply/review/${applicationId}`
+        } else {
+          window.open(`/apply/review/${applicationId}`, '_blank', 'noopener,noreferrer')
+        }
+        toast({
+          title: 'Form prepared',
+          description: `${result.summary}. Review it, then submit it yourself.`,
+        })
+        return
+      }
+
+      // The form could not be filled (host not allowed, no browser): the raw
+      // link is the fallback, but the user has to know why.
+      if (popup && url) {
+        popup.location.href = url
+      }
       toast({
-        title: 'Applied',
-        description: variantId ? 'Application created with tailored CV' : 'Application created',
+        title: 'Application recorded',
+        description: result.reason ?? 'The form was not filled. Open the posting and apply by hand.',
+        variant: 'destructive',
       })
     } catch (err) {
+      if (popup) popup.close()
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to apply', variant: 'destructive' })
     }
   }

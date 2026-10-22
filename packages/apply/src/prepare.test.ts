@@ -1,0 +1,173 @@
+import { describe, expect, it } from "bun:test";
+import type { Sql } from "@jh/db";
+import type { FillOptions, FillPlan, FillReport } from "@jh/autofill";
+import { mergeAnswers, prepareApplication, type PrepareTarget } from "./prepare.ts";
+
+/** The runner never touches the database in these tests. */
+const noDb = undefined as unknown as Sql;
+
+const emptyPlan: FillPlan = { entries: [], fill: [], skipped: [], unknown: [] };
+
+function fakeReport(overrides: Partial<FillReport> = {}): FillReport {
+  return {
+    url: "https://jobs.lever.co/acme/123",
+    plan: emptyPlan,
+    summary: "2 filled, 1 without an answer",
+    screenshotPath: "/tmp/autofill/app.png",
+    filled: ["First name", "Email"],
+    skipped: ["Salary expectation"],
+    unknown: ["How did you hear about us?"],
+    submitControls: ["Submit application"],
+    stoppedAtReview: true,
+    ...overrides,
+  };
+}
+
+function target(overrides: Partial<PrepareTarget> = {}): PrepareTarget {
+  return {
+    applicationId: "app-1",
+    jobId: "job-1",
+    title: "Backend Engineer",
+    company: "Acme",
+    url: "https://jobs.lever.co/acme/123",
+    values: { firstName: "Dev", email: "dev@example.com" },
+    ...overrides,
+  };
+}
+
+describe("prepareApplication", () => {
+  it("fills the form and stops at the review page", async () => {
+    let seen: FillOptions | null = null;
+    const result = await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      deps: {
+        loadTarget: async () => target(),
+        filler: async (options) => {
+          seen = options;
+          return fakeReport();
+        },
+        saveReport: async () => {},
+      },
+    });
+
+    expect(result.status).toBe("prepared");
+    expect(result.stoppedAtReview).toBe(true);
+    expect(result.filled).toEqual(["First name", "Email"]);
+    expect(result.skipped).toEqual(["Salary expectation"]);
+    expect(result.unknown).toEqual(["How did you hear about us?"]);
+    expect(result.submitControls).toEqual(["Submit application"]);
+
+    // The filler only ever receives values to write; it is never told to
+    // press a button.
+    expect(seen).not.toBeNull();
+    expect((seen as unknown as FillOptions).values).toEqual({
+      firstName: "Dev",
+      email: "dev@example.com",
+    });
+    expect(Object.keys(seen as unknown as FillOptions)).not.toContain("submit");
+  });
+
+  it("never fills a form on a host outside the allowlist", async () => {
+    let called = false;
+    const result = await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      deps: {
+        loadTarget: async () => target({ url: "https://evil.example/apply" }),
+        filler: async () => {
+          called = true;
+          return fakeReport();
+        },
+        saveReport: async () => {},
+      },
+    });
+
+    expect(called).toBe(false);
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("evil.example");
+    expect(result.stoppedAtReview).toBe(true);
+  });
+
+  it("reports a missing browser instead of pretending the form was filled", async () => {
+    const result = await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      deps: {
+        loadTarget: async () => target(),
+        filler: async () => {
+          throw new Error(
+            "Chromium is not installed. Set CHROME_PATH, install Playwright browsers.",
+          );
+        },
+        saveReport: async () => {},
+      },
+    });
+
+    expect(result.status).toBe("unavailable");
+    expect(result.filled).toEqual([]);
+    expect(result.stoppedAtReview).toBe(true);
+  });
+
+  it("stores the report so the review page can show it", async () => {
+    const saved: unknown[] = [];
+    const result = await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      deps: {
+        loadTarget: async () => target(),
+        filler: async () => fakeReport(),
+        saveReport: async (_sql, report) => {
+          saved.push(report);
+        },
+      },
+    });
+
+    expect(saved).toHaveLength(1);
+    expect((saved[0] as { applicationId: string }).applicationId).toBe("app-1");
+    expect((saved[0] as { stoppedAtReview: boolean }).stoppedAtReview).toBe(true);
+    expect((saved[0] as { status: string }).status).toBe("prepared");
+    expect(result.screenshotPath).toBe("/tmp/autofill/app.png");
+  });
+
+  it("writes a screenshot next to the artifacts of the project", async () => {
+    let seenPath = "";
+    await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      outputDir: "./var/test-artifacts",
+      deps: {
+        loadTarget: async () => target(),
+        filler: async (options) => {
+          seenPath = options.screenshotPath;
+          return fakeReport();
+        },
+        saveReport: async () => {},
+      },
+    });
+
+    expect(seenPath).toContain("app-1.png");
+  });
+});
+
+describe("mergeAnswers", () => {
+  it("lets the per-application answers win over the global ones", () => {
+    const merged = mergeAnswers(
+      { workAuthorization: "authorized", noticePeriodDays: 30 },
+      { noticePeriodDays: 14 },
+    );
+    expect(merged.workAuthorization).toBe("authorized");
+    expect(merged.noticePeriodDays).toBe(14);
+  });
+
+  it("falls back to the global answers when a stored answer is broken", () => {
+    const merged = mergeAnswers({ noticePeriodDays: 30 }, { noticePeriodDays: "soon" });
+    expect(merged.noticePeriodDays).toBe(30);
+  });
+
+  it("keeps an unanswered question empty", () => {
+    const merged = mergeAnswers({}, {});
+    expect(merged.noticePeriodDays).toBeNull();
+    expect(merged.salaryExpectation).toBe("");
+  });
+});

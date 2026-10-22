@@ -87,7 +87,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-049 | Shortlist diurutkan by match score (top matches) | P1 | `DONE` | JH-012 |
 | JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `DONE` | JH-049, JH-014 |
 | JH-051 | Connector Indeed | P2 | `DONE` | JH-001 |
-| JH-052 | Bulk apply runner (semi-auto + review gate) | P2 | `TODO` | JH-050, JH-031 |
+| JH-052 | Bulk apply runner (semi-auto + review gate) | P2 | `DONE` | JH-050, JH-031 |
 | JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `TODO` | JH-012, JH-052 |
 
 ---
@@ -1182,13 +1182,13 @@ usang.
 
 ### JH-052 — Bulk apply runner (semi-auto + review gate)
 
-**Status:** `TODO` · **Prioritas:** P2 · **Depends on:** JH-050, JH-031
+**Status:** `DONE` · **Prioritas:** P2 · **Depends on:** JH-050, JH-031
 
 **Masalah:** "Apply" sekarang cuma `window.open(url)` + tulis baris DB
 (`apps/web/src/pages/jobs.tsx:122`). Autofill beneran ada (`packages/autofill`)
 tapi **CLI-only**, tidak pernah submit, dan host-nya cuma greenhouse/lever/ashby.
 
-**Scope:**
+**Scope (as-built):**
 - `cli apply --top=<n>`: buat baris `application` untuk N shortlist teratas
   (status `found`), **tanpa** membuka browser.
 - `cli autofill --job=<id>`: isi form ATS dari baris application + `answers`,
@@ -1198,11 +1198,51 @@ tapi **CLI-only**, tidak pernah submit, dan host-nya cuma greenhouse/lever/ashby
 - **Tetap semi-auto**: tidak ada auto-submit, tidak ada bypass MFA.
 - Tidak melanggar FR-APPLY AC2 (berhenti di review) dan NFR-8.
 
+**Implementasi:**
+- Package baru `packages/apply/` (workspace `@jh/apply`), dua tanggung jawab
+  yang sengaja dipisah:
+  - `bulk-apply.ts` — `applyMany()`: mencatat satu baris `application` per
+    posting (shortlist teratas atau `jobIds` eksplisit), menempelkan CV
+    tailored yang sudah ada, menyalin `answers` global ke baris aplikasi.
+    **Tidak pernah membuka browser dan tidak pernah submit.** Lamaran yang
+    sudah ada dilaporkan sebagai `existing` (idempoten, tanpa duplikat).
+  - `prepare.ts` — `prepareApplication()`: membuka form (hanya host
+    allowlist), mengisi field dari `buildFieldValues(cv, answers)`, menyimpan
+    screenshot, dan **berhenti di review**. `Filler`, `loadTarget`, dan
+    `saveReport` bisa di-inject sehingga unit test jalan tanpa browser.
+- Tabel baru `apply_preparation` (migrasi `0007_apply_preparation.sql`):
+  menyimpan report + path screenshot per aplikasi.
+- API: `POST /api/apply/bulk`, `POST /api/apply/prepare`,
+  `GET /api/apply/review/:applicationId`, `GET /api/apply/screenshot/:applicationId`.
+- Web: halaman review baru `/apply/review/:applicationId` (filled / left empty
+  / unknown fields / submit controls + screenshot). Tombol "Apply" membuka
+  jendela review, bukan link mentah; kalau host diblokir atau browser tidak
+  ada, UI jatuh ke link mentah dan alasannya ditampilkan.
+- CLI: `apply --top=<n>`, `apply --job-ids=a,b,c`, `autofill --job=<id>`,
+  plus `--output-dir` untuk folder screenshot.
+
 **Acceptance:**
-- [ ] N lamaran tercatat dari satu perintah.
-- [ ] Autofill jalan dari web dan CLI, `stoppedAtReview: true`, tidak submit.
-- [ ] Field yang tidak dijawab dibiarkan kosong + dilaporkan.
-- [ ] Tidak ada path kode yang bisa men-klik submit.
+- [x] N lamaran tercatat dari satu perintah. (`cli apply --top=2` → 2 baris
+  `application` status `found`; `POST /api/apply/bulk` → `created: 2`.)
+- [x] Autofill jalan dari web dan CLI, `stoppedAtReview: true`, tidak submit.
+- [x] Field yang tidak dijawab dibiarkan kosong + dilaporkan. (`filled`,
+  `skipped`, `unknown` dikembalikan pada review.)
+- [x] Tidak ada path kode yang bisa men-klik submit. (Test statis
+  `packages/apply/src/safety.test.ts` memindai `packages/autofill/src` +
+  `packages/apply/src` untuk `.click(`/`.submit(`/`requestSubmit(`/`.press(`.)
+
+**Catatan jujur (batas saat ini):**
+- Tidak ada run ke ATS sungguhan di lingkungan dev ini. Verifikasi lokal
+  memakai form fixture (`packages/autofill/src/fixtures/greenhouse.html`) di
+  job CI `browser-smoke` yang memasang Chromium.
+- Chromium **tidak bisa dijalankan** di mesin dev ini (`libglib-2.0.so.0`
+  hilang) → jalur `prepare` mengembalikan status `unavailable` dengan
+  alasannya; di CI (yang pasang Chromium) test browser hijau.
+- Allowlist host masih greenhouse / lever / ashby. Host lain (termasuk
+  `example.com` di test) diblokir dengan status `blocked` dan pesan yang
+  menyarankan isi form manual.
+- Status `application` **tidak** diubah jadi `applied` saat form disiapkan —
+  form sudah terisi, belum dikirim.
 
 ---
 
