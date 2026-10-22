@@ -89,6 +89,8 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-051 | Connector Indeed | P2 | `DONE` | JH-001 |
 | JH-052 | Bulk apply runner (semi-auto + review gate) | P2 | `DONE` | JH-050, JH-031 |
 | JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `DONE` | JH-012, JH-052 |
+| JH-054 | `POST /api/render` bisa nulis artifact di Docker (EROFS) | P2 | `DONE` | JH-021 |
+| JH-055 | Status sumber di Settings mengikuti status API | P2 | `DONE` | JH-025 |
 
 ---
 
@@ -113,7 +115,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 
 ### JH-001 — Baseline install + verifikasi test
 
-**Status:** `DOING` (user sedang menjalankan `bun install`)
+**Status:** `DONE` (2026-10-19)
 
 **Tujuan:** memastikan repo bisa di-build dan dites sebelum task lain dikerjakan.
 
@@ -130,15 +132,15 @@ ter-resolve (`node_modules` belum ada). Jangan menganggap ini bug kode sampai
 install selesai.
 
 **Acceptance:**
-- [ ] `bun install` selesai tanpa error.
-- [ ] Dicatat jumlah test aktual (pass/fail) di progress log.
-- [ ] Bila masih ada kegagalan, buat task baru dengan error persisnya.
+- [x] `bun install` selesai tanpa error.
+- [x] Dicatat jumlah test aktual (pass/fail) di progress log.
+- [x] Bila masih ada kegagalan, buat task baru dengan error persisnya.
 
 ---
 
 ### JH-002 — Perbaiki typecheck & dependency workspace
 
-**Status:** `READY`
+**Status:** `DONE` (2026-10-19)
 
 **Masalah:**
 - Root script `package.json` memakai
@@ -154,16 +156,16 @@ install selesai.
 `apps/worker/package.json`, `bun.lock`.
 
 **Acceptance:**
-- [ ] `bun run typecheck` menjalankan `tsc --noEmit -p tsconfig.json`.
-- [ ] Menambahkan type error sengaja → perintah exit non-zero.
-- [ ] Semua import `@jh/*` punya deklarasi workspace yang benar.
-- [ ] CI menjalankan typecheck yang sama.
+- [x] `bun run typecheck` menjalankan `tsc --noEmit -p tsconfig.json`.
+- [x] Menambahkan type error sengaja → perintah exit non-zero.
+- [x] Semua import `@jh/*` punya deklarasi workspace yang benar.
+- [x] CI menjalankan typecheck yang sama.
 
 ---
 
 ### JH-003 — Producer + scheduler BullMQ
 
-**Status:** `READY`
+**Status:** `DONE` (2026-10-19)
 
 **Masalah:** `apps/worker/src/index.ts` membuat `Queue` untuk
 `ingest/enrich/tailor/healthcheck`, tetapi **tidak ada kode yang memanggil
@@ -181,17 +183,17 @@ menunggu job yang tidak pernah datang.
 - Update `.env.example`: `QUEUE_ENABLED`, `INGEST_CRON`, `HEALTHCHECK_CRON`.
 
 **Acceptance:**
-- [ ] Saat `QUEUE_ENABLED=1`, `POST /api/ingest` mengembalikan `jobId` dan worker
+- [x] Saat `QUEUE_ENABLED=1`, `POST /api/ingest` mengembalikan `jobId` dan worker
       mengonsumsi job tersebut.
-- [ ] Saat `QUEUE_ENABLED=0` atau Redis mati, CLI/API tetap berfungsi tanpa queue.
-- [ ] Repeatable healthcheck benar-benar terjadwal dan tidak dobel.
-- [ ] Graceful shutdown menutup worker + queue.
+- [x] Saat `QUEUE_ENABLED=0` atau Redis mati, CLI/API tetap berfungsi tanpa queue.
+- [x] Repeatable healthcheck benar-benar terjadwal dan tidak dobel.
+- [x] Graceful shutdown menutup worker + queue.
 
 ---
 
 ### JH-004 — CI dengan service Postgres/Redis
 
-**Status:** `READY`
+**Status:** `DONE` (2026-10-19)
 
 **Masalah:** `.github/workflows/ci.yml` hanya `bun install`, typecheck, dan
 `bun test` tanpa service DB/Redis. Test integrasi tidak mungkin jalan.
@@ -200,9 +202,9 @@ menunggu job yang tidak pernah datang.
 jalankan migration, lalu test. Pisahkan test unit vs integrasi bila perlu.
 
 **Acceptance:**
-- [ ] CI punya job unit (cepat) dan job integrasi (DB/Redis).
-- [ ] Migration dijalankan sebelum test integrasi.
-- [ ] CI gagal bila migration/test integrasi gagal.
+- [x] CI punya job unit (cepat) dan job integrasi (DB/Redis).
+- [x] Migration dijalankan sebelum test integrasi.
+- [x] CI gagal bila migration/test integrasi gagal.
 
 ---
 
@@ -210,7 +212,7 @@ jalankan migration, lalu test. Pisahkan test unit vs integrasi bila perlu.
 
 ### JH-010 — Enrich job keyword → `job_keyword`
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-19)
 
 **Masalah:** `apps/worker/src/index.ts:64` masih TODO. Tabel `job_keyword`
 (`packages/db/migrations/0001_core.sql:96`) tidak pernah diisi.
@@ -225,10 +227,10 @@ jalankan migration, lalu test. Pisahkan test unit vs integrasi bila perlu.
 - Method yang disarankan: `"tfidf"` atau `"keyword-extractor"`.
 
 **Acceptance:**
-- [ ] Setelah ingest, `job_keyword` terisi untuk job yang punya deskripsi.
-- [ ] Enrich dua kali tidak menghasilkan duplikat (PK `(job_id, term_norm)`).
-- [ ] Job tanpa deskripsi dilewati dengan aman, bukan error.
-- [ ] Ada test unit untuk idempotensi.
+- [x] Setelah ingest, `job_keyword` terisi untuk job yang punya deskripsi.
+- [x] Enrich dua kali tidak menghasilkan duplikat (PK `(job_id, term_norm)`).
+- [x] Job tanpa deskripsi dilewati dengan aman, bukan error.
+- [x] Ada test unit untuk idempotensi.
 
 ---
 
@@ -548,7 +550,7 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 
 ### JH-022 — Perbaiki UX/data Applications
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-19)
 
 **Masalah di `apps/web/src/pages/applications.tsx`:**
 - Input search dimasukkan ke `queryKey`, tetapi **tidak dikirim** ke API
@@ -567,16 +569,16 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 - Halaman follow-up.
 
 **Acceptance:**
-- [ ] Search judul/perusahaan benar-benar memfilter.
-- [ ] Apply tidak membuat duplikat (unique job_id ditangani graceful).
-- [ ] URL lowongan asli terbuka.
-- [ ] Outcome history terlihat.
+- [x] Search judul/perusahaan benar-benar memfilter.
+- [x] Apply tidak membuat duplikat (unique job_id ditangani graceful).
+- [x] URL lowongan asli terbuka.
+- [x] Outcome history terlihat.
 
 ---
 
 ### JH-023 — Dashboard stats nyata
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-19)
 
 **Masalah:** `apps/web/src/pages/dashboard.tsx:31` hardcoded `value: 0` untuk
 "Jobs Tracked".
@@ -589,15 +591,15 @@ Saat ini tailoring hanya bisa setelah `bun run cli cv parse` manual.
 Ganti angka hardcoded dan tampilkan loading/error state.
 
 **Acceptance:**
-- [ ] Tidak ada angka hardcoded.
-- [ ] Stats berubah setelah ingest/apply.
-- [ ] Ada test query stats.
+- [x] Tidak ada angka hardcoded.
+- [x] Stats berubah setelah ingest/apply.
+- [x] Ada test query stats.
 
 ---
 
 ### JH-024 — Jobs page: URL asli, coverage, detail tailor
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-20)
 
 **Masalah:**
 - Link eksternal memakai Google Search, bukan URL lowongan
@@ -613,9 +615,9 @@ Ganti angka hardcoded dan tampilkan loading/error state.
 - Tambah pagination atau "load more".
 
 **Acceptance:**
-- [ ] URL asli terbuka.
-- [ ] Hasil tailor menampilkan skor + violations.
-- [ ] Tidak ada regresi search/filter.
+- [x] URL asli terbuka.
+- [x] Hasil tailor menampilkan skor + violations.
+- [x] Tidak ada regresi search/filter.
 
 ---
 
@@ -688,7 +690,7 @@ dev otomatis.
 
 ### JH-027 — Sinkronkan README/compose/.env.example
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-19)
 
 **Masalah:**
 - README menyebut service `app` dan `docker compose exec app ...`, tetapi
@@ -704,9 +706,9 @@ dev otomatis.
 `docker-compose.yml` dan kode aktual. Tambahkan link ke `docs/04-roadmap.md`.
 
 **Acceptance:**
-- [ ] Semua perintah README bisa dijalankan apa adanya.
-- [ ] Tidak ada env var yang tidak dipakai kode.
-- [ ] Tabel service/port akurat.
+- [x] Semua perintah README bisa dijalankan apa adanya.
+- [x] Tidak ada env var yang tidak dipakai kode.
+- [x] Tabel service/port akurat.
 
 ---
 
@@ -1575,6 +1577,63 @@ tetap valid dan tidak ada pekerjaan yang terbuang.
 
 ---
 
+### JH-054 — `POST /api/render` harus bisa nulis artifact di Docker
+
+**Status:** `DONE` (2026-10-22) · **Prioritas:** P2
+
+**Masalah:** `POST /api/render` balas 500 di Docker:
+`EROFS: read-only file system, open './var/artifacts/<id>.pdf'`. Penyebabnya
+mount `./var` read-only (dibuat saat key PII dilindungi di JH-043) sementara
+`renderVariantUseCase` menulis file hasil render ke `./var/artifacts`. Compose
+jadi menyimpang dari tech spec §10 yang sudah menyebut mount
+`./var/artifacts:/app/var/artifacts`.
+
+**Scope:**
+- Mount `./var/artifacts` writable ke `/app/var/artifacts` untuk service `api`.
+  Docker memasang mount yang lebih dalam terakhir → key PII tetap read-only.
+- README: `var/artifacts` harus ada di host sebelum stack jalan.
+- Test penjaga di `scripts/ops-docs.test.ts`: mount `api` harus punya
+  `./var/artifacts` writable, `./var` tetap read-only, dan path yang ditulis
+  kode harus sama dengan yang di-mount.
+
+**Acceptance:**
+- [x] `POST /api/render` balas 200 untuk pdf/docx/txt di Docker.
+- [x] Key PII tetap read-only di dalam container.
+- [x] Test penjaga mencegah mount ini hilang lagi.
+
+**Hasil (2026-10-22):** mount ditambahkan, `POST /api/render` dengan
+`format: "all"` → 200 (pdf 59 592 B, docx 10 457 B, txt 4 846 B) dan file
+nya muncul di `var/artifacts/` di host.
+
+---
+
+### JH-055 — Status sumber di Settings harus mengikuti status API
+
+**Status:** `DONE` (2026-10-22) · **Prioritas:** P2
+
+**Masalah:** halaman Settings menampilkan dot dan label status setiap sumber,
+tapi membandingkan `source.lastStatus === 'success'`. API tidak pernah mengirim
+nilai itu: `ConnectorStatus` di `packages/core` adalah `"running" | "ok" |
+"degraded" | "failed"`. Akibatnya semua sumber tampil abu-abu, apa pun hasil
+run-nya — status yang gagal tidak pernah kelihatan.
+
+**Scope:**
+- Mapping status → warna dipindah ke satu modul, `apps/web/src/lib/source-status.ts`.
+- Halaman Settings memakai mapping itu; `lastStatus` ditipekan sebagai union,
+  bukan `string`.
+- Test penjaga `scripts/source-status.test.ts` (web app tidak punya test
+  runner, jadi modulnya murni dan diuji dari `scripts/`).
+
+**Acceptance:**
+- [x] Status `ok` hijau, `degraded` kuning, `failed` merah, `running` biru.
+- [x] Nilai yang tidak dikenal tetap aman (abu-abu, bukan crash).
+- [x] Test penjaga gagal kalau core menambah status baru.
+
+**Hasil (2026-10-22):** 15 sumber di stack lokal tampil hijau (semua `ok`),
+0 abu-abu, tanpa error console.
+
+---
+
 ---
 
 ## Jebakan yang sudah diketahui (jangan diulang)
@@ -1594,6 +1653,10 @@ tetap valid dan tidak ada pekerjaan yang terbuang.
 10. **Jangan commit `.env`, API key, atau isi CV.**
 11. **Kode harus English:** komentar, pesan, label UI, judul test. Jangan
     tulis string bahasa Indonesia di kode (docs boleh Indonesia).
+12. ~~**`./var` read-only mematikan render**~~ — selesai di JH-054: `./var`
+    read-only (key PII), tapi `./var/artifacts` writable untuk artifact render.
+13. ~~**Status sumber selalu abu-abu**~~ — selesai di JH-055: API mengirim
+    `"ok"`, bukan `"success"`.
 
 ---
 
@@ -1676,3 +1739,5 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-22 | JH-042 | `scripts/backup.sh` + `scripts/restore.sh` (dump custom-format, salinan key PII, manifest + sha256, restore dengan `--force`/`--with-key`), `docs/08-runbook.md` (deploy, migrasi, health, rotasi token, rollback, Coolify), `.env.example` + README disinkronkan, test penjaga `scripts/ops-docs.test.ts` | stack dari nol di project scratch: 7 migrasi, `/api/health` 200, web 200; backup → ubah data → restore `--force` → data kembali; checksum rusak & restore tanpa `--force` ditolak; `bun test` 262 pass / DB 349 pass |
 | 2026-10-22 | JH-044 | `ts-pattern` v5 masuk `packages/cv`, `apps/api`, `apps/cli`; 4 hotspot refactor: bucket coverage (`packages/cv/src/keywords.ts`), format render + content-type (`apps/api/src/application/use-cases.ts`), 3 rantai status→ikon (`apps/cli/src/index.ts`); semua `.exhaustive()`; konvensi + jebakan v5 dicatat di `docs/02-tech-spec.md` §2.1 | typecheck bersih; `bun test packages/ scripts/ + 2 test API` 255 pass / 0 fail; render pdf/docx/txt 200 dengan content-type benar |
 | 2026-10-22 | JH-045 | Tour onboarding first-run, implementasi custom tanpa dependency baru: 6 step (Master CV → cari lowongan → tailor → download → apply → track), spotlight + kartu, `Next`/`Back`/`Skip`, status di `localStorage` (`jh-tour-status`), replay dari Settings, target `data-tour` di `/cv`, `/jobs`, `/applications`; test penjaga `scripts/tour.test.ts` (20 test) | typecheck bersih; `bun test packages/ scripts/ + 2 test API` 275 pass / 0 fail; browser smoke desktop + mobile: 6 step jalan, reload tidak muncul lagi, Settings bisa replay; `scripts/smoke-web.ts` → `ok tour` |
+| 2026-10-22 | JH-054 | Mount `./var/artifacts` writable untuk service `api` (key PII tetap read-only); README bikin foldernya; test penjaga mount di `scripts/ops-docs.test.ts` | `POST /api/render` `format: all` → 200 (pdf 59 592 B, docx 10 457 B, txt 4 846 B), file muncul di `var/artifacts/` host; key PII masih 0600 read-only |
+| 2026-10-22 | JH-055 | Mapping status sumber dipindah ke `apps/web/src/lib/source-status.ts` (halaman Settings cari `'success'`, API kirim `"ok"`); `lastStatus` ditipekan sebagai union di web + API; test penjaga `scripts/source-status.test.ts` | 15 sumber hijau di stack lokal, 0 abu-abu, 0 error console; test gagal kalau core menambah status baru |

@@ -14,6 +14,7 @@ import { toast } from '@/hooks/use-toast'
 import { formatDistanceToNow } from 'date-fns'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
 import { useTour } from '@/components/tour/tour-provider'
+import { sourceDotClass, sourceTextClass } from '@/lib/source-status'
 
 export function Settings() {
   const queryClient = useQueryClient()
@@ -271,17 +272,13 @@ export function Settings() {
                     <div className="flex items-center gap-3">
                       <div className={cn(
                         'h-2.5 w-2.5 rounded-full',
-                        source.lastStatus === 'success' ? 'bg-green-500' :
-                        source.lastStatus === 'degraded' ? 'bg-yellow-500' :
-                        source.lastStatus === 'failed' ? 'bg-red-500' : 'bg-gray-400'
+                        sourceDotClass(source.lastStatus)
                       )} />
                       <span className="font-medium capitalize">{source.source}</span>
                     </div>
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                      <span className={cn('capitalize', 
-                        source.lastStatus === 'success' ? 'text-green-600' :
-                        source.lastStatus === 'degraded' ? 'text-yellow-600' :
-                        source.lastStatus === 'failed' ? 'text-red-600' : 'text-gray-600'
+                      <span className={cn('capitalize',
+                        sourceTextClass(source.lastStatus)
                       )}>
                         {source.lastStatus}
                       </span>

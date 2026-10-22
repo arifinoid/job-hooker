@@ -57,6 +57,13 @@ services:
         source: ./var
         target: /app/var
         read_only: true
+      # The render artifacts: `POST /api/render` writes the rendered files
+      # here. The mount above is read-only, so without this one the write
+      # fails with EROFS. Docker mounts the deeper path last, so only the
+      # artifacts directory is writable and the PII key stays read-only.
+      - type: bind
+        source: ./var/artifacts
+        target: /app/var/artifacts
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/jobhooker
       REDIS_URL: redis://redis:6379

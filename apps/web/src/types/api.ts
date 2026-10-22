@@ -1,3 +1,5 @@
+import type { ConnectorStatus } from '@/lib/source-status'
+
 export interface Job {
   jobId: string
   title: string
@@ -312,7 +314,8 @@ export interface DashboardStats {
 
 export interface SourceHealth {
   source: string
-  lastStatus: string
+  /** The status of the last run: "running", "ok", "degraded", or "failed". */
+  lastStatus: ConnectorStatus
   lastRunAt: string
   records: number
   runs7d: number

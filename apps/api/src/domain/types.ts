@@ -2,7 +2,7 @@
  * Domain layer — pure types and interfaces, zero dependencies.
  * Mirrors @jh/core but API-specific.
  */
-import type { MasterCv } from "@jh/core";
+import type { ConnectorStatus, MasterCv } from "@jh/core";
 
 // Job search
 export interface SearchJobsInput {
@@ -351,7 +351,8 @@ export interface IngestJobsOutput {
 // Health
 export interface SourceHealthOutput {
   source: string;
-  lastStatus: string;
+  /** The status of the last run, as the connectors report it. */
+  lastStatus: ConnectorStatus;
   lastRunAt: string;
   records: number;
   runs7d: number;
