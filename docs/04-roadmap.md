@@ -7,6 +7,11 @@
 > yang belum selesai. Temuan berasal dari audit repo + `docs/03-handoff.md`.
 > `docs/03-handoff.md` tetap berguna untuk konteks historis dan jebakan, tetapi
 > **status terkini ada di dokumen ini**.
+>
+> **Peta kesesuaian terhadap ide asli** (YouTube Short referensi) + checklist
+> verifikasi akhir: [`05-video-fidelity.md`](05-video-fidelity.md). Dokumen itu
+> yang dipakai untuk lookup ulang setelah semua fitur selesai — untuk memastikan
+> tidak ada bagian dari janji awal yang diam-diam tertinggal.
 
 Dokumen ini dirancang agar bisa dikerjakan oleh agent lain (opencode, omp, hermes,
 atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.

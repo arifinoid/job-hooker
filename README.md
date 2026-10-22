@@ -545,13 +545,16 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **91 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **184 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 
 ## Roadmap Status
 
 Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`](docs/04-roadmap.md).
+
+Peta kesesuaian produk terhadap ide asli (YouTube Short referensi) plus checklist
+verifikasi akhir: [`docs/05-video-fidelity.md`](docs/05-video-fidelity.md).
 
 | Phase | Feature | Status |
 |-------|---------|--------|

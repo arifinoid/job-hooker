@@ -1,0 +1,251 @@
+# 05 — Peta Kesesuaian vs Ide Asli (Video Referensi)
+
+> **Status:** dokumen acuan. Dibuat 2026-10-22.
+> **Tujuan:** merekam apa yang sudah, belum, dan sengaja tidak dibangun dari
+> **ide asli** project ini, supaya bisa di-*lookup* ulang nanti — khususnya
+> setelah semua fitur selesai — untuk memastikan produknya masih sesuai janji
+> awal dan tidak ada yang diam-diam kemunti.
+>
+> Dokumen ini **bukan** backlog. Backlog tetap di [`04-roadmap.md`](04-roadmap.md).
+
+---
+
+## 1. Sumber ide
+
+Job Hooker dimulai dari satu YouTube Short:
+
+| Field | Nilai |
+|---|---|
+| Judul | **"Claude Bisa Bantu Lu Apply ke 100 Lowongan Sekaligus"** |
+| Channel | Garry Audie |
+| Durasi | 45 detik |
+| URL | <https://www.youtube.com/shorts/myNbVCEGfrE> |
+| Video ID | `myNbVCEGfrE` |
+
+**Deskripsi resmi (verbatim, creators sendiri):**
+
+> Upload CV lu ke Claude, minta dia cari posisi yang paling cocok, bikin master
+> CV, lalu pakai agent mode buat mengumpulkan lowongan dari LinkedIn dan Indeed
+> lengkap dengan match score dan CV yang sudah disesuaikan.
+>
+> Dari situ, Claude bisa lanjut apply ke lowongan dengan match tertinggi sambil
+> menyesuaikan setiap aplikasi ke job description-nya. Follow gw buat workflow
+> AI praktis lainnya.
+
+**Alur yang dijanjikan video (9 langkah):**
+
+1. Upload CV ke Claude
+2. Minta dia cari posisi yang paling cocok
+3. Bikin master CV
+4. **Agent mode** kumpulkan lowongan dari **LinkedIn** dan **Indeed**
+5. Lengkap dengan **match score** + **CV yang sudah disesuaikan**
+6. Lanjut **apply ke lowongan dengan match tertinggi**
+7. **Menyesuaikan setiap aplikasi ke job description**-nya
+8. Tracking / jejak hasil
+9. Skala: **100 lowongan sekaligus**
+
+**Cara mengambil metadata video (2026-10-22):** `curl` ke
+`https://www.youtube.com/shorts/myNbVCEGfrE` → parse `ytInitialPlayerResponse`
+(`videoDetails.title`, `.shortDescription`, `.lengthSeconds`). Transkrip ASR
+**tidak bisa diambil** — endpoint `timedtext` mengembalikan body kosong
+(baik tanpa `&fmt=`, maupun dengan signed `baseUrl` + `fmt=json3`). Karena itu
+analisis di dokumen ini berdasarkan **deskripsi resmi + judul**, bukan
+transkrip kata-per-kata. Kalau nanti ada transkrip atau versi video yang
+berbeda, cek ulang lewat deskripsi di atas.
+
+---
+
+## 2. Konteks penting: project ini dibangun di atas ASUMSI
+
+[`00-brainstorm.md`](00-brainstorm.md) §0 (semula) berisi:
+
+> Referensi awal: YouTube Short (pakai Claude). **Isi video belum berhasil
+> diambil** (yt-dlp gagal, browser daemon down) → tidak ada klaim soal isi
+> video dalam dokumen ini.
+
+Artinya keputusan produk, PRD, dan tech spec **tidak pernah diverifikasi
+terhadap isi video aslinya** — hanya terhadap tebakan pola produk
+(`CV → analisa → cari lowongan cocok → tailor CV → apply → tracking`).
+
+**Hasil audit 2026-10-22:** tebakan itu ternyata **~90% benar** — 9 langkah
+video dan garis besar produk project ini **match**. Yang meleset cuma detail
+nama sumber (LinkedIn + Indeed) dan proposisi "agent mode" yang ternyata tidak
+diadopsi sebagai arsitektur.
+
+§0 di `00-brainstorm.md` sudah dikoreksi pada 2026-10-22 (lihat commit
+branch `docs/video-fidelity-map`).
+
+---
+
+## 3. Peta kesesuaian (resultan audit 2026-10-22)
+
+Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum ada**
+
+| # | Langkah video | Status | Bukti di repo |
+|---|---|---|---|
+| 1 | Upload CV | ✅ | `apps/web/src/components/cv-manager.tsx` (upload + parse), `POST /api/cv` (`apps/api/src/presentation/routes.ts:370`), `cli cv parse` (`apps/cli/src/index.ts`) |
+| 2 | Master CV | ✅ | tabel `master_cv` (versioned, `is_current`, partial unique index) — `packages/db/migrations/0001_core.sql:17`; edit/activate via `PUT /api/cv/current`, `/:id/activate`, `cli cv edit/activate/versions/repair` |
+| 3 | Cari posisi paling cocok | ✅ | `packages/matching/src/index.ts` — `searchJobs()` (FTS + cosine hybrid `0.3*ts_rank_cd + 0.7*similarity`), `shortlistForCv()`; CLI `search`/`shortlist`; `GET /api/jobs/search`, `GET /api/jobs/shortlist` |
+| 4 | Kumpulkan dari **LinkedIn** | ✅ | `packages/connectors/src/linkedin.ts` — guest endpoint `jobs-guest/jobs/api/seeMoreJobPostings/search` + fetch detail per card (`Bun.sleep(400)`); test `linkedin.test.ts` |
+| 4b | Kumpulkan dari **Indeed** | ❌ | **Tidak ada file connector.** Hanya probe di `docs/00-brainstorm.md:187` (Indeed ✅ 200 via TLS impersonation, 46 `data-jk`) dan `docs/probes/probe-sources.sh:50`. `README.md:172` masih menyebut "captcha/Cloudflare" — **info usang** |
+| 5 | **Agent mode** | ⚠️ | **Tidak diimplementasikan, dan itu keputusan sadar.** Nol LLM di jalur ingest: `grep -rn "agent" packages apps` → nihil (kecuali `User-Agent`). Ingest = 14 connector HTTP deterministik + semaphore (`packages/pipeline/src/index.ts`) + BullMQ. Claude/agent digantikan pipeline + queue |
+| 6 | Match score | ✅ | `packages/matching/src/score.ts` — `MATCH_MODEL = "deterministic-v1"`, `MATCH_WEIGHTS = {skill .55, seniority .2, location .15, recency .1}`, subscore + `reasons[]`; persist ke tabel `match` (`0001_core.sql:107`); tampil di web (`apps/web/src/pages/jobs.tsx:288`) |
+| 7 | CV yang sudah disesuaikan | ✅✅ | `packages/tailor/src/index.ts` + `verify.ts` — `selectFacts()` deterministik → tulis ulang LLM opsional (opt-in) → **verifier binding**: seluruh hasil LLM dibuang kalau ada angka/entitas fabrikasi/eskalasi seniority (`MAX_LLM_ATTEMPTS = 3`, lalu fallback deterministik). Persist ke `cv_variant` (`0001_core.sql:121`) + `fact_map`/`diff_summary`/`violation_log` |
+| 8 | **Apply ke match tertinggi** | ⚠️ | Web: `handleApply()` (`apps/web/src/pages/jobs.tsx:122`) = `window.open(url)` + tulis baris `application`. CLI `cli apply` = tulis baris DB. **Autofill asli ada** (`packages/autofill`, Playwright) tapi **CLI-only** (`cli autofill <url>`, `apps/cli/src/index.ts:1156`), **tidak pernah submit** (`stoppedAtReview: true`, marker `window.__jh_autofill_submitted`), allowlist host hanya `greenhouse.io`, `lever.co`, `ashbyhq.com` (`packages/autofill/src/safety.ts`). **Tidak ada "top N by match score"** — shortlist diurutkan by *search rank*, bukan skor |
+| 8b | Sesuaikan tiap aplikasi ke JD | ⚠️ | CV: ✅ satu `cv_variant` per lowongan. **Jawaban form: ✗ global** — `user_settings.answers` jsonb (`0004_answers.sql`) dipakai untuk semua lowongan, tidak per-JD |
+| 9 | Tracking | ✅ | `application` + `outcome_event` (`0001_core.sql:134,150`); status `found→shortlisted→tailored→applied→replied→interview→offer→rejected\|ghosted`; follow-up H+7 (`getStaleApplications(days=7)`); UI `apps/web/src/pages/applications.tsx` |
+| 10 | Skala 100 sekaligus | ⚠️ | Bulk ingest ✅ (`cli ingest --limit=200 --concurrency=5`), bulk enrich ✅ (`cli enrich`), queue ✅ (`QUEUE_NAMES = ["ingest","enrich","tailor","healthcheck"]`, `packages/queue/src/index.ts:10`). **Tidak ada bulk tailor, tidak ada bulk apply, tidak ada pipeline 100 end-to-end** |
+
+**Skor keseluruhan: 6 dari 9 langkah inti terpasang, 2 parsial, 1 hilang.**
+
+---
+
+## 4. Yang justru lebih kuat dari videonya
+
+Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
+
+1. **Verifier anti-fabrikasi deterministik** (`packages/tailor/src/verify.ts`) —
+   Claude di video bebas mengarang angka/achievement. Di sini angka yang tidak
+   ada di `cv_fact` sumber = **bloking**, hasil LLM dibuang seluruhnya.
+   Test: `packages/tailor/src/verify.test.ts`.
+2. **Parseability linter ATS** (`packages/renderer` → `lintCv`) — simulasi parser
+   bodoh; memberi tahu skill yang tersembunyi di tabel/footer.
+3. **Gap report** missing / weak / covered (`packages/cv` coverage report).
+4. **Match score deterministik**, bukan LLM → bisa diuji, direproduksi, dikalibrasi.
+5. **14 connector** (bukan 2), plus deteksi *silent failure* per connector
+   (`connector_run` + `classifyConnectorStatus`, `expectedMinRecords`).
+6. **Privasi**: enkripsi PII at-rest (AES-256-GCM) + **opt-in LLM per pengguna**
+   (`llmUseAllowed`, `user_settings.llm_enabled`).
+7. **Audit trail**: `diff_summary` per variant, `violation_log`, `outcome_event`.
+
+---
+
+## 5. Deviasi yang disengaja (dokumentasi, bukan bug)
+
+| Deviasi | Alasan | Sumber |
+|---|---|---|
+| Tidak ada auto-submit | Auto-submit massal = ban akun + pelanggaran ToS board/ATS; Workday/Taleo/iCIMS butuh akun per tenant + MFA | `00-brainstorm.md` §7, `01-prd.md` §3, NFR-8 |
+| Tidak ada "agent mode" | Agent/LLM di jalur scrape = nondeterminisme, biaya, dan tidak reproducible. Pipeline deterministik + queue lebih bisa dites | `01-prd.md` FR-JOB-1, `02-tech-spec.md` A7 |
+| Tidak ada pengцемaran CV | Skill/angka baru = misrepresentasi hukum | `00-brainstorm.md` §8, `01-prd.md` FR-TAILOR |
+| Auth & multi-tenant bukan v1 | "Personal tool dulu, arsitektur siap SaaS" — tapi `user_id` wajib ada di schema sejak awal | `00-brainstorm.md` §12 keputusan #1 |
+
+> ⚠️ **Catatan kontradiksi (per 2026-10-22):** keputusan #1 — "arsitektur siap
+> SaaS" **belum benar-benar terpenuhi**. `application` punya `UNIQUE(job_id)`
+> dan **tanpa `user_id`**; `match`/`cv_variant` tidak punya `user_id` (hanya
+> lewat `master_cv_id`); `listApplicationsUseCase` menerima `userId` lalu
+> **membuangnya** (`apps/api/src/application/use-cases.ts:343`).-single user
+> hardcode `dev@local` (`packages/db/src/repo.ts:222`). Konsekuensi: **dua user
+> tidak mungkin melacak lowongan yang sama** → **JH-048 (DPA "mode SaaS") akan
+> bentrok dengan skema yang sekarang.**
+
+---
+
+## 6. Gap yang tersisa (prioritas)
+
+| Prioritas | Gap | Kenapa penting | Perkiraan tempat kerja |
+|---|---|---|---|
+| P1 | **Shortlist diurutkan by search rank, bukan by match score** | Literal "apply ke match tertinggi" tidak ada; user harus scan manual | `packages/matching/src/index.ts` (`shortlistForCv`) + `GET /api/jobs/shortlist` |
+| P1 | **Bulk tailor / bulk apply tidak ada** | Janji "100 lowongan sekaligus" belum terpenuhi; PRD §4 langkah 4 ("pilih 20 → tailor semua") tidak punya endpoint | `packages/pipeline/src/tailor.ts`, `apps/api/src/presentation/routes.ts` |
+| P2 | **Connector Indeed hilang** | Salah satu dua sumber yang disebut video; probe sudah membuktikan bisa | `packages/connectors/src/indeed.ts` (baru) + registry |
+| P2 | **Autofill tidak ter-wire ke web & API** | Tombol "Apply" cuma ngelink; filler beneran cuma CLI | `apps/web/src/pages/jobs.tsx`, route baru, `packages/autofill` |
+| P2 | **Tidak ada feedback loop ke scoring** | `match.feedback` cuma label; `MATCH_WEIGHTS` hardcoded; `outcome_event` tidak pernah dibaca untuk kalibrasi → target G7 (callback rate) mustahil diukur | `packages/matching/src/score.ts`, `packages/db/src/match.ts` |
+| P3 | **Tidak ada viewer tailored CV di web** | User cuma dapat tombol download; isi CV tidak pernah ditampilkan/dibandingkan | `apps/web/src/pages/jobs.tsx` + `GET /api/variants/:id` |
+| P3 | **Tidak ada halaman shortlist khusus** | Shortlist = list yang sama dengan `/jobs` | `apps/web/src/pages/` |
+| P3 | **Multi-tenancy facade** | Menghambat mode SaaS (lihat §5) | migrasi baru + `packages/db/src/repo.ts` |
+
+---
+
+## 7. Checklist verifikasi akhir (untuk dipakai setelah semua fitur selesai)
+
+Gunakan daftar ini sebagai **definition of done untuk fidelity ke ide asli**.
+Setiap item harus dicek ulang di kode, bukan diasumsikan.
+
+**Alur inti**
+
+- [ ] Upload CV dari web (PDF/DOCX/JSON/TXT) → master CV + fakta atomik
+- [ ] Master CV bisa diedit dan berversi, versi lama bisa diaktifkan ulang
+- [ ] Pencarian lowongan mengembalikan hasil ter-ranked (FTS, hybrid bila embedding aktif)
+- [ ] **Shortlist terurut by match score** (bukan by search rank)
+- [ ] **Connector Indeed jalan** (health check hijau, `expectedMinRecords` terpenuhi)
+- [ ] LinkedIn + Indeed + 13 sumber lain → `job` ter-dedupe, `job_source` retains asal
+- [ ] Match score deterministic 0-100 dengan subscore + alasan, persist ke `match`
+- [ ] Tailoring menghasilkan `cv_variant` per lowongan, dengan `fact_map` + `diff_summary`
+- [ ] **Uji negatif fabrikasi tetap lulus** (fixture tanpa "Kubernetes" + JD yang minta Kubernetes → output tidak boleh memuat "Kubernetes")
+- [ ] **Ada bulk tailor** (N lowongan → N variant dalam satu perintah/API)
+- [ ] **Ada bulk apply runner** dengan batas + review gate, tidak auto-submit
+- [ ] Autofill jalan dari UI **dan** API, berhenti di halaman review, `stoppedAtReview: true`
+- [ ] Host autofill allowlist ≥ yang dipakai user (tambah Workday/Indeed/LinkedIn bila perlu)
+- [ ] Form answer bisa per-lowongan (per-JD), bukan cuma global
+- [ ] Tracking: status lengkap + follow-up H+7 + outcome event
+- [ ] **Feedback loop:** outcome memperbaiki skor/bobot (bukan cuma label)
+- [ ] Render PDF + DOCX + TXT untuk variant, urutan baca benar
+
+**Privasi & kebenaran**
+
+- [ ] PII terenkripsi at-rest, key dari file (0600, gitignored), bukan env
+- [ ] LLM butuh opt-in eksplisit per pengguna
+- [ ] Tidak ada auto-submit di mana pun (grep `submit` di `packages/autofill`)
+- [ ] Retention policy + DPA (JH-048) **selaras** dengan skema multi-user yang sudah benar
+
+**Dokumen**
+
+- [ ] `00-brainstorm.md` §0 sudah benar (tidak lagi mengklaim video tidak diketahui)
+- [ ] `01-prd.md` §4 langkah 4 & 6 (matching) nyambung dengan implementasi aktual
+- [ ] `README.md` sinkron (jumlah test, daftar connector, sumber yang belum aktif)
+- [ ] `04-roadmap.md` board: semua task `DONE` atau punya alasan status
+- [ ] Dokumen ini di-review & di-update (tandai tiap item yang sudah ✅)
+
+---
+
+## 8. Drift doc/kode yang perlu dibersihkan (2026-10-22)
+
+| Temuan | Lokasi |
+|---|---|
+| Header komentar menyebut "LLM rerank", padahal nol LLM di package itu | `packages/matching/src/index.ts:2-3` |
+| `INGEST_CRON` dobel | `.env.example:50-51` |
+| `cli enrich` & `cli list` tidak ada di README | `README.md` |
+| Jumlah test di README usang ("91 tests passing"; aktual 184) | `README.md:549` |
+| 4 method client mati: `jobsApi.render`, `applicationsApi.getByJob`, `applicationsApi.followup`, `applicationsApi.stats` | `apps/web/src/api/index.ts` |
+| **Nol test web** | `apps/web/**` |
+| TODO DOCX text extraction | `packages/renderer/src/renderer-docx.ts:257` |
+| `createFetcher` default profile `chrome116`, padahal probe bilang itu **403** (hanya `safari15_5` lolos, dipin di `packages/connectors/src/bayt.ts`) | `packages/fetcher/src/index.ts:152` |
+| `AUTH_DISABLED=1` + `API_TOKEN` kosong = posture default **unauthenticated**; semua GET (termasuk `/api/cv/current` yang berisi PII) tanpa auth | `.env.example:12,15`, `apps/api/src/presentation/routes.ts:220-221` |
+| `FetchMode "browser"` belum diimplementasikan | `packages/fetcher/src/index.ts:158` |
+
+---
+
+## 9. Metodologi & batasan audit
+
+**Tanggal audit:** 2026-10-22 · **Commit:** `8b90899` (merge PR #37) · **Branch:** `main`
+
+**Metode:** baca `00-brainstorm.md`, `01-prd.md`, `02-tech-spec.md`,
+`03-handoff.md`, `04-roadmap.md`, `README.md` + audit kode menyeluruh
+(19 paket, 4 app, ±19.000 baris, 30 file test) lewat 2 agen Explore terpisah
+(satu fokus backend/connectors/scoring/tailoring/apply/tracking/scale, satu
+fokus permukaan produk: API + web + CLI + skema data + auth).
+
+**Baseline terverifikasi saat audit:** `bun run typecheck` bersih ·
+`bun test` → **184 pass / 47 skip / 0 fail** (231 test, 30 file) · 53 commit ·
+14 connector · 21 perintah CLI · 5 halaman web.
+
+**Batasan (bukanthalus)**
+
+- **Docker daemon mati saat audit** → angka live (jumlah lowongan ter-index,
+  status connector, isi DB) **tidak diverifikasi**. Semua kesimpulan di atas
+  berasal dari kode + dokumen, bukan dari menjalankan aplikasi.
+- **Transkrip video tidak tersedia** (lihat §1) → analisis berbasis deskripsi
+  resmi, bukan speech-to-text.
+- `Chromium` tidak tersedia di environment ini → renderer jatuh ke fallback
+  `pdf-lib` dan autofill (Playwright) tidak bisa diuji langsung di sini.
+- 2 marker `TODO`/`not implemented` ditemukan di seluruh repo
+  (`packages/fetcher/src/index.ts:158`, `packages/renderer/src/renderer-docx.ts:257`).
+
+---
+
+## 10. Related
+
+- Ide asli + keputusan produk: [`00-brainstorm.md`](00-brainstorm.md)
+- Requirement + acceptance criteria: [`01-prd.md`](01-prd.md)
+- Arsitektur + skema DB: [`02-tech-spec.md`](02-tech-spec.md)
+- Konteks historis + jebakan: [`03-handoff.md`](03-handoff.md)
+- Backlog kanban resmi: [`04-roadmap.md`](04-roadmap.md)
