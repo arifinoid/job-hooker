@@ -260,6 +260,13 @@ by relevansi pencarian — jadi "top matches" benar-benar mean yang paling cocok
 # Create application record
 bun run cli apply <job_id|title> --variant=<cv_variant_uuid> [--channel=url|email]
 
+# Record many applications in one command (bulk apply runner, JH-052).
+# No browser is opened and nothing is submitted: it only writes the rows and
+# attaches the tailored CV that already exists for each posting.
+bun run cli apply --top=20              # The 20 best shortlist matches
+bun run cli apply --job-ids=<uuid,uuid> # An explicit list
+  --max=<n>             Hard cap for a bulk run (max 100)
+
 # View single application
 bun run cli track <job_id|title>
 
@@ -350,12 +357,54 @@ bun run cli autofill https://boards.greenhouse.io/jobs/123456
   --dry-run               Report what would be filled, write nothing
   --output=<file>         Screenshot path (default: ./var/artifacts/autofill-review.png)
   --allow-host=<host>     Extra host to allow (comma separated), for local test forms
+
+# Prepare the form of a recorded application (the application row + the
+# answers). The run stops at the review page and stores the report.
+bun run cli autofill --job=<application_id|job_id>
+  --output-dir=<dir>      Where the review screenshot is written (default: ./var/artifacts)
 ```
 
 Only `greenhouse.io`, `lever.co` and `ashbyhq.com` (and their subdomains) may be
 opened. Fields we cannot map are reported and left empty, sensitive fields
 (password, card number, SSN, OTP) are never filled, and every run stores a
 screenshot of the filled form for review.
+
+### Apply Runner (Bulk + Review Gate)
+
+Two separate steps, on purpose:
+
+```bash
+# 1. Record. One command, N applications, no browser, nothing submitted.
+bun run cli apply --top=20
+bun run cli apply --job-ids=<uuid,uuid>
+
+# 2. Prepare. Fill the form of a recorded application and stop at the review.
+bun run cli autofill --job=<application_id>
+```
+
+```bash
+# The same two steps over HTTP
+curl -X POST localhost:3000/api/apply/bulk \
+  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"top":20}'
+
+curl -X POST localhost:3000/api/apply/prepare \
+  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"applicationId":"<uuid>"}'
+
+curl localhost:3000/api/apply/review/<application_id>       # the report
+curl localhost:3000/api/apply/screenshot/<application_id>   # the PNG
+```
+
+In the web UI the "Apply" button opens the review page
+(`/apply/review/:applicationId`): the filled fields, the fields left empty, the
+unknown fields, the submit controls, and the screenshot.
+
+**Semi-auto by design:** the submit control is never clicked, MFA is never
+bypassed, and a prepared application keeps its previous status — filling a form
+is not applying. A static test (`packages/apply/src/safety.test.ts`) scans
+`packages/autofill/src` and `packages/apply/src` for any `.click(`/`.submit(`/
+`requestSubmit(`/`.press(` call, so the guarantee cannot regress silently.
 
 ### Application Answers
 
@@ -416,6 +465,7 @@ packages/
   renderer/      PDF (Playwright), DOCX (docx lib), TXT + round-trip lint
   matching/      Postgres FTS search + deterministic match scoring
   tracking/      Application lifecycle + outcome events
+  apply/         Apply runner: bulk applications + the autofill (review gate)
   pipeline/      Ingest orchestration, tailoring orchestration
   llm/           Provider abstraction, caching
 
@@ -429,6 +479,7 @@ apps/
 - `master_cv` + `cv_fact` — versioned CV + atomic facts
 - `cv_variant` — tailored CV per job (data, fact_map, diff, violations, renders)
 - `application` — status pipeline (found → shortlisted → tailored → applied → replied → interview → offer → rejected|ghosted)
+- `apply_preparation` — the last form preparation per application (report + screenshot path)
 - `outcome_event` — audit trail per application
 - `connector_run` — observability per ingest run
 
@@ -564,7 +615,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **231 tests passing** (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm).
+Current: **253 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply); **201 pass / 81 skip** without it.
 
 ---
 

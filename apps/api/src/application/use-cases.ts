@@ -65,6 +65,11 @@ import type {
   RenderFileOutput,
   CreateApplicationInput,
   ApplicationOutput,
+  BulkApplyInput,
+  BulkApplyOutput,
+  PrepareApplicationInput,
+  PrepareApplicationOutput,
+  ApplyReviewOutput,
   OutcomeInput,
   IngestJobsInput,
   IngestJobsOutput,
@@ -419,6 +424,122 @@ export async function listApplicationsUseCase(
     cvVariantId: a.cvVariantId,
     updatedAt: a.updatedAt,
   }));
+}
+
+/**
+ * Record an application for many postings in one call (JH-052).
+ *
+ * Nothing is filled and nothing is submitted: this only writes the
+ * application rows, so the user can prepare the forms afterwards.
+ */
+export async function bulkApplyUseCase(
+  sql: Sql,
+  userId: string,
+  input: BulkApplyInput
+): Promise<BulkApplyOutput> {
+  const { applyMany } = await import("@jh/apply");
+  const result = await applyMany(sql, {
+    userId,
+    jobIds: input.jobIds,
+    top: input.top,
+    query: input.query,
+    limit: input.limit,
+    channel: input.channel,
+  });
+
+  return {
+    requested: result.requested,
+    attempted: result.attempted,
+    dropped: result.dropped,
+    created: result.created,
+    existing: result.existing,
+    failed: result.failed,
+    warnings: result.warnings,
+    items: result.items.map((item) => ({
+      jobId: item.jobId,
+      applicationId: item.applicationId,
+      title: item.title,
+      company: item.company,
+      jobUrl: item.jobUrl,
+      status: item.status,
+      cvVariantId: item.cvVariantId,
+      matchScore: item.matchScore,
+      reason: item.reason,
+    })),
+  };
+}
+
+/**
+ * Fill the ATS form of an application and stop at the review page (JH-052).
+ *
+ * The form is never submitted: the user reviews it and presses submit.
+ */
+export async function prepareApplicationUseCase(
+  sql: Sql,
+  userId: string,
+  input: PrepareApplicationInput
+): Promise<PrepareApplicationOutput> {
+  const { prepareApplication } = await import("@jh/apply");
+  const result = await prepareApplication(sql, {
+    userId,
+    jobId: input.jobId,
+    applicationId: input.applicationId,
+    dryRun: input.dryRun,
+  });
+
+  return {
+    status: result.status,
+    applicationId: result.applicationId,
+    jobId: result.jobId,
+    title: result.title,
+    company: result.company,
+    formUrl: result.formUrl,
+    summary: result.summary,
+    filled: result.filled,
+    skipped: result.skipped,
+    unknown: result.unknown,
+    submitControls: result.submitControls,
+    screenshotPath: result.screenshotPath,
+    hasScreenshot: Boolean(result.screenshotPath),
+    stoppedAtReview: true,
+    reason: trimReason(result.reason),
+  };
+}
+
+/**
+ * Keeps the reason readable in the UI: a browser launch failure carries a
+ * whole Playwright log, which is noise in a toast.
+ */
+function trimReason(reason: string | null): string | null {
+  if (!reason) return null;
+  const firstLine = reason.split("\n")[0] ?? reason;
+  return firstLine.length > 300 ? `${firstLine.slice(0, 300)}…` : firstLine;
+}
+
+/** The stored preparation of one application, for the review page. */
+export async function getApplyReviewUseCase(
+  sql: Sql,
+  applicationId: string
+): Promise<ApplyReviewOutput | null> {
+  const { getApplyPreparation } = await import("@jh/db");
+  const preparation = await getApplyPreparation(sql, applicationId);
+  if (!preparation) return null;
+
+  // The stored report keeps the full error (a browser launch failure carries
+  // a Playwright log); the UI only needs the first line of it.
+  const report = { ...preparation.report };
+  if (typeof report.reason === "string") {
+    report.reason = trimReason(report.reason);
+  }
+
+  return {
+    applicationId: preparation.applicationId,
+    preparedAt: preparation.preparedAt,
+    formUrl: preparation.formUrl,
+    status: preparation.status,
+    report,
+    hasScreenshot: Boolean(preparation.screenshotPath),
+  };
 }
 
 /** Get stale applications needing follow-up */

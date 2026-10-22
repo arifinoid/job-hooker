@@ -15,6 +15,9 @@ import {
   renderVariantUseCase,
   renderVariantFileUseCase,
   createApplicationUseCase,
+  bulkApplyUseCase,
+  prepareApplicationUseCase,
+  getApplyReviewUseCase,
   getApplicationUseCase,
   listApplicationsUseCase,
   getStaleApplicationsUseCase,
@@ -157,6 +160,20 @@ const applySchema = z.object({
   jobId: z.string().uuid(),
   variantId: z.string().uuid().optional(),
   channel: z.enum(["url", "email", "manual"]).optional(),
+});
+
+const bulkApplySchema = z.object({
+  jobIds: z.array(z.string().uuid()).optional(),
+  top: z.coerce.number().int().positive().max(100).optional(),
+  query: z.string().trim().optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  channel: z.enum(["url", "email", "manual"]).optional(),
+});
+
+const prepareSchema = z.object({
+  jobId: z.string().uuid().optional(),
+  applicationId: z.string().uuid().optional(),
+  dryRun: z.coerce.boolean().optional(),
 });
 
 export const outcomeSchema = z.object({
@@ -544,9 +561,70 @@ app.post("/api/applications", async (c) => {
   }
 });
 
+// Record applications for many postings (JH-052).
+// Nothing is filled and nothing is submitted: this only writes the rows.
+app.post("/api/apply/bulk", async (c) => {
+  const body = bulkApplySchema.parse(await c.req.json());
+  if (!body.jobIds?.length && !body.top) {
+    return c.json({ error: "Provide jobIds or top" }, 400);
+  }
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await bulkApplyUseCase(sql, userId, body);
+  return c.json({ data: result });
+});
+
+// Fill the ATS form of an application and stop at the review page (JH-052).
+app.post("/api/apply/prepare", async (c) => {
+  const body = prepareSchema.parse(await c.req.json());
+  if (!body.jobId && !body.applicationId) {
+    return c.json({ error: "Provide jobId or applicationId" }, 400);
+  }
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const result = await prepareApplicationUseCase(sql, userId, body);
+    return c.json({ data: result });
+  } catch (err) {
+    if (err instanceof Error && err.message === "This posting has no URL to open") {
+      return c.json({ error: err.message }, 422);
+    }
+    throw err;
+  }
+});
+
+// The stored preparation of an application, for the review page.
+app.get("/api/apply/review/:applicationId", async (c) => {
+  const applicationId = z.string().uuid().parse(c.req.param("applicationId"));
+  const sql = getSql();
+  const review = await getApplyReviewUseCase(sql, applicationId);
+  if (!review) {
+    return c.json({ error: "No preparation found for this application" }, 404);
+  }
+  return c.json({ data: review });
+});
+
+// The review screenshot of a prepared application.
+app.get("/api/apply/screenshot/:applicationId", async (c) => {
+  const applicationId = z.string().uuid().parse(c.req.param("applicationId"));
+  const sql = getSql();
+  const { getApplyPreparation } = await import("@jh/db");
+  const preparation = await getApplyPreparation(sql, applicationId);
+  if (!preparation?.screenshotPath) {
+    return c.json({ error: "No screenshot for this application" }, 404);
+  }
+  const file = Bun.file(preparation.screenshotPath);
+  if (!(await file.exists())) {
+    return c.json({ error: "The screenshot is gone from disk" }, 404);
+  }
+  return c.body(new Uint8Array(await file.arrayBuffer()), 200, {
+    "Content-Type": "image/png",
+    "Cache-Control": "no-store",
+  });
+});
+
 // Get application by job ID
-app.get("/api/applications/job/:jobId", async (c) => {
-  const jobId = c.req.param("jobId");
+app.get("/api/applications/job/:jobId", async (c) => {  const jobId = c.req.param("jobId");
   const sql = getSql();
   try {
     const app = await getApplicationUseCase(sql, jobId);

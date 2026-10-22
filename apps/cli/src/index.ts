@@ -166,6 +166,10 @@ const USAGE = `Job Hooker CLI
   apply <job>                 Create or record an application for a posting
         --variant=<uuid>        cv_variant used
         --channel=url|email     Application channel
+  apply --top=<n>            Record applications for the top <n> shortlist postings
+  apply --job-ids=a,b,c     Record applications for an explicit list of postings
+        --max=<n>             Hard cap for a bulk run (max 100)
+        --query=<text>        Search query for the bulk shortlist selection
   track <job>                 Show the application status
   track list                  List applications [--status=applied,interview --limit=20]
   followup                    Check applications needing follow-up (>7 days applied)
@@ -183,6 +187,8 @@ const USAGE = `Job Hooker CLI
         --dry-run               Report what would be filled, write nothing
         --output=<file>         Screenshot path (default: ./var/artifacts/autofill-review.png)
         --allow-host=<host>     Extra host to allow (comma separated), for local test forms
+  autofill --job=<uuid>      Fill the form of an application and stop at the review
+        --output-dir=<dir>      Where the review screenshot is written (default: ./var/artifacts)
   answers                     Show the application answers (work authorization, salary, ...)
         --json=<file>          Replace the answers from a JSON file
   playbook seed               Seed the taxonomy role playbooks into the DB
@@ -799,9 +805,22 @@ async function cmdList(flags: Flags): Promise<void> {
 }
 
 async function cmdApply(flags: Flags, positional: string[]): Promise<void> {
+  const jobIds = (typeof flags["job-ids"] === "string" ? flags["job-ids"] : "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const top = intFlag(flags, "top");
+
+  // Bulk mode: record many applications in one command. No browser is opened.
+  if (jobIds.length > 0 || top !== undefined) {
+    await cmdApplyBulk(flags, jobIds, top);
+    return;
+  }
+
   const jobRef = positional[0] ?? (typeof flags.job === "string" ? flags.job : undefined);
   if (!jobRef) {
     console.error("Specify a posting: bun run cli apply <uuid|title fragment> --variant=<uuid> [--channel=url|email]");
+    console.error("Or record many at once: bun run cli apply --top=10");
     process.exit(1);
   }
   const variantId = typeof flags.variant === "string" ? flags.variant : undefined;
@@ -834,6 +853,58 @@ async function cmdApply(flags: Flags, positional: string[]): Promise<void> {
     console.log(`  Status: ${app.status}`);
     console.log(`  CV Variant: ${variantId ?? "none"}`);
     console.log(`  Match: ${match ? `${match.score}/100 (${match.matchId})` : "none"}`);
+  });
+}
+
+async function cmdApplyBulk(
+  flags: Flags,
+  jobIds: string[],
+  top: number | undefined,
+): Promise<void> {
+  const max = intFlag(flags, "max");
+  const channel = typeof flags.channel === "string" ? flags.channel : undefined;
+
+  await withDb(async (sql) => {
+    const { ensureDefaultUser } = await import("@jh/db");
+    const { applyMany } = await import("@jh/apply");
+    const userId = await ensureDefaultUser(sql);
+
+    const result = await applyMany(sql, {
+      userId,
+      jobIds: jobIds.length > 0 ? jobIds : undefined,
+      top,
+      query: typeof flags.query === "string" ? flags.query : undefined,
+      limit: max,
+      channel,
+    });
+
+    for (const warning of result.warnings) {
+      console.log(`  ! ${warning}`);
+    }
+
+    for (const item of result.items) {
+      const mark = item.status === "created" ? "✔" : item.status === "existing" ? "•" : "✘";
+      const details = item.status === "failed"
+        ? item.reason ?? "-"
+        : [
+            item.cvVariantId ? `variant ${item.cvVariantId.slice(0, 8)}` : "no tailored CV",
+            item.matchScore !== null ? `match ${item.matchScore}` : null,
+            item.reason,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+      console.log(
+        `${mark} ${item.title ?? item.jobId}${item.company ? ` — ${item.company}` : ""} · ${details}`,
+      );
+    }
+
+    console.log(
+      `\n${result.attempted} attempted · ${result.created} recorded · ` +
+      `${result.existing} already existed · ${result.failed} failed` +
+      (result.dropped > 0 ? ` · ${result.dropped} not attempted` : ""),
+    );
+    console.log("No form was filled and nothing was submitted. Prepare a form with: bun run cli autofill --job=<uuid>");
+    if (result.failed > 0) process.exitCode = 1;
   });
 }
 
@@ -1240,11 +1311,6 @@ async function cmdLlm(flags: Flags): Promise<void> {
 }
 
 async function cmdAutofill(flags: Flags, positional: string[]): Promise<void> {
-  const url = positional[0];
-  if (!url) {
-    console.error("Specify the application form URL: bun run cli autofill <url>");
-    process.exit(1);
-  }
   const dryRun = flags["dry-run"] === true;
   const output = flagString(flags, "output") ?? "./var/artifacts/autofill-review.png";
   // Extra hosts are opt-in per run (handy for a local test form). The ATS
@@ -1253,6 +1319,20 @@ async function cmdAutofill(flags: Flags, positional: string[]): Promise<void> {
     ? flags["allow-host"].split(",").map((h) => h.trim()).filter(Boolean)
     : [];
   const allowedHosts = [...ALLOWED_HOSTS, ...extraHosts];
+
+  // `--job` prepares the form of a recorded application.
+  const jobRef = typeof flags.job === "string" ? flags.job : undefined;
+  if (jobRef) {
+    await cmdAutofillJob(flags, jobRef, { dryRun, allowedHosts });
+    return;
+  }
+
+  const url = positional[0];
+  if (!url) {
+    console.error("Specify the application form URL: bun run cli autofill <url>");
+    console.error("Or prepare a recorded application: bun run cli autofill --job=<uuid>");
+    process.exit(1);
+  }
 
   const sql = await connectDb();
   try {
@@ -1289,6 +1369,73 @@ async function cmdAutofill(flags: Flags, positional: string[]): Promise<void> {
   } finally {
     await sql.end({ timeout: 5 });
   }
+}
+
+/**
+ * Prepares the ATS form of a recorded application: the posting is looked up,
+ * the application is created when it does not exist yet, the form is filled
+ * and the run stops at the review page.
+ */
+async function cmdAutofillJob(
+  flags: Flags,
+  jobRef: string,
+  options: { dryRun: boolean; allowedHosts: string[] },
+): Promise<void> {
+  const outputDir = flagString(flags, "output-dir") ?? "./var/artifacts";
+
+  await withDb(async (sql) => {
+    const { ensureDefaultUser, findJobForTailoring } = await import("@jh/db");
+    const { getApplication } = await import("@jh/tracking");
+    const { prepareApplication } = await import("@jh/apply");
+    const userId = await ensureDefaultUser(sql);
+
+    // The reference may be an application id or a posting id.
+    const application = await getApplication(sql, jobRef).catch(() => null);
+    const job = application ? null : await findJobForTailoring(sql, jobRef);
+    if (!application && !job) {
+      console.error(`Posting or application not found: ${jobRef}`);
+      process.exitCode = 1;
+      return;
+    }
+
+    const result = await prepareApplication(sql, {
+      userId,
+      applicationId: application?.applicationId,
+      jobId: job?.id,
+      dryRun: options.dryRun,
+      outputDir,
+      allowedHosts: options.allowedHosts,
+    });
+
+    if (result.status !== "prepared") {
+      console.error(`✘ The form was not filled (${result.status}): ${result.reason ?? "unknown error"}`);
+      console.error("Nothing was submitted. Open the posting and fill the form by hand.");
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(`✔ Application ${result.applicationId} prepared for ${result.title ?? job?.title ?? "the posting"}`);
+    console.log(`  Form   : ${result.formUrl}`);
+    console.log(`  Result : ${result.summary}`);
+    if (result.filled.length > 0) {
+      console.log("  Filled :");
+      for (const text of result.filled) console.log(`    + ${text}`);
+    }
+    if (result.skipped.length > 0) {
+      console.log("  Left empty:");
+      for (const text of result.skipped) console.log(`    - ${text}`);
+    }
+    if (result.unknown.length > 0) {
+      console.log("  Unknown fields (left empty, review them yourself):");
+      for (const text of result.unknown) console.log(`    ? ${text}`);
+    }
+    if (result.submitControls.length > 0) {
+      console.log("  Submit controls (never clicked):");
+      for (const text of result.submitControls) console.log(`    - ${text}`);
+    }
+    console.log(`  Review the screenshot: ${result.screenshotPath}`);
+    console.log("  The form was NOT submitted — review it and submit yourself.");
+  });
 }
 
 async function cmdAnswers(flags: Flags): Promise<void> {

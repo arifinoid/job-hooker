@@ -315,3 +315,70 @@ export interface SourceHealth {
   runs7d: number
   failures7d: number
 }
+// Apply runner (JH-052)
+export interface BulkApplyRequest {
+  /** Explicit posting ids. Wins over `top`. */
+  jobIds?: string[]
+  /** Take the top N postings of the shortlist (ordered by match score). */
+  top?: number
+  query?: string
+  /** Hard cap on how many postings are recorded. */
+  limit?: number
+  channel?: 'url' | 'email' | 'manual'
+}
+
+export interface BulkApplyItem {
+  jobId: string
+  applicationId: string | null
+  title: string | null
+  company: string | null
+  jobUrl: string | null
+  status: 'created' | 'existing' | 'failed'
+  cvVariantId: string | null
+  matchScore: number | null
+  reason: string | null
+}
+
+export interface BulkApplyResponse {
+  requested: number
+  attempted: number
+  dropped: number
+  created: number
+  existing: number
+  failed: number
+  warnings: string[]
+  items: BulkApplyItem[]
+}
+
+export interface PrepareApplicationRequest {
+  jobId?: string
+  applicationId?: string
+  dryRun?: boolean
+}
+
+export interface PrepareApplicationResponse {
+  status: 'prepared' | 'blocked' | 'unavailable' | 'failed'
+  applicationId: string | null
+  jobId: string | null
+  title: string | null
+  company: string | null
+  formUrl: string | null
+  summary: string
+  filled: string[]
+  skipped: string[]
+  unknown: string[]
+  submitControls: string[]
+  screenshotPath: string | null
+  hasScreenshot: boolean
+  stoppedAtReview: true
+  reason: string | null
+}
+
+export interface ApplyReview {
+  applicationId: string
+  preparedAt: string
+  formUrl: string
+  status: string
+  report: Record<string, unknown>
+  hasScreenshot: boolean
+}

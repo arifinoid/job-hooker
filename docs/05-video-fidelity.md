@@ -91,10 +91,10 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 | 5 | **Agent mode** | ⚠️ | **Tidak diimplementasikan, dan itu keputusan sadar.** Nol LLM di jalur ingest: `grep -rn "agent" packages apps` → nihil (kecuali `User-Agent`). Ingest = 14 connector HTTP deterministik + semaphore (`packages/pipeline/src/index.ts`) + BullMQ. Claude/agent digantikan pipeline + queue |
 | 6 | Match score | ✅ | `packages/matching/src/score.ts` — `MATCH_MODEL = "deterministic-v1"`, `MATCH_WEIGHTS = {skill .55, seniority .2, location .15, recency .1}`, subscore + `reasons[]`; persist ke tabel `match` (`0001_core.sql:107`); tampil di web (`apps/web/src/pages/jobs.tsx:288`) |
 | 7 | CV yang sudah disesuaikan | ✅✅ | `packages/tailor/src/index.ts` + `verify.ts` — `selectFacts()` deterministik → tulis ulang LLM opsional (opt-in) → **verifier binding**: seluruh hasil LLM dibuang kalau ada angka/entitas fabrikasi/eskalasi seniority (`MAX_LLM_ATTEMPTS = 3`, lalu fallback deterministik). Persist ke `cv_variant` (`0001_core.sql:121`) + `fact_map`/`diff_summary`/`violation_log` |
-| 8 | **Apply ke match tertinggi** | ⚠️ | Web: `handleApply()` (`apps/web/src/pages/jobs.tsx:122`) = `window.open(url)` + tulis baris `application`. CLI `cli apply` = tulis baris DB. **Autofill asli ada** (`packages/autofill`, Playwright) tapi **CLI-only** (`cli autofill <url>`, `apps/cli/src/index.ts:1156`), **tidak pernah submit** (`stoppedAtReview: true`, marker `window.__jh_autofill_submitted`), allowlist host hanya `greenhouse.io`, `lever.co`, `ashbyhq.com` (`packages/autofill/src/safety.ts`). Lanjut: **JH-052** |
+| 8 | **Apply ke match tertinggi** | ✅ | **Runner semi-auto** (`packages/apply`, JH-052): `cli apply --top=<n>` / `POST /api/apply/bulk` menulis N baris `application` untuk shortlist teratas (status `found`, tanpa membuka browser); `cli autofill --job=<id>` / `POST /api/apply/prepare` mengisi form ATS dari baris application + `answers` lalu **berhenti di review** (`stoppedAtReview: true`, marker `window.__jh_autofill_submitted`, submit control tidak pernah diklik — dibuktikan test statis `packages/apply/src/safety.test.ts`). Web: tombol "Apply" membuka **halaman review** `/apply/review/:id` (filled / left empty / unknown / submit controls + screenshot), bukan link mentah. Allowlist host masih `greenhouse.io`, `lever.co`, `ashbyhq.com` (`packages/autofill/src/safety.ts`) — host lain diblokir (`blocked`). |
 | 8b | Sesuaikan tiap aplikasi ke JD | ⚠️ | CV: ✅ satu `cv_variant` per lowongan. **Jawaban form: ✗ global** — `user_settings.answers` jsonb (`0004_answers.sql`) dipakai untuk semua lowongan, tidak per-JD |
 | 9 | Tracking | ✅ | `application` + `outcome_event` (`0001_core.sql:134,150`); status `found→shortlisted→tailored→applied→replied→interview→offer→rejected\|ghosted`; follow-up H+7 (`getStaleApplications(days=7)`); UI `apps/web/src/pages/applications.tsx` |
-| 10 | Skala 100 sekaligus | ⚠️ | Bulk ingest ✅ (`cli ingest --limit=200 --concurrency=5`), bulk enrich ✅ (`cli enrich`), bulk tailor ✅ (`cli tailor --top=20` / `--job-ids=...`, `POST /api/tailor/bulk` — JH-050), queue ✅ (`QUEUE_NAMES = ["ingest","enrich","tailor","healthcheck"]`, `packages/queue/src/index.ts:10`). **Tidak ada bulk apply (JH-052), tidak ada pipeline 100 end-to-end** |
+| 10 | Skala 100 sekaligus | ⚠️ | Bulk ingest ✅ (`cli ingest --limit=200 --concurrency=5`), bulk enrich ✅ (`cli enrich`), bulk tailor ✅ (`cli tailor --top=20` / `--job-ids=...`, `POST /api/tailor/bulk` — JH-050), bulk apply ✅ (`cli apply --top=20` / `--job-ids=...`, `POST /api/apply/bulk` — JH-052, catat lamaran tanpa submit), queue ✅ (`QUEUE_NAMES = ["ingest","enrich","tailor","healthcheck"]`, `packages/queue/src/index.ts:10`). **Belum ada pipeline 100 end-to-end**: auto-submit memang tidak akan pernah ada (semi-auto by design), jadi 100 lamaran = 100 baris + 100 form yang perlu dikirim manual |
 
 > **Perkembangan 2026-10-22 (JH-049 `DONE`):** shortlist sekarang **diurutkan by
 > match score**, bukan by search rank — "top matches" akhirnya ada. Kandidat
@@ -107,8 +107,16 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 > `POST /api/tailor/bulk` menghasilkan N `cv_variant` untuk N lowongan, dengan
 > laporan per lowongan (status + variant id + coverage + alasan gagal).
 > Kegagalan satu lowongan tidak membatalkan yang lain; batas keras 100/run.
+>
+> **Perkembangan 2026-10-22 (JH-052 `DONE`):** bulk apply runner ada, dipisah
+> jadi dua tanggung jawab: **catat** (`applyMany` — N baris `application`,
+> idempoten, tanpa browser) dan **siapkan** (`prepareApplication` — isi form
+> ATS, simpan screenshot, **berhenti di review**). CLI + API + web wiring
+> (`/apply/review/:id`). Tidak ada auto-submit, tidak ada bypass MFA, dan
+> status `application` tidak pernah dirophekan jadi `applied` hanya karena
+> formnya sudah terisi.
 
-**Skor keseluruhan: 7 dari 9 langkah inti terpasang, 2 parsial, 1 hilang.**
+**Skor keseluruhan: 8 dari 9 langkah inti terpasang, 1 parsial, 1 hilang.**
 
 ---
 
@@ -158,9 +166,9 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 |---|---|---|---|---|
 | ~~P1~~ ✅ | ~~**Shortlist diurutkan by search rank, bukan by match score**~~ | Literal "apply ke match tertinggi" tidak ada; user harus scan manual | `packages/matching/src/index.ts` (`shortlistForCv`) + `GET /api/jobs/shortlist` | **JH-049** `DONE` |
 | ~~P1~~ ✅ | ~~**Bulk tailor tidak ada**~~ | PRD §4 langkah 4 ("pilih 20 → tailor semua") sekarang punya CLI + API + tombol web | `packages/pipeline/src/bulk-tailor.ts`, `POST /api/tailor/bulk` | **JH-050** `DONE` |
-| P1 | **Bulk apply tidak ada** | Janji "apply ke 100 lowongan sekaligus" belum terpenuhi | `packages/autofill`, `apps/web/src/pages/jobs.tsx` | JH-052 |
+| ~~P1~~ ✅ | ~~**Bulk apply tidak ada**~~ | Janji "apply ke 100 lowongan sekaligus" sekarang ada sebagai runner semi-auto: N lamaran tercatat, N form disiapkan, **tetap human-in-the-loop** | `packages/apply` (`bulk-apply.ts`, `prepare.ts`), `POST /api/apply/bulk`, `POST /api/apply/prepare` | **JH-052** `DONE` |
 | P2 | **Connector Indeed hilang** | Salah satu dua sumber yang disebut video; probe sudah membuktikan bisa | `packages/connectors/src/indeed.ts` (baru) + registry | JH-051 |
-| P2 | **Autofill tidak ter-wire ke web & API** | Tombol "Apply" cuma ngelink; filler beneran cuma CLI | `apps/web/src/pages/jobs.tsx`, route baru, `packages/autofill` | JH-052 (runner + wiring) |
+| ~~P2~~ ✅ | ~~**Autofill tidak ter-wire ke web & API**~~ | Tombol "Apply" sekarang menyiapkan form dan membuka halaman review; CLI dan API punya jalur yang sama | `apps/web/src/pages/apply-review.tsx`, `apps/web/src/pages/jobs.tsx`, `POST /api/apply/prepare` | **JH-052** `DONE` |
 | P2 | **Tidak ada feedback loop ke scoring** | `match.feedback` cuma label; `MATCH_WEIGHTS` hardcoded; `outcome_event` tidak pernah dibaca untuk kalibrasi → target G7 (callback rate) mustahil diukur | `packages/matching/src/score.ts`, `packages/db/src/match.ts` | JH-053 |
 | P3 | **Tidak ada viewer tailored CV di web** | User cuma dapat tombol download; isi CV tidak pernah ditampilkan/dibandingkan | `apps/web/src/pages/jobs.tsx` + `GET /api/variants/:id` | JH-050 (ikut) |
 | P3 | **Tidak ada halaman shortlist khusus** | Shortlist = list yang sama dengan `/jobs` | `apps/web/src/pages/` | JH-050 (ikut) |
@@ -185,8 +193,8 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 - [ ] Tailoring menghasilkan `cv_variant` per lowongan, dengan `fact_map` + `diff_summary`
 - [ ] **Uji negatif fabrikasi tetap lulus** (fixture tanpa "Kubernetes" + JD yang minta Kubernetes → output tidak boleh memuat "Kubernetes")
 - [x] **Ada bulk tailor** (N lowongan → N variant dalam satu perintah/API) — ✅ JH-050 (2026-10-22)
-- [ ] **Ada bulk apply runner** dengan batas + review gate, tidak auto-submit — JH-052
-- [ ] Autofill jalan dari UI **dan** API, berhenti di halaman review, `stoppedAtReview: true` — JH-052
+- [x] **Ada bulk apply runner** dengan batas + review gate, tidak auto-submit — ✅ JH-052 (2026-10-22, `packages/apply`)
+- [x] Autofill jalan dari UI **dan** API, berhenti di halaman review, `stoppedAtReview: true` — ✅ JH-052 (2026-10-22, `POST /api/apply/prepare` + `/apply/review/:id`)
 - [ ] Host autofill allowlist ≥ yang dipakai user (tambah Workday/Indeed/LinkedIn bila perlu)
 - [ ] Form answer bisa per-lowongan (per-JD), bukan cuma global
 - [ ] Tracking: status lengkap + follow-up H+7 + outcome event
@@ -197,7 +205,7 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 
 - [ ] PII terenkripsi at-rest, key dari file (0600, gitignored), bukan env
 - [ ] LLM butuh opt-in eksplisit per pengguna
-- [ ] Tidak ada auto-submit di mana pun (grep `submit` di `packages/autofill`)
+- [x] Tidak ada auto-submit di mana pun — ✅ JH-052: test statis `packages/apply/src/safety.test.ts` memindai `packages/autofill/src` + `packages/apply/src` untuk `.click(`/`.submit(`/`requestSubmit(`/`.press(`
 - [ ] Retention policy + DPA (JH-048) **selaras** dengan skema multi-user yang sudah benar
 
 **Dokumen**
