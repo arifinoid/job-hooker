@@ -19,6 +19,8 @@ import {
 import { embed, embedConfigFromEnv } from "@jh/llm";
 import { scoreMatch, type MatchJobInput, type MatchScoreResult } from "./score.ts";
 
+export * from "./insights.ts";
+
 export interface SearchResult {
   jobId: string;
   title: string;

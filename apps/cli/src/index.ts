@@ -163,6 +163,10 @@ const USAGE = `Job Hooker CLI
         --candidates=<n>        Candidates to score before picking the best (default 3x limit)
   dismiss <job>               Mark a match dismissed (hidden from the shortlist)
   save <job>                  Mark a match saved
+  match insights              Callback rate + outcome stats per bucket (skill, seniority, location)
+        --since=<date>        Only applications updated on/after this date (YYYY-MM-DD)
+        --min-samples=<n>     Answered applications a weight proposal needs (default 10)
+        --json                Print the raw insights as JSON
   apply <job>                 Create or record an application for a posting
         --variant=<uuid>        cv_variant used
         --channel=url|email     Application channel
@@ -777,6 +781,94 @@ async function cmdShortlist(flags: Flags, positional: string[]): Promise<void> {
       for (const reason of match.reasons.slice(0, 3)) console.log(`    - ${reason}`);
     }
   });
+}
+
+function formatRate(rate: number | null): string {
+  return rate === null ? "-" : `${(rate * 100).toFixed(1)}%`;
+}
+
+function formatScore(score: number | null): string {
+  return score === null ? "-" : score.toFixed(1);
+}
+
+function printBucketTable(title: string, buckets: { key: string; applications: number; responded: number; terminal: number; responseRate: number | null; avgScore: number | null }[]): void {
+  if (buckets.length === 0) return;
+  console.log(`\n${title}:`);
+  const keyWidth = Math.min(28, Math.max(...buckets.map((b) => b.key.length)));
+  for (const bucket of buckets) {
+    const key = bucket.key.length > keyWidth ? `${bucket.key.slice(0, keyWidth - 1)}…` : bucket.key;
+    const apps = `${bucket.applications} app${bucket.applications === 1 ? "" : "s"}`;
+    console.log(
+      `  ${key.padEnd(keyWidth)}  ${apps.padStart(4)}` +
+        ` · ${String(bucket.responded).padStart(2)} answered` +
+        ` · ${formatRate(bucket.responseRate).padStart(6)}` +
+        ` · avg ${formatScore(bucket.avgScore)}`,
+    );
+  }
+}
+
+async function cmdMatchInsights(flags: Flags): Promise<void> {
+  const since = typeof flags.since === "string" ? flags.since : undefined;
+  const minSamples = typeof flags["min-samples"] === "string" ? Number(flags["min-samples"]) : undefined;
+
+  await withDb(async (sql) => {
+    const { ensureDefaultUser } = await import("@jh/db");
+    const userId = await ensureDefaultUser(sql);
+    const { matchingInsights } = await import("@jh/matching");
+    const insights = await matchingInsights(sql, { userId, since, minSamples });
+
+    if (flags.json) {
+      console.log(JSON.stringify(insights, null, 2));
+      return;
+    }
+
+    const totals = insights.totals;
+    console.log(`Matching insights${since ? ` (since ${since})` : ""}`);
+    console.log(
+      `  Applications  : ${totals.applications} (${totals.responded} answered, ` +
+        `${totals.rejected} refused, ${totals.ghosted} ignored, ${totals.pending} pending)`,
+    );
+    console.log(
+      `  Callback rate : ${formatRate(totals.callbackRate)}` +
+        (totals.terminal > 0 ? ` (${totals.responded} of ${totals.terminal} answered)` : " (no answered application yet)"),
+    );
+    console.log(
+      `  Match score   : avg ${formatScore(totals.avgScore)}` +
+        ` (answered ${formatScore(totals.avgScoreResponded)}, refused ${formatScore(totals.avgScoreRejected)})`,
+    );
+
+    printBucketTable("By skill", insights.bySkill);
+    printBucketTable("By seniority", insights.bySeniority);
+    printBucketTable("By location", insights.byLocation);
+    printBucketTable("By score band", insights.byScoreBand);
+    printBucketTable("By channel", insights.byChannel);
+
+    console.log("\nWeight proposal (advisory — the scoring weights were NOT changed):");
+    if (insights.weights.proposed) {
+      for (const component of Object.keys(insights.weights.proposed) as (keyof typeof insights.weights.proposed)[]) {
+        const from = insights.weights.current[component];
+        const to = insights.weights.proposed[component];
+        console.log(`  ${component.padEnd(10)} ${from} -> ${to}`);
+      }
+      for (const line of insights.weights.rationale) console.log(`  · ${line}`);
+    } else {
+      console.log(`  ${insights.weights.note}`);
+    }
+
+    if (insights.notes.length > 0) {
+      console.log("\nNotes:");
+      for (const note of insights.notes) console.log(`  - ${note}`);
+    }
+  });
+}
+
+async function cmdMatch(flags: Flags, positional: string[]): Promise<void> {
+  const sub = positional[0] ?? "";
+  if (sub !== "insights") {
+    console.error("Usage: bun run cli match insights");
+    process.exit(1);
+  }
+  await cmdMatchInsights(flags);
 }
 
 async function cmdList(flags: Flags): Promise<void> {
@@ -1541,6 +1633,7 @@ try {
     case "render": await cmdRender(flags, positional); break;
     case "search": await cmdSearch(flags, positional); break;
     case "shortlist": await cmdShortlist(flags, positional); break;
+    case "match": await cmdMatch(flags, positional); break;
     case "dismiss": await cmdFeedback(flags, positional, "dismissed"); break;
     case "save": await cmdFeedback(flags, positional, "saved"); break;
     case "apply": await cmdApply(flags, positional); break;

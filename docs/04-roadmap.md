@@ -88,7 +88,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `DONE` | JH-049, JH-014 |
 | JH-051 | Connector Indeed | P2 | `DONE` | JH-001 |
 | JH-052 | Bulk apply runner (semi-auto + review gate) | P2 | `DONE` | JH-050, JH-031 |
-| JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `TODO` | JH-012, JH-052 |
+| JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `DONE` | JH-012, JH-052 |
 
 ---
 
@@ -1248,24 +1248,54 @@ tapi **CLI-only**, tidak pernah submit, dan host-nya cuma greenhouse/lever/ashby
 
 ### JH-053 — Feedback loop: outcome → kalibrasi skor
 
-**Status:** `TODO` · **Prioritas:** P2 · **Depends on:** JH-012, JH-052
+**Status:** `DONE` · **Prioritas:** P2 · **Depends on:** JH-012, JH-052
 
 **Masalah:** `match.feedback` cuma label; `MATCH_WEIGHTS` konstanta hardcoded;
 **tidak ada yang membaca `outcome_event`**. Target G7 (callback rate) di PRD
 jadi mustahil diukur, dan skor tidak pernah membaik dari pengalaman.
 
-**Scope:**
-- Hitung statistik outcome per bucket skill/seniority/location (mis. skill
-  "Kubernetes" yang sering ditolak).
+**Scope (as-built):**
+- Statistik outcome per bucket: skill (dari `job_keyword`), seniority, location,
+  score band, dan channel — plus callback rate keseluruhan.
 - Expose lewat `GET /api/matching/insights` + `cli match insights`.
 - Scoring tetap deterministik: bobot hanya boleh berubah lewat konfigurasi
   eksplisit, bukan diam-diam menggeser hasil.
 - Baseline callback rate (PRD §7) dihitung dari data yang sudah ada.
 
+**Implementasi:**
+- `packages/db/src/insights.ts` — `listApplicationOutcomes()` (application +
+  match score + **seluruh** `outcome_event`) dan `listJobKeywords()`.
+- `packages/matching/src/insights.ts` — `classifyOutcome()`
+  (responded/rejected/ghosted/pending), `buildBuckets()`, `proposeWeights()`,
+  `computeInsights()`, `matchingInsights()`.
+- **Aturan denominator:** hanya lamaran yang **sudah dijawab** (replied /
+  interview / offer / rejected / ghosted) yang masuk denominator callback rate.
+  Yang masih `pending` dilaporkan terpisah — kalau ikut dihitung, setiap
+  lamaran yang masih berjalan hanya akan membuat rate terlihat lebih buruk.
+- **Event menang atas status:** lamaran yang dibalas lalu ditolak tetap
+  dihitung "dijawab" — yang diukur adalah callback-nya, bukan hasil akhirnya.
+- Rekomendasi bobot: komponen yang memisahkan lamaran terjawab dari yang
+  ditolak mendapat bobot lebih besar, lalu dinormalisasi supaya totalnya
+  tetap 1. Butuh ≥ 10 lamaran terjawab; di bawah itu insights bilang
+  "not enough data" dan mempertahankan bobot lama.
+- API: `GET /api/matching/insights?since=&minSamples=&topBuckets=`.
+- CLI: `cli match insights` (+ `--json`).
+
 **Acceptance:**
-- [ ] Insight terhitung dari `outcome_event` dan bisa dibaca.
-- [ ] Bobot skor tidak berubah tanpa persetujuan eksplisit.
-- [ ] Baseline callback rate terukur dan tercatat di docs.
+- [x] Insight terhitung dari `outcome_event` dan bisa dibaca. (unit test 14 +
+  DB test 3, endpoint API, CLI)
+- [x] Bobot skor tidak berubah tanpa persetujuan eksplisit. `proposeWeights()`
+  selalu mengembalikan `applied: false`; ada test yang mengunci `MATCH_WEIGHTS`
+  dan test yang memastikan skor tetap identik setelah insights dihitung.
+- [x] Baseline callback rate terukur dan tercatat di docs → `docs/01-prd.md` §7.
+
+**Catatan jujur:**
+- Baseline di environment dev **0 lamaran** (DB lokal sengaja bersih), jadi
+  angkanya belum bisa dihitung: metriknya sudah terpasang dan teruji dengan
+  data fixture, tapi angka yang publish butuh data nyata (PRD §7 menyebut ~50
+  lamaran).
+- Tidak ada halaman web untuk insights — scope task ini API + CLI. Halaman
+  webnya bisa menyusul.
 
 ---
 

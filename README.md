@@ -289,6 +289,28 @@ bun run cli outcome <job_id|title> <kind>
 # kind: applied|replied|interview|offer|rejected|ghosted
 ```
 
+### Matching Insights (Feedback Loop)
+```bash
+# What the applications say about the matching: the callback rate and the
+# buckets behind it (skill, seniority, location, score band, channel).
+bun run cli match insights [--since=2026-10-01] [--min-samples=10] [--json]
+```
+
+```bash
+curl "localhost:3000/api/matching/insights?since=2026-10-01&minSamples=10"
+```
+
+The **callback rate** counts the applications that got an answer: a reply, an
+interview or an offer. An application that is still waiting is *not* counted
+as a refusal — it would make the rate look worse with every application that
+is still in flight.
+
+The insights also suggest new scoring weights (the component that separates
+answered from refused applications gets more weight). The suggestion is
+**advisory**: `MATCH_WEIGHTS` is a code constant and the insights never change
+it. Applying a suggestion means editing the constant yourself — an explicit
+decision, never a silent one.
+
 ### Connector Health
 ```bash
 bun run cli sources
@@ -624,7 +646,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **277 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply); **224 pass / 84 skip** without it.
+Current: **298 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply); **238 pass / 95 skip** without it.
 
 ---
 

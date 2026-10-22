@@ -18,6 +18,7 @@ import {
   bulkApplyUseCase,
   prepareApplicationUseCase,
   getApplyReviewUseCase,
+  matchingInsightsUseCase,
   getApplicationUseCase,
   listApplicationsUseCase,
   getStaleApplicationsUseCase,
@@ -70,6 +71,16 @@ const searchSchema = z.object({
 /** The shortlist ranks by match score, so it can score a wider candidate pool. */
 const shortlistSchema = searchSchema.extend({
   candidates: z.coerce.number().int().positive().max(300).optional(),
+});
+
+/** The insights read the tracking data; the filters stay optional. */
+const insightsSchema = z.object({
+  since: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}/, "since must be a date (YYYY-MM-DD)")
+    .optional(),
+  minSamples: z.coerce.number().int().positive().max(1000).optional(),
+  topBuckets: z.coerce.number().int().positive().max(100).optional(),
 });
 
 const tailorSchema = z.object({
@@ -459,6 +470,23 @@ app.get("/api/jobs/shortlist", async (c) => {
       return c.json({ error: "No master CV found" }, 422);
     }
     throw err;
+  }
+});
+
+// Matching insights: the callback rate and the buckets behind it
+app.get("/api/matching/insights", async (c) => {
+  const query = insightsSchema.parse(c.req.query());
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const insights = await matchingInsightsUseCase(sql, userId, {
+      since: query.since,
+      minSamples: query.minSamples,
+      topBuckets: query.topBuckets,
+    });
+    return c.json({ data: insights });
+  } finally {
+    // sql is singleton, don't close
   }
 });
 

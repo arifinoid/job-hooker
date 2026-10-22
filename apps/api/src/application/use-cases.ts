@@ -11,6 +11,7 @@ import {
 } from "@jh/pipeline";
 import {
   ensureMatchForJob,
+  matchingInsights,
   scoreMatchForJob,
   searchJobs,
   setMatchFeedback,
@@ -79,6 +80,8 @@ import type {
   CvUploadOutput,
   MasterCvDetailOutput,
   MasterCvVersionOutput,
+  MatchingInsightsInput,
+  MatchingInsightsOutput,
 } from "../domain/types";
 
 /** Search jobs via FTS */
@@ -798,5 +801,36 @@ export async function parseCvUploadUseCase(
     skills: parsed.masterCv.skills.length,
     facts: saved.factsCount,
     warnings: parsed.warnings,
+  };
+}
+
+/**
+ * Matching insights: what the applications say about the matching.
+ *
+ * The numbers come from the applications and their outcome events. The
+ * suggested weights are advisory — nothing here changes the scoring.
+ */
+export async function matchingInsightsUseCase(
+  sql: Sql,
+  userId: string,
+  input: MatchingInsightsInput = {},
+): Promise<MatchingInsightsOutput> {
+  const insights = await matchingInsights(sql, {
+    userId,
+    since: input.since,
+    minSamples: input.minSamples,
+    topBuckets: input.topBuckets,
+  });
+  return {
+    generatedAt: insights.generatedAt,
+    since: insights.since,
+    totals: insights.totals,
+    bySkill: insights.bySkill,
+    bySeniority: insights.bySeniority,
+    byLocation: insights.byLocation,
+    byScoreBand: insights.byScoreBand,
+    byChannel: insights.byChannel,
+    weights: insights.weights,
+    notes: insights.notes,
   };
 }
