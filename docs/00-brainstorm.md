@@ -5,7 +5,9 @@
 
 ## 0. Konteks & Batasan Awal
 
-- Referensi awal: YouTube Short (pakai Claude). **Isi video belum berhasil diambil** (yt-dlp gagal, browser daemon down) → tidak ada klaim soal isi video di dokumen ini.
+- Referensi awal: YouTube Short (pakai Claude) — *"Claude Bisa Bantu Lu Apply ke 100 Lowongan Sekaligus"* (Garry Audie, 45 dtk, <https://www.youtube.com/shorts/myNbVCEGfrE>).
+  - **Koreksi 2026-10-22:** waktu dokumen ini ditulis, isi video **belum berhasil diambil** (yt-dlp gagal, browser daemon down), sehingga keputusan produk di bawah dibuat dari **asumsi** pola produk, bukan dari isi video. Isi videonya (deskripsi resmi) sekarang sudah diketahui dan **tebakan awal itu ~90% benar** — 9 langkah video cocok dengan garis besar produk ini. Yang berbeda: sumber yang disebut video (LinkedIn + Indeed) dan proposisi "agent mode", yang tidak diadopsi (penggantinya: pipeline deterministik + BullMQ).
+  - **Peta kesesuaian lengkap + checklist verifikasi akhir ada di [`05-video-fidelity.md`](05-video-fidelity.md).** Dokumen itu yang dipakai untuk lookup ulang setelah semua fitur selesai.
 - Asumsi pola produk yang dituju: `CV → analisa → cari lowongan cocok → tailor CV → apply → tracking`.
 - Repo masih kosong. Belum ada keputusan stack. Keputusan yang dibutuhkan ada di §13.
 
