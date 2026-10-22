@@ -37,7 +37,9 @@
       "@jh/tailor": ["packages/tailor/src/index.ts"],
       "@jh/tailor/*": ["packages/tailor/src/*"],
       "@jh/queue": ["packages/queue/src/index.ts"],
-      "@jh/queue/*": ["packages/queue/src/*"]
+      "@jh/queue/*": ["packages/queue/src/*"],
+      "@jh/monitoring": ["packages/monitoring/src/index.ts"],
+      "@jh/monitoring/*": ["packages/monitoring/src/*"]
     }
   },
   "include": ["packages/**/*.ts", "apps/api/**/*.ts", "apps/cli/**/*.ts", "apps/worker/**/*.ts", "scripts/**/*.ts"],

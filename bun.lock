@@ -21,6 +21,7 @@
         "@jh/db": "workspace:*",
         "@jh/llm": "workspace:*",
         "@jh/matching": "workspace:*",
+        "@jh/monitoring": "workspace:*",
         "@jh/pii": "workspace:*",
         "@jh/pipeline": "workspace:*",
         "@jh/queue": "workspace:*",
@@ -100,6 +101,7 @@
         "@jh/core": "workspace:*",
         "@jh/db": "workspace:*",
         "@jh/llm": "workspace:*",
+        "@jh/monitoring": "workspace:*",
         "@jh/pipeline": "workspace:*",
         "@jh/queue": "workspace:*",
         "@jh/tailor": "workspace:*",
@@ -208,6 +210,17 @@
       },
       "devDependencies": {
         "@jh/tailor": "workspace:*",
+        "@types/bun": "^1.1.0",
+        "typescript": "^5.6.0",
+      },
+    },
+    "packages/monitoring": {
+      "name": "@jh/monitoring",
+      "version": "0.1.0",
+      "dependencies": {
+        "@jh/db": "workspace:*",
+      },
+      "devDependencies": {
         "@types/bun": "^1.1.0",
         "typescript": "^5.6.0",
       },
@@ -408,6 +421,8 @@
     "@jh/llm": ["@jh/llm@workspace:packages/llm"],
 
     "@jh/matching": ["@jh/matching@workspace:packages/matching"],
+
+    "@jh/monitoring": ["@jh/monitoring@workspace:packages/monitoring"],
 
     "@jh/pii": ["@jh/pii@workspace:packages/pii"],
 

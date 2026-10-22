@@ -76,7 +76,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-032 | `answers.json` + editor jawaban form | P3 | `DONE` | JH-031 |
 | JH-033 | Safety test autofill (review-only, no submit) | P3 | `DONE` | JH-031 |
 | JH-040 | Eval set + harness regresi kualitas match | P3 | `DONE` | JH-010, JH-012 |
-| JH-041 | Monitoring: dashboard + alert rules | P3 | `TODO` | JH-003 |
+| JH-041 | Monitoring: dashboard + alert rules | P3 | `DONE` | JH-003 |
 | JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `DONE` | JH-026 |
 | JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `DONE` | JH-043 |
@@ -872,7 +872,7 @@ autofill dimulai.
 
 ### JH-041 — Monitoring: dashboard + alert rules
 
-**Status:** `TODO`
+**Status:** `DONE` (2026-10-22 — `packages/monitoring` + compose profile `monitoring`)
 
 **Masalah:** Prometheus `/metrics` dan webhook Slack sudah ada, tetapi belum ada
 scrape config, dashboard, atau alert rules.
@@ -884,9 +884,26 @@ scrape config, dashboard, atau alert rules.
 - Pastikan healthcheck terjadwal (lihat JH-003).
 
 **Acceptance:**
-- [ ] Metrics API ter-scrape.
-- [ ] Dashboard importable.
-- [ ] Alert rule teruji (minimal simulasi).
+- [x] Metrics API ter-scrape.
+- [x] Dashboard importable.
+- [x] Alert rule teruji (minimal simulasi).
+
+**Hasil (2026-10-22):**
+- `packages/monitoring`: aturan alert (murni, tanpa DB) + pengiriman ke webhook.
+  Webhook yang disimpan user (`user_settings.alert_webhook`) punya prioritas
+  atas `SLACK_WEBHOOK`/`GENERIC_WEBHOOK`; sebelumnya webhook yang disimpan itu
+  **tidak pernah dipakai** — alert lama hanya membaca dari environment.
+- Tabel `alert_state` (migrasi `0008`) supaya alert yang masih firing tidak
+  dikirim ulang tiap 15 menit; alert yang selesai dihapus, jadi kemunculan
+  berikutnya dikirim lagi.
+- `GET /api/alerts` menampilkan alert apa yang akan dikirim (tanpa mengirim).
+- Metrik baru: `jobhooker_connector_last_run_timestamp_seconds`,
+  `jobhooker_connector_failures_7d`, `jobhooker_queue_depth`,
+  `jobhooker_queue_failed`, `jobhooker_llm_cache_hits_total` /
+  `..._misses_total`.
+- Compose profile `monitoring`: Prometheus (2.55.1) + Grafana (11.3.1) dengan
+  dashboard yang di-provision, plus `docker/monitoring/alerts.yml`.
+- Worker `healthcheck` memakai `dispatchAlerts` + probe API (rule `api_down`).
 
 ---
 
@@ -1572,3 +1589,5 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-20 | JH-011 | `embed()` batch + cache, migrasi pgvector otomatis, `job_embedding` saat enrich, hybrid FTS+cosine dengan fallback; config Nemotron free + toggle embedding; kredensial embedding terpisah untuk Jina 768-dim | migrasi `0002` applied; mock embed 768-dim; 79 tests pass |
 | 2026-10-21 | JH-012 | Skor match deterministik (skill/seniority/location/recency), UPSERT `match`, shortlist exclude dismissed, endpoint feedback, CLI dismiss/save, apply isi `match_id`, badge + tombol save/dismiss di Jobs | API smoke; browser smoke (badge Match 66, save state, dismiss hilang); 89 tests pass; PR #22 |
 | 2026-10-21 | JH-040 | Eval offline 5 role + 20 JD: precision@10, coverage calibration, violations, fabrication guard, durasi; threshold regresi + artifact CI | baseline precision@10 60%, coverage 100%, 0 violations; `bun run eval` PASS; PR #23 |
+| 2026-10-22 | — | PR #46: `PUT /api/answers` jadi partial update (field yang tidak disebut tidak direset, key asing → 400); webhook cuma dihapus kalau `clearAlertWebhook: true`; favicon + 2 smoke test read-only | `bun test` 248 pass; `RUN_DB_TESTS=1` 16 pass; typecheck clean; PR #46 merged |
+| 2026-10-22 | JH-041 | `packages/monitoring` (aturan alert + kirim webhook), tabel `alert_state`, `GET /api/alerts`, metrik connector/antrean/cache LLM, compose profile `monitoring` (Prometheus + Grafana) | 12 test monitoring pass; Prometheus scrape `up=1`; dashboard ter-provision di Grafana |

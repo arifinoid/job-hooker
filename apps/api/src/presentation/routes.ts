@@ -4,7 +4,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
-import client, { Registry, collectDefaultMetrics, Counter, Histogram } from "prom-client";
+import client, { Registry, collectDefaultMetrics, Counter, Gauge, Histogram } from "prom-client";
 import { getSql } from "../infrastructure/db";
 import {
   searchJobsUseCase,
@@ -39,11 +39,13 @@ import {
   CvParseError,
   MasterCvEditError,
 } from "../application/use-cases";
-import { ensureDefaultUser, getUserSettings, saveUserSettings } from "@jh/db";
+import { ensureDefaultUser, getUserSettings, saveUserSettings, sourceHealth } from "@jh/db";
 import { applyAnswersPatch, parseAnswers, parseAnswersPatch } from "@jh/tracking";
 import { TailorPreconditionError } from "@jh/pipeline";
 import { PiiKeyError } from "@jh/pii";
-import { enqueue, queueEnabled, queueStats } from "@jh/queue";
+import { enqueue, queueEnabled, queueStats, queueStatsDetailed, redisConfigured } from "@jh/queue";
+import { llmCacheStats } from "@jh/llm";
+import { evaluateAlerts } from "@jh/monitoring";
 import {
   clearSessionCookieHeader,
   readCookie,
@@ -358,6 +360,86 @@ app.use("*", async (c, next) => {
   const duration = (Date.now() - start) / 1000;
   httpRequestsTotal.inc({ method: c.req.method, path: c.req.path, status: String(c.res.status) });
   httpRequestDuration.observe({ method: c.req.method, path: c.req.path }, duration);
+});
+
+// The health of the connectors, read when Prometheus scrapes the metrics.
+const connectorLastRun = new Gauge({
+  name: "jobhooker_connector_last_run_timestamp_seconds",
+  help: "The moment of the last run of every connector",
+  labelNames: ["source"],
+  registers: [registry],
+  collect: async function (this: Gauge) {
+    const sql = getSql();
+    for (const health of await sourceHealth(sql)) {
+      this.set({ source: health.source }, Date.parse(health.lastRunAt) / 1000);
+    }
+  },
+});
+
+const connectorFailures = new Gauge({
+  name: "jobhooker_connector_failures_7d",
+  help: "The number of failed runs of every connector in the last seven days",
+  labelNames: ["source"],
+  registers: [registry],
+  collect: async function (this: Gauge) {
+    const sql = getSql();
+    for (const health of await sourceHealth(sql)) {
+      this.set({ source: health.source }, health.failures7d);
+    }
+  },
+});
+
+// The depth of the queues, read when Prometheus scrapes the metrics.
+const queueDepthGauge = new Gauge({
+  name: "jobhooker_queue_depth",
+  help: "The number of jobs that wait in every queue",
+  labelNames: ["queue"],
+  registers: [registry],
+  collect: async function (this: Gauge) {
+    if (!redisConfigured()) return;
+    try {
+      for (const [queue, detail] of Object.entries(await queueStatsDetailed())) {
+        this.set({ queue }, detail.depth);
+      }
+    } catch {
+      // Redis is not reachable: the gauge keeps the value of the last scrape.
+    }
+  },
+});
+
+const queueFailedGauge = new Gauge({
+  name: "jobhooker_queue_failed",
+  help: "The number of failed jobs in every queue",
+  labelNames: ["queue"],
+  registers: [registry],
+  collect: async function (this: Gauge) {
+    if (!redisConfigured()) return;
+    try {
+      for (const [queue, detail] of Object.entries(await queueStatsDetailed())) {
+        this.set({ queue }, detail.failed);
+      }
+    } catch {
+      // Redis is not reachable: the gauge keeps the value of the last scrape.
+    }
+  },
+});
+
+const llmCacheHits = new Gauge({
+  name: "jobhooker_llm_cache_hits_total",
+  help: "The number of answers the LLM cache gave",
+  registers: [registry],
+  collect: async function (this: Gauge) {
+    this.set(llmCacheStats.hits);
+  },
+});
+
+const llmCacheMisses = new Gauge({
+  name: "jobhooker_llm_cache_misses_total",
+  help: "The number of answers the LLM cache did not have",
+  registers: [registry],
+  collect: async function (this: Gauge) {
+    this.set(llmCacheStats.misses);
+  },
 });
 
 // Health
@@ -879,6 +961,30 @@ app.get("/api/sources/health", async (c) => {
     return c.json({ data: health });
   } finally {
   }
+});
+
+// The alerts of the current state. Sending them is the job of the worker, so
+// this endpoint only shows what would be sent.
+app.get("/api/alerts", async (c) => {
+  const sql = getSql();
+  const connectors = await sourceHealth(sql);
+  let queueDepth: Record<string, number> = {};
+  let queueFailed: Record<string, number> = {};
+  if (queueEnabled()) {
+    try {
+      const queues = await queueStatsDetailed();
+      queueDepth = Object.fromEntries(Object.entries(queues).map(([q, d]) => [q, d.depth]));
+      queueFailed = Object.fromEntries(Object.entries(queues).map(([q, d]) => [q, d.failed]));
+    } catch {
+      // Redis is not reachable: the queues are simply not part of the alerts.
+    }
+  }
+
+  const alerts = evaluateAlerts({ connectors, queueDepth, queueFailed, apiReachable: true });
+  const settings = await getUserSettings(sql, await ensureDefaultUser(sql));
+  const webhookConfigured =
+    settings.hasAlertWebhook || Boolean(process.env.SLACK_WEBHOOK || process.env.GENERIC_WEBHOOK);
+  return c.json({ data: { alerts, webhookConfigured } });
 });
 
 // Application stats

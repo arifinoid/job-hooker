@@ -12,6 +12,12 @@ import { decodePiiPayload, encodePiiPayload } from "@jh/db";
 /** JSONB params must go through `sql.json()` so they are not stored as a string. */
 type JsonValue = Parameters<Sql["json"]>[0];
 
+/**
+ * The cache hits and misses of this process. The API exposes them as metrics,
+ * so the dashboard can show how much the LLM cache actually saves.
+ */
+export const llmCacheStats = { hits: 0, misses: 0 };
+
 export interface LlmMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -215,6 +221,8 @@ export async function embed(texts: string[], deps: EmbedDeps = {}): Promise<Embe
   }
 
   const missingIndices = texts.map((_, i) => i).filter((i) => !cachedVectors.has(i));
+  llmCacheStats.hits += cachedVectors.size;
+  llmCacheStats.misses += missingIndices.length;
   if (missingIndices.length === 0) {
     return {
       ok: true,
@@ -341,10 +349,12 @@ export async function complete(request: LlmRequest, deps: LlmDeps = {}): Promise
       // The cached response contains CV text: it is stored encrypted.
       const decoded = (await decodePiiPayload(hit[0]!.response)) as { text?: string };
       if (typeof decoded.text === "string") {
+        llmCacheStats.hits += 1;
         return { ok: true, text: decoded.text, cached: true, model };
       }
     }
   }
+  llmCacheStats.misses += 1;
 
   if (!config.apiKey) {
     return {

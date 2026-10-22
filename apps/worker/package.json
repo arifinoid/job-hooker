@@ -8,6 +8,7 @@
     "@jh/core": "workspace:*",
     "@jh/db": "workspace:*",
     "@jh/llm": "workspace:*",
+    "@jh/monitoring": "workspace:*",
     "@jh/pipeline": "workspace:*",
     "@jh/queue": "workspace:*",
     "@jh/tailor": "workspace:*",

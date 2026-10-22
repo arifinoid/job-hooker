@@ -517,6 +517,18 @@ bun run smoke:browser --screenshot ./var/artifacts/browser-smoke.png
 docker compose exec api bun run smoke:browser
 ```
 
+### Monitoring
+```bash
+# Prometheus + Grafana. The profile is optional and not started by default.
+docker compose --profile monitoring up -d
+
+# Prometheus: http://localhost:9090   (the firing rules are on /alerts)
+# Grafana:   http://localhost:3001   (admin / admin)
+```
+The alerts are sent by the worker to the webhook of the user (Settings page)
+and fall back to `SLACK_WEBHOOK` or `GENERIC_WEBHOOK`. See
+[docs/07-monitoring.md](docs/07-monitoring.md).
+
 ---
 
 ## Architecture

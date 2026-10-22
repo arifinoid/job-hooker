@@ -33,6 +33,7 @@ COPY packages/db/package.json ./packages/db/
 COPY packages/fetcher/package.json ./packages/fetcher/
 COPY packages/llm/package.json ./packages/llm/
 COPY packages/matching/package.json ./packages/matching/
+COPY packages/monitoring/package.json ./packages/monitoring/
 COPY packages/pii/package.json ./packages/pii/
 COPY packages/pipeline/package.json ./packages/pipeline/
 COPY packages/queue/package.json ./packages/queue/
