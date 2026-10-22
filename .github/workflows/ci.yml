@@ -95,8 +95,10 @@ jobs:
           RUN_DB_TESTS=1
           bun test packages/db
           packages/matching/src/shortlist.test.ts
+          packages/pipeline/src/bulk-tailor.test.ts
           apps/api/src/presentation/cv-routes.test.ts
           apps/api/src/presentation/settings-routes.test.ts
+          apps/api/src/presentation/bulk-tailor-routes.test.ts
 
       - name: Verify database
         run: bun run cli stats

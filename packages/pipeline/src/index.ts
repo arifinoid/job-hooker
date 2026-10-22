@@ -149,4 +149,5 @@ export async function runIngest(
 }
 
 export * from "./tailor.ts";
+export * from "./bulk-tailor.ts";
 export * from "./enrich.ts";

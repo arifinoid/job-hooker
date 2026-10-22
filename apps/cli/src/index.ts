@@ -39,10 +39,10 @@ import {
   saveMasterCv,
   saveRolePlaybook,
 } from "@jh/db";
-import { TailorPreconditionError, tailorForJob } from "@jh/pipeline";
+import { TailorPreconditionError, tailorForJob, tailorMany } from "@jh/pipeline";
 import { parseAnswers } from "@jh/tracking";
 import { ALLOWED_HOSTS, buildFieldValues, fillApplicationForm } from "@jh/autofill";
-import { llmUseAllowed } from "@jh/llm";
+import { llmConfigForProvider, llmUseAllowed } from "@jh/llm";
 import {
   generateKey,
   generateKeyBytes,
@@ -95,6 +95,22 @@ function fmtNum(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+/** Read a numeric flag; undefined when the flag is absent, an error when it is not a number. */
+function intFlag(flags: Flags, key: string): number | undefined {
+  const raw = flags[key];
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string") {
+    console.error(`--${key} needs a number`);
+    process.exit(1);
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 1) {
+    console.error(`--${key} needs a positive number, got: ${raw}`);
+    process.exit(1);
+  }
+  return Math.floor(value);
+}
+
 async function withDb<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
   const sql = await connectDb();
   try {
@@ -128,6 +144,12 @@ const USAGE = `Job Hooker CLI
   cv activate <version|uuid>   Make an older version current
   cv gap <file> [--job=<n>]    Match a CV against a posting: gap report + lint
   tailor <job>                Tailor the CV to a posting → save cv_variant
+  tailor --top=<n>           Tailor the top <n> shortlist postings (by match score)
+  tailor --job-ids=a,b,c     Tailor an explicit list of postings
+        --max=<n>             Hard cap for a bulk run (max 100)
+        --query=<text>        Search query for the bulk shortlist selection
+        --force               Tailor again even if a variant already exists
+        --no-llm              Deterministic path only (no CV content is sent out)
   render <variant>            Render cv_variant → PDF/DOCX/TXT
         --format=pdf|docx|txt|all  Output format (default: all)
         --output=<dir>          Output directory (default: ./var/artifacts)
@@ -507,22 +529,32 @@ async function cmdCv(sub: string, flags: Flags, positional: string[]): Promise<v
 }
 
 async function cmdTailor(flags: Flags, positional: string[]): Promise<void> {
+  const jobIdsFlag = typeof flags["job-ids"] === "string" ? flags["job-ids"] : undefined;
+  if (jobIdsFlag !== undefined || flags.top !== undefined) {
+    await cmdTailorBulk(flags);
+    return;
+  }
+
   const jobRef = positional[0] ?? (typeof flags.job === "string" ? flags.job : undefined);
   if (!jobRef) {
     console.error("Specify a posting: bun run cli tailor <uuid|title fragment>");
+    console.error("Or tailor many at once: bun run cli tailor --top=20");
     process.exit(1);
   }
   const deterministicOnly = flags["no-llm"] === true || flags.deterministic === true;
 
   await withDb(async (sql) => {
     const userId = await ensureDefaultUser(sql);
+    // Sending CV content to the provider needs the explicit opt-in (NFR-5).
+    const settings = await getUserSettings(sql, userId);
+    const allowLlm = llmUseAllowed(settings.llmEnabled);
     let result;
     try {
       result = await tailorForJob(sql, {
         userId,
         jobRef,
-        deps: { sql },
-        deterministicOnly,
+        deps: { sql, config: llmConfigForProvider(settings.llm.provider, settings.llm.model) },
+        deterministicOnly: deterministicOnly || !allowLlm,
         maxBulletsPerRole: typeof flags.bullets === "string" ? Number(flags.bullets) : undefined,
       });
     } catch (err) {
@@ -563,6 +595,60 @@ async function cmdTailor(flags: Flags, positional: string[]): Promise<void> {
     for (const reason of scored.match.reasons) console.log(`  - ${reason}`);
 
     console.log(`\n✔ cv_variant saved: ${result.variantId}`);
+  });
+}
+
+async function cmdTailorBulk(flags: Flags): Promise<void> {
+  const jobIds = (typeof flags["job-ids"] === "string" ? flags["job-ids"] : "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const top = intFlag(flags, "top");
+  if (jobIds.length === 0 && top === undefined) {
+    console.error("Specify the postings to tailor: --top=<n> or --job-ids=a,b,c");
+    process.exit(1);
+  }
+  const max = intFlag(flags, "max");
+  const deterministicOnly = flags["no-llm"] === true || flags.deterministic === true;
+
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    const settings = await getUserSettings(sql, userId);
+    const allowLlm = llmUseAllowed(settings.llmEnabled);
+
+    const result = await tailorMany(sql, {
+      userId,
+      jobIds: jobIds.length > 0 ? jobIds : undefined,
+      top,
+      query: typeof flags.query === "string" ? flags.query : undefined,
+      limit: max,
+      deterministicOnly: deterministicOnly || !allowLlm,
+      maxBulletsPerRole: typeof flags.bullets === "string" ? Number(flags.bullets) : undefined,
+      force: flags.force === true,
+      deps: { sql, config: llmConfigForProvider(settings.llm.provider, settings.llm.model) },
+      onProgress: (done, total, item) => {
+        const mark = item.status === "ok" ? "✔" : item.status === "skipped" ? "•" : "✘";
+        const details = item.status === "ok"
+          ? `coverage ${Math.round((item.coverageScore ?? 0) * 100)}%` +
+            ` · match ${item.matchScore ?? "-"} · variant ${item.variantId?.slice(0, 8) ?? "-"}`
+          : item.reason ?? "-";
+        console.log(
+          `[${done}/${total}] ${mark} ${item.title}${item.company ? ` — ${item.company}` : ""} · ${details}`,
+        );
+      },
+    });
+
+    console.log(
+      `\n${result.attempted} attempted · ${result.succeeded} tailored · ` +
+      `${result.skipped} skipped · ${result.failed} failed` +
+      (result.dropped > 0 ? ` · ${result.dropped} not attempted (cap)` : ""),
+    );
+    if (result.failed > 0) {
+      for (const item of result.items.filter((i) => i.status === "failed")) {
+        console.log(`  ✘ ${item.title}: ${item.reason ?? "unknown error"}`);
+      }
+      process.exitCode = 1;
+    }
   });
 }
 

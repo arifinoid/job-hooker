@@ -79,6 +79,42 @@ export interface QueuedJob {
   jobId: string
 }
 
+export interface BulkTailorRequest {
+  /** Explicit posting ids. Wins over `top`. */
+  jobIds?: string[]
+  /** Take the top N postings of the shortlist (ordered by match score). */
+  top?: number
+  query?: string
+  /** Hard cap on how many postings are tailored. */
+  limit?: number
+  deterministicOnly?: boolean
+  maxBulletsPerRole?: number
+  /** Tailor again even when the posting already has a variant. */
+  force?: boolean
+}
+
+export interface BulkTailorItem {
+  jobId: string
+  title: string
+  company: string | null
+  status: 'ok' | 'skipped' | 'failed'
+  variantId: string | null
+  coverageScore: number | null
+  matchScore: number | null
+  violations: number
+  reason: string | null
+}
+
+export interface BulkTailorResponse {
+  requested: number
+  attempted: number
+  dropped: number
+  succeeded: number
+  skipped: number
+  failed: number
+  items: BulkTailorItem[]
+}
+
 export interface RenderRequest {
   variantId: string
   format: 'pdf' | 'docx' | 'txt' | 'all'

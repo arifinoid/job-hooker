@@ -219,6 +219,16 @@ bun run cli tailor <job_id|title_fragment> [options]
   --bullets=<n>              # Max bullets per role
 
 # Output: coverage score, buckets (covered/weak/missing), violations, cv_variant UUID
+
+# Bulk: many postings in one run (one cv_variant per posting)
+bun run cli tailor --top=20              # The 20 best shortlist matches
+bun run cli tailor --job-ids=<uuid,uuid> # An explicit list
+  --max=<n>                 # Hard cap for the run (max 100)
+  --query=<text>            # Search query for the shortlist selection
+  --force                   # Tailor again even if a variant already exists
+
+# Output: one line per posting (status, coverage, match, variant id) + a summary.
+# A posting that fails does not stop the others; the run exits 1 if any failed.
 ```
 
 ### Rendering
@@ -500,6 +510,12 @@ curl -X POST http://localhost:3000/api/tailor \
   -H "Authorization: Bearer $API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"jobId":"<uuid>"}'
+
+# Bulk: N postings -> N cv_variants, with a report per posting
+curl -X POST http://localhost:3000/api/tailor/bulk \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"top":20}'
 ```
 
 CORS only sends headers for the origins in `CORS_ORIGINS`. The default rate
@@ -548,7 +564,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **221 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **231 tests passing** (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm).
 
 ---
 

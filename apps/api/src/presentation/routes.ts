@@ -11,6 +11,7 @@ import {
   shortlistJobsUseCase,
   setMatchFeedbackUseCase,
   tailorJobUseCase,
+  bulkTailorJobsUseCase,
   renderVariantUseCase,
   renderVariantFileUseCase,
   createApplicationUseCase,
@@ -72,6 +73,17 @@ const tailorSchema = z.object({
   jobId: z.string().uuid(),
   deterministicOnly: z.coerce.boolean().optional(),
   maxBulletsPerRole: z.coerce.number().int().positive().optional(),
+});
+
+/** Bulk tailoring: an explicit list of postings, or the top of the shortlist. */
+const bulkTailorSchema = z.object({
+  jobIds: z.array(z.string().uuid()).max(200).optional(),
+  top: z.coerce.number().int().positive().max(100).optional(),
+  query: z.string().trim().optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  deterministicOnly: z.coerce.boolean().optional(),
+  maxBulletsPerRole: z.coerce.number().int().positive().optional(),
+  force: z.coerce.boolean().optional(),
 });
 
 const renderSchema = z.object({
@@ -473,6 +485,27 @@ app.post("/api/tailor", async (c) => {
     const result = await tailorJobUseCase(sql, userId, body);
     return c.json({ data: result });
   } finally {
+  }
+});
+
+// Bulk tailor: N postings → N cv_variants, with a per-item report.
+// Runs in-process on purpose: the caller wants the per-item report, and a
+// queued job cannot return one. Single tailoring keeps the queue path.
+app.post("/api/tailor/bulk", async (c) => {
+  const body = bulkTailorSchema.parse(await c.req.json());
+  if (!body.jobIds?.length && !body.top) {
+    return c.json({ error: "Provide jobIds or top" }, 400);
+  }
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const result = await bulkTailorJobsUseCase(sql, userId, body);
+    return c.json({ data: result });
+  } catch (err) {
+    if (err instanceof Error && err.message === "No master CV found") {
+      return c.json({ error: "No master CV found" }, 422);
+    }
+    throw err;
   }
 });
 

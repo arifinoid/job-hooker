@@ -85,7 +85,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
 | JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
 | JH-049 | Shortlist diurutkan by match score (top matches) | P1 | `DONE` | JH-012 |
-| JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `READY` | JH-049, JH-014 |
+| JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `DONE` | JH-049, JH-014 |
 | JH-051 | Connector Indeed | P2 | `READY` | JH-001 |
 | JH-052 | Bulk apply runner (semi-auto + review gate) | P2 | `TODO` | JH-050, JH-031 |
 | JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `TODO` | JH-012, JH-052 |
@@ -1063,28 +1063,50 @@ jadi jalur ini harus jalan.
 
 ### JH-050 — Bulk tailor: N lowongan → N `cv_variant`
 
-**Status:** `READY` · **Prioritas:** P1 · **Depends on:** JH-049, JH-014
+**Status:** `DONE` · **Prioritas:** P1 · **Depends on:** JH-049, JH-014
 
 **Masalah:** PRD §4 langkah 4 = "pilih 20 lowongan → **tailor semua**". Tidak
 ada endpoint/API/CLI untuk itu; `cli tailor` hanya satu-satu. Ini yang membuat
 janji "100 lowongan sekaligus" belum terpenuhi.
 
-**Scope:**
-- CLI `cli tailor --top=<n>` (shortlist teratas by match score) dan
-  `cli tailor --job-ids=a,b,c` (daftar eksplisit).
-- API `POST /api/tailor/bulk` → memakai queue `"tailor"` per lowongan, atau
-  sinkron kalau `QUEUE_ENABLED=0`.
-- Ringkasan hasil: per lowongan → variant id / status / coverage / alasan gagal.
-- Batas keras: `--max` untuk thwart runaway; tidak ada `--yes`, tidak ada
-  auto-submit.
-- Rate limit LLM: pakai cache `llm_cache` yang sudah ada (NFR-2).
+**Scope (as-built):**
+- `packages/pipeline/src/bulk-tailor.ts` → `tailorMany(sql, input)`: satu
+  laporan per lowongan (variant id / status / coverage / match / alasan gagal).
+  Kegagalan satu lowongan **tidak** membatalkan yang lain.
+- CLI `cli tailor --top=<n>` (shortlist teratas by match score),
+  `cli tailor --job-ids=a,b,c` (daftar eksplisit), plus `--max=<n>` (batas
+  keras), `--query=<text>` (kueri shortlist), `--force` (tailor ulang walau
+  variant sudah ada). Mode bulk Replacing `cli tailor <job>` kalau salah satu
+  flag bulk diberikan; mode tunggal tetap apa adanya.
+- API `POST /api/tailor/bulk` (body: `jobIds` **atau** `top`, plus `query`,
+  `limit`, `force`, `deterministicOnly`) → JSON report yang sama.
+- Web `/jobs`: tombol **"Tailor all (N)"** tailor semua lowongan yang sedang
+  tampil; tiap lowongan dapat tombol download PDF/DOCX untuk variant-nya.
+- Batas keras: 100 lowongan per run (`MAX_BULK_TAILOR_LIMIT`); default top-20.
+  Tidak ada `--yes`, tidak ada auto-submit.
+- Rate limit LLM: `llm_cache` yang sudah ada dipakai apa adanya (key =
+  hash request, jadi run ulang posting yang sama **gratis**). Posting yang
+  sudah punya variant untuk master CV aktif di-*skip* secara default
+  (`--force` untuk menimpa), jadi tidak ada varian duplikat.
 
-**Acceptance:**
-- [ ] Satu perintah/API menghasilkan N variant untuk N lowongan.
-- [ ] Kegagalan satu lowongan tidak membatalkan yang lain; dilaporkan per item.
-- [ ] Ringkasan bisa dibaca manusia (CLI + JSON).
-- [ ] Biaya LLM per lamaran tetap < $0.05 (cache by `description_hash`).
-- [ ] `bun run typecheck` + `bun test` lulus.
+**Deviasi dari scope awal (sengaja):** endpoint bulk **tidak** memakai queue
+`"tailor"`. Yang dipanggil justru *report*-nya, dan report tidak bisa
+dikembalikan dari job queue. Tailoring tunggal (`POST /api/tailor`) tetap
+pakai queue seperti sebelumnya.
+
+**Acceptance (semua ✅ terverifikasi 2026-10-22):**
+- [x] Satu perintah/API menghasilkan N variant untuk N lowongan.
+- [x] Kegagalan satu lowongan tidak membatalkan yang lain; dilaporkan per item
+      (CLI: baris per lowongan + ringkasan; API/JSON: array `items[]`).
+- [x] Ringkasan bisa dibaca manusia (CLI + JSON).
+- [x] Biaya LLM per lamaran tetap < $0.05 (`llm_cache` by request hash +
+      posting yang sudah punya variant di-skip).
+- [x] Batas keras 100/run + `--max`; posting tanpa deskripsi otomatis
+      dikeluarkan dari mode `--top` (tidak bisa ditailor).
+- [x] `bun run typecheck` bersih · `bun test` 231 pass / 0 fail (dengan DB).
+- [x] Test: unit (clamp + dedupe) + integrasi DB (`packages/pipeline/src/
+      bulk-tailor.test.ts`) + route API (`apps/api/src/presentation/
+      bulk-tailor-routes.test.ts`).
 
 ---
 

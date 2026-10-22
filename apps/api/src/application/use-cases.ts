@@ -7,6 +7,7 @@ import type { MasterCv } from "@jh/core";
 import {
   runIngest,
   tailorForJob,
+  tailorMany,
 } from "@jh/pipeline";
 import {
   ensureMatchForJob,
@@ -57,6 +58,8 @@ import type {
   SearchJobsOutput,
   TailorJobInput,
   TailorJobOutput,
+  BulkTailorInput,
+  BulkTailorOutput,
   RenderVariantInput,
   RenderVariantOutput,
   RenderFileOutput,
@@ -177,6 +180,55 @@ export async function tailorJobUseCase(
     variantId: result.variantId,
     llmUsed: result.llmUsed,
     fallbackReason: result.fallbackReason,
+  };
+}
+
+/**
+ * Tailor the CV for many postings in one call.
+ *
+ * The LLM opt-in is enforced here, exactly like for a single posting: without
+ * it the deterministic path runs and no CV content leaves the machine.
+ */
+export async function bulkTailorJobsUseCase(
+  sql: Sql,
+  userId: string,
+  input: BulkTailorInput,
+): Promise<BulkTailorOutput> {
+  const settings = await getUserSettings(sql, userId);
+  const allowLlm = llmUseAllowed(settings.llmEnabled);
+  const result = await tailorMany(sql, {
+    userId,
+    jobIds: input.jobIds,
+    top: input.top,
+    query: input.query,
+    limit: input.limit,
+    deterministicOnly: input.deterministicOnly || !allowLlm,
+    maxBulletsPerRole: input.maxBulletsPerRole,
+    force: input.force,
+    deps: {
+      sql,
+      config: llmConfigForProvider(settings.llm.provider, settings.llm.model),
+    },
+  });
+
+  return {
+    requested: result.requested,
+    attempted: result.attempted,
+    dropped: result.dropped,
+    succeeded: result.succeeded,
+    skipped: result.skipped,
+    failed: result.failed,
+    items: result.items.map((item) => ({
+      jobId: item.jobId,
+      title: item.title,
+      company: item.company,
+      status: item.status,
+      variantId: item.variantId,
+      coverageScore: item.coverageScore,
+      matchScore: item.matchScore,
+      violations: item.violations,
+      reason: item.reason,
+    })),
   };
 }
 

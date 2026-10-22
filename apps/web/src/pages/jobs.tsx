@@ -29,6 +29,10 @@ export function Jobs() {
   const [limit] = useState(20)
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
   const [tailorResults, setTailorResults] = useState<Record<string, TailorResponse>>({})
+  // Variant id per job, also filled by the bulk run (which returns a report
+  // instead of one full tailor response per posting).
+  const [variantIds, setVariantIds] = useState<Record<string, string>>({})
+  const [bulkPending, setBulkPending] = useState(false)
   const [downloading, setDownloading] = useState<string | null>(null)
   const [feedbackPending, setFeedbackPending] = useState<string | null>(null)
 
@@ -88,11 +92,41 @@ export function Jobs() {
       if ('queued' in result.data) {
         toast({ title: 'Tailoring queued', description: `Job ${result.data.jobId} queued for a worker` })
       } else {
-        setTailorResults((prev) => ({ ...prev, [jobId]: result.data as TailorResponse }))
-        toast({ title: 'CV tailored', description: `Variant ${result.data.variantId.slice(0, 8)}... created` })
+        const tailored = result.data as TailorResponse
+        setTailorResults((prev) => ({ ...prev, [jobId]: tailored }))
+        setVariantIds((prev) => ({ ...prev, [jobId]: tailored.variantId }))
+        toast({ title: 'CV tailored', description: `Variant ${tailored.variantId.slice(0, 8)}... created` })
       }
     } catch (err) {
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to tailor', variant: 'destructive' })
+    }
+  }
+
+  const handleTailorAll = async (jobIds: string[]) => {
+    setBulkPending(true)
+    try {
+      const result = await jobsApi.tailorBulk({ jobIds, deterministicOnly: true })
+      const data = result.data
+      const variants: Record<string, string> = {}
+      for (const item of data.items) {
+        if (item.status === 'ok' && item.variantId) variants[item.jobId] = item.variantId
+      }
+      setVariantIds((prev) => ({ ...prev, ...variants }))
+      const failed = data.items.filter((i) => i.status === 'failed')
+      toast({
+        title: `${data.succeeded} of ${data.attempted} postings tailored`,
+        description:
+          failed.length > 0
+            ? `${failed.length} failed: ${failed[0]!.reason ?? 'unknown error'}`
+            : data.skipped > 0
+              ? `${data.skipped} skipped (a variant already existed).`
+              : 'Every posting got its own CV variant.',
+        variant: failed.length > 0 ? 'destructive' : 'default',
+      })
+    } catch (err) {
+      toast({ title: 'Bulk tailoring failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' })
+    } finally {
+      setBulkPending(false)
     }
   }
 
@@ -242,9 +276,20 @@ export function Jobs() {
 
       {jobsData && jobsData.data && jobsData.data.length > 0 && (
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            {jobsData.data.length} job{jobsData.data.length === 1 ? '' : 's'}, ordered by match score.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {jobsData.data.length} job{jobsData.data.length === 1 ? '' : 's'}, ordered by match score.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleTailorAll(jobsData.data.map((job) => job.jobId))}
+              disabled={bulkPending}
+            >
+              {bulkPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Tailor all ({jobsData.data.length})
+            </Button>
+          </div>
           {jobsData.data.map((job) => {
             const isExpanded = expandedJobs[job.jobId]
             const match = job.match ?? tailorResults[job.jobId]?.match
@@ -344,7 +389,7 @@ export function Jobs() {
                       </Button>
                       <Button
                         size="sm"
-                        onClick={() => handleApply(job.jobId, job.url, tailorResults[job.jobId]?.variantId)}
+                        onClick={() => handleApply(job.jobId, job.url, variantIds[job.jobId])}
                         disabled={isLoading}
                       >
                         Apply
@@ -434,6 +479,32 @@ export function Jobs() {
                           ))}
                         </ul>
                       )}
+                    </div>
+                  </CardContent>
+                )}
+                {!tailorResults[job.jobId] && variantIds[job.jobId] && (
+                  <CardContent className="pt-0">
+                    <div className="rounded-md border bg-muted/40 p-3 text-sm flex flex-wrap items-center gap-3">
+                      <span className="font-medium">Tailored for this posting</span>
+                      <span className="text-muted-foreground">
+                        Variant: {variantIds[job.jobId]!.slice(0, 8)}...
+                      </span>
+                      {(['pdf', 'docx'] as const).map((format) => (
+                        <Button
+                          key={format}
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownload(variantIds[job.jobId]!, format)}
+                          disabled={downloading === `${variantIds[job.jobId]!}-${format}`}
+                        >
+                          {downloading === `${variantIds[job.jobId]!}-${format}` ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="mr-2 h-4 w-4" />
+                          )}
+                          {format.toUpperCase()}
+                        </Button>
+                      ))}
                     </div>
                   </CardContent>
                 )}
