@@ -44,6 +44,7 @@ import {
   RETENTION_POLICY,
 } from "@jh/db";
 import { TailorPreconditionError, tailorForJob, tailorMany } from "@jh/pipeline";
+import { match } from "ts-pattern";
 import { parseAnswers } from "@jh/tracking";
 import { ALLOWED_HOSTS, buildFieldValues, fillApplicationForm } from "@jh/autofill";
 import { llmConfigForProvider, llmUseAllowed } from "@jh/llm";
@@ -501,7 +502,11 @@ async function cmdCv(sub: string, flags: Flags, positional: string[]): Promise<v
     console.log(`\nLint parseability:`);
     if (lint.length === 0) console.log("  ✔ no findings");
     for (const f of lint) {
-      const mark = f.severity === "error" ? "✘" : f.severity === "warning" ? "⚠" : "·";
+      const mark = match(f.severity)
+        .with("error", () => "✘")
+        .with("warning", () => "⚠")
+        .with("info", () => "·")
+        .exhaustive();
       console.log(`  ${mark} [${f.code}] ${f.message}`);
     }
 
@@ -650,7 +655,11 @@ async function cmdTailorBulk(flags: Flags): Promise<void> {
       force: flags.force === true,
       deps: { sql, config: llmConfigForProvider(settings.llm.provider, settings.llm.model) },
       onProgress: (done, total, item) => {
-        const mark = item.status === "ok" ? "✔" : item.status === "skipped" ? "•" : "✘";
+        const mark = match(item.status)
+          .with("ok", () => "✔")
+          .with("skipped", () => "•")
+          .with("failed", () => "✘")
+          .exhaustive();
         const details = item.status === "ok"
           ? `coverage ${Math.round((item.coverageScore ?? 0) * 100)}%` +
             ` · match ${item.matchScore ?? "-"} · variant ${item.variantId?.slice(0, 8) ?? "-"}`
@@ -988,7 +997,11 @@ async function cmdApplyBulk(
     }
 
     for (const item of result.items) {
-      const mark = item.status === "created" ? "✔" : item.status === "existing" ? "•" : "✘";
+      const mark = match(item.status)
+        .with("created", () => "✔")
+        .with("existing", () => "•")
+        .with("failed", () => "✘")
+        .exhaustive();
       const details = item.status === "failed"
         ? item.reason ?? "-"
         : [

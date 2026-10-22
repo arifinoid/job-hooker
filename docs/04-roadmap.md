@@ -80,7 +80,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-042 | Deploy/backup/runbook final | P3 | `DONE` | JH-027, JH-041 |
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `DONE` | JH-026 |
 | JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `DONE` | JH-043 |
-| JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `TODO` | JH-002 |
+| JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `DONE` | JH-002 |
 | JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
 | JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
 | JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
@@ -1389,7 +1389,7 @@ jadi mustahil diukur, dan skor tidak pernah membaik dari pengalaman.
 
 ### JH-044 — Refactor nested if/ternary → `ts-pattern`
 
-**Status:** `TODO` · **Prioritas:** P3 (low)
+**Status:** `DONE` (2026-10-22 — 4 hotspot refactor, 3 workspace)
 
 **Masalah:** Beberapa alur memakai nested `if`/ternary yang makin sulit dibaca
 saat cabang bertambah (mis. pemilihan format render, mapping error API, dan
@@ -1404,10 +1404,32 @@ kondisi UI hasil tailor).
 - Tidak mengubah behavior, pesan error, atau bentuk response.
 
 **Acceptance:**
-- [ ] `ts-pattern` masuk dependency + lockfile.
-- [ ] Minimal 3 hotspot refactor dengan diff mudah direview.
-- [ ] `bun run typecheck` dan `bun test packages/` lulus tanpa perubahan output.
-- [ ] Konvensi singkat dicatat di `docs/02-tech-spec.md`.
+- [x] `ts-pattern` masuk dependency + lockfile.
+- [x] Minimal 3 hotspot refactor dengan diff mudah direview.
+- [x] `bun run typecheck` dan `bun test packages/` lulus tanpa perubahan output.
+- [x] Konvensi singkat dicatat di `docs/02-tech-spec.md`.
+
+**Hasil (2026-10-22):**
+- Audit dulu: hotspot yang benar-benar cabang tertutup atas union literal
+  atau objek ber-discriminator. Yang **tidak** disentuh: ambang angka, tangga
+  regex, pohon guard JSX, dan rantai `instanceof` atas kelas yang tidak
+  saling berkerabat.
+- `packages/cv/src/keywords.ts`: bucket coverage (`covered` / `weak` /
+  `missing`) yang sebelumnya punya dua ternary dan satu reduce kembar jadi
+  satu `match(...).exhaustive()` + helper `weightedScore`.
+- `apps/api/src/application/use-cases.ts`: pemilihan format render
+  (`renderVariantBytes`) dan ternary content-type bersarang jadi `match` yang
+  exhaustive — `throw new Error("Unknown format")` yang tak terjangkau hilang
+  karena kompilator yang menjaga.
+- `apps/cli/src/index.ts`: tiga rantai status→ikon (severity lint, status bulk
+  tailor, status bulk apply) jadi `match` exhaustive.
+- `ts-pattern` masuk ke `packages/cv`, `apps/api`, `apps/cli` (Bun tidak hoist
+  dependency workspace, jadi `scripts/` tidak bisa memakainya).
+- Konvensi + jebakan `ts-pattern` v5 dicatat di `docs/02-tech-spec.md` §2.1.
+- Bukti: `bun run typecheck` bersih; `bun test packages/ scripts/ apps/api/src/presentation/*.test.ts`
+  → 255 pass / 0 fail; smoke render `GET /api/variants/:id/render/{pdf,docx,txt}`
+  → 200 dengan content-type yang benar; ikon lint dicek sama dengan nilai
+  lamanya untuk ketiga severity.
 
 ---
 
@@ -1621,3 +1643,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-22 | JH-041 | `packages/monitoring` (aturan alert + kirim webhook), tabel `alert_state`, `GET /api/alerts`, metrik connector/antrean/cache LLM, compose profile `monitoring` (Prometheus + Grafana) | 12 test monitoring pass; Prometheus scrape `up=1`; dashboard ter-provision di Grafana |
 | 2026-10-22 | — | Fix: ingest dari web timeout — axios (30s) dan nginx (60s) memotong request yang butuh menit; ingest sekarang timeout 600s, nginx `proxy_read_timeout 600s`, plus test penjaga `scripts/web-timeouts.test.ts` | ingest via `localhost:5173` 200 dalam ~54s (sebelumnya 97s langsung ke API); 2051 record, 15 sumber ok; `bun test` 257 pass; typecheck clean |
 | 2026-10-22 | JH-042 | `scripts/backup.sh` + `scripts/restore.sh` (dump custom-format, salinan key PII, manifest + sha256, restore dengan `--force`/`--with-key`), `docs/08-runbook.md` (deploy, migrasi, health, rotasi token, rollback, Coolify), `.env.example` + README disinkronkan, test penjaga `scripts/ops-docs.test.ts` | stack dari nol di project scratch: 7 migrasi, `/api/health` 200, web 200; backup → ubah data → restore `--force` → data kembali; checksum rusak & restore tanpa `--force` ditolak; `bun test` 262 pass / DB 349 pass |
+| 2026-10-22 | JH-044 | `ts-pattern` v5 masuk `packages/cv`, `apps/api`, `apps/cli`; 4 hotspot refactor: bucket coverage (`packages/cv/src/keywords.ts`), format render + content-type (`apps/api/src/application/use-cases.ts`), 3 rantai status→ikon (`apps/cli/src/index.ts`); semua `.exhaustive()`; konvensi + jebakan v5 dicatat di `docs/02-tech-spec.md` §2.1 | typecheck bersih; `bun test packages/ scripts/ + 2 test API` 255 pass / 0 fail; render pdf/docx/txt 200 dengan content-type benar |

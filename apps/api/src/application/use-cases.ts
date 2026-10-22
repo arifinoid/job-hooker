@@ -4,6 +4,7 @@
  */
 import type { Sql } from "@jh/db";
 import type { MasterCv } from "@jh/core";
+import { match } from "ts-pattern";
 import {
   runIngest,
   tailorForJob,
@@ -258,28 +259,35 @@ async function loadVariantCv(sql: Sql, variantId: string): Promise<MasterCv> {
   return (await decodePiiPayload(row.data)) as MasterCv;
 }
 
+/** The output formats a cv_variant can be rendered into. */
+type RenderFormat = "pdf" | "docx" | "txt";
+
 async function renderVariantBytes(
   cv: MasterCv,
-  format: "pdf" | "docx" | "txt"
+  format: RenderFormat
 ): Promise<{ bytes: Uint8Array; violations: string[] }> {
   const { renderPdfAndLint, renderDocxAndLint, renderTxt, lintCv } = await import(
     "@jh/renderer"
   );
-  if (format === "txt") {
-    const text = renderTxt(cv);
-    const violations: string[] = [];
-    lintCv(text, violations);
-    return { bytes: new TextEncoder().encode(text), violations };
-  }
-  if (format === "docx") {
-    const { docx, violations } = await renderDocxAndLint(cv);
-    return { bytes: docx, violations };
-  }
-  if (format === "pdf") {
-    const { pdf, violations } = await renderPdfAndLint(cv);
-    return { bytes: pdf, violations };
-  }
-  throw new Error(`Unknown format: ${format}`);
+  // The format is a closed set, so the match can be exhaustive: adding a
+  // fourth format later fails the typecheck instead of silently falling
+  // through to a runtime error.
+  return match(format)
+    .with("txt", async () => {
+      const text = renderTxt(cv);
+      const violations: string[] = [];
+      lintCv(text, violations);
+      return { bytes: new TextEncoder().encode(text), violations };
+    })
+    .with("docx", async () => {
+      const { docx, violations } = await renderDocxAndLint(cv);
+      return { bytes: docx, violations };
+    })
+    .with("pdf", async () => {
+      const { pdf, violations } = await renderPdfAndLint(cv);
+      return { bytes: pdf, violations };
+    })
+    .exhaustive();
 }
 
 /** Render a cv_variant to PDF/DOCX/TXT */
@@ -288,7 +296,7 @@ export async function renderVariantUseCase(
   input: RenderVariantInput
 ): Promise<RenderVariantOutput[]> {
   const cv = await loadVariantCv(sql, input.variantId);
-  const formats: ("pdf" | "docx" | "txt")[] =
+  const formats: RenderFormat[] =
     input.format === "all" ? ["pdf", "docx", "txt"] : [input.format];
   const outputs: RenderVariantOutput[] = [];
 
@@ -327,12 +335,13 @@ export async function renderVariantFileUseCase(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  const contentType =
-    input.format === "pdf"
-      ? "application/pdf"
-      : input.format === "docx"
-        ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        : "text/plain; charset=utf-8";
+  const contentType = match(input.format)
+    .with("pdf", () => "application/pdf")
+    .with("docx", () =>
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    .with("txt", () => "text/plain; charset=utf-8")
+    .exhaustive();
   return {
     bytes,
     filename: `${slug || "cv"}-${input.variantId.slice(0, 8)}.${input.format}`,
