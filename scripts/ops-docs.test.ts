@@ -137,3 +137,71 @@ describe("the documentation", () => {
     }
   });
 });
+
+/** A mount of the compose file. */
+interface ComposeMount {
+  source: string;
+  target: string;
+  readOnly: boolean;
+}
+
+/** The block of one service of the compose file. */
+function serviceBlock(name: string): string {
+  const compose = readFileSync(COMPOSE, "utf8");
+  // Only the services section: the volumes below it are not services.
+  const services = compose.split(/^volumes:/m)[0]!.split(/^services:/m)[1]!;
+  const match = new RegExp(
+    `^ {2}${name}:$([\\s\\S]*?)(?=^ {2}[a-z][a-z0-9-]*:$|(?![\\s\\S]))`,
+    "m",
+  ).exec(services);
+  if (!match) throw new Error(`the compose file has no service named ${name}`);
+  return match[1]!;
+}
+
+/** The mounts of a service block. */
+function mountsOf(block: string): ComposeMount[] {
+  const mounts: ComposeMount[] = [];
+  // Every mount starts with "- type: bind" (or another type).
+  for (const entry of block.split(/\n\s+- type: /).slice(1)) {
+    const source = /source: (.+)/.exec(entry)?.[1]?.trim();
+    const target = /target: (.+)/.exec(entry)?.[1]?.trim();
+    if (!source || !target) continue;
+    const readOnly = /read_only: (true|false)/.exec(entry)?.[1] === "true";
+    mounts.push({ source, target, readOnly });
+  }
+  return mounts;
+}
+
+describe("the compose file", () => {
+  it("lets the api write its render artifacts", () => {
+    const api = serviceBlock("api");
+    const mounts = mountsOf(api);
+    // The PII key stays read-only.
+    expect(
+      mounts.some((mount) => mount.source === "./var" && mount.readOnly),
+      "the PII key is no longer mounted read-only",
+    ).toBe(true);
+    // The artifacts directory is writable, or the render endpoint dies with
+    // EROFS (JH-054).
+    const artifacts = mounts.find(
+      (mount) => mount.source === "./var/artifacts" && mount.target === "/app/var/artifacts",
+    );
+    expect(artifacts, "the api has no writable mount for the render artifacts").toBeDefined();
+    expect(artifacts!.readOnly, "the render artifacts are mounted read-only").toBe(false);
+  });
+
+  it("mounts the artifacts directory the render code writes to", () => {
+    const api = serviceBlock("api");
+    const useCases = readFileSync(
+      join(ROOT, "apps", "api", "src", "application", "use-cases.ts"),
+      "utf8",
+    );
+    const target = /\.\/(\S*artifacts\S*?)\/\$\{/.exec(useCases)?.[1];
+    expect(target, "the render code does not write into an artifacts directory").toBeDefined();
+    const mounts = mountsOf(api);
+    expect(
+      mounts.some((mount) => mount.target === `/app/${target!}`),
+      `the api does not mount /app/${target!}`,
+    ).toBe(true);
+  });
+});

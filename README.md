@@ -16,6 +16,11 @@ Job Hooker aggregates job postings from multiple sources (Greenhouse, Lever, Ash
 git clone https://github.com/arifinoid/job-hooker.git
 cd job-hooker
 
+# The render artifacts live here (gitignored). The API writes them from its
+# container, so the directory has to exist and be writable before the stack
+# starts.
+mkdir -p var/artifacts
+
 # Set Postgres password
 export POSTGRES_PASSWORD=your_secure_password
 
@@ -41,6 +46,10 @@ docker compose restart api worker
 
 Back up `var/pii-key` together with the database: without it the encrypted
 rows cannot be read. See [PII Encryption](#pii-encryption).
+
+The containers mount `./var` read-only, so the key cannot change while they
+run. The one exception is `./var/artifacts`: the API writes the rendered
+files there, and the host-side CLI writes its screenshots and exports there.
 
 **Operating the stack** (deploy from zero, migrations, health checks, token
 rotation, backup, restore, rollback) is in
