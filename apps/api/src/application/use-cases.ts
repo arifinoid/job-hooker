@@ -53,6 +53,7 @@ import {
 } from "@jh/cv";
 import type {
   SearchJobsInput,
+  ShortlistJobsInput,
   SearchJobsOutput,
   TailorJobInput,
   TailorJobOutput,
@@ -94,13 +95,15 @@ export async function setMatchFeedbackUseCase(
 export async function shortlistJobsUseCase(
   sql: Sql,
   userId: string,
-  input: SearchJobsInput
+  input: ShortlistJobsInput
 ): Promise<SearchJobsOutput[]> {
   const results = await shortlistForCv(sql, userId, {
     query: input.query,
     limit: input.limit,
     seniority: input.seniority,
     remote: input.remote,
+    location: input.location,
+    candidateLimit: input.candidateLimit,
   });
   return results.map((r) => ({
     jobId: r.jobId,

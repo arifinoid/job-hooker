@@ -242,6 +242,9 @@ export function Jobs() {
 
       {jobsData && jobsData.data && jobsData.data.length > 0 && (
         <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            {jobsData.data.length} job{jobsData.data.length === 1 ? '' : 's'}, ordered by match score.
+          </p>
           {jobsData.data.map((job) => {
             const isExpanded = expandedJobs[job.jobId]
             const match = job.match ?? tailorResults[job.jobId]?.match

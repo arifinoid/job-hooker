@@ -232,15 +232,18 @@ bun run cli render <variant_uuid> [options]
 
 ### Shortlist (Search + Match Score)
 ```bash
-bun run cli shortlist <query> [--limit=20]
-# Returns FTS-ranked jobs + keyword coverage + deterministic match score
+bun run cli shortlist [query] [--limit=20] [--candidates=60]
+# Query boleh kosong: shortlist lalu diurutkan dari match score tertinggi.
+# --candidates mengatur berapa banyak kandidat yang discoring sebelum
+# diambil yang terbaik (default 3x --limit, maksimal 150).
 
 bun run cli dismiss <job_id|title>   # hide from future shortlists
 bun run cli save <job_id|title>      # mark match as saved
 ```
 
 Jobs page juga menampilkan badge `Match <score>` (hover untuk subscores/reasons)
-plus tombol simpan/dismiss.
+plus tombol simpan/dismiss. Hasil shortlist **diurutkan by match score**, bukan
+by relevansi pencarian — jadi "top matches" benar-benar mean yang paling cocok.
 
 ### Application Tracking (CRM)
 ```bash
@@ -545,7 +548,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **184 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
+Current: **221 tests passing** (core, cv, tailor, renderer, matching, tracking, connectors, llm).
 
 ---
 

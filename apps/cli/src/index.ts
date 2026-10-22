@@ -136,8 +136,9 @@ const USAGE = `Job Hooker CLI
         --seniority=         Filter seniority (comma-separated)
         --remote                Remote only
         --location=<text>       Location filter
-  shortlist <query>           Shortlist + coverage + match score for the active CV
+  shortlist [query]           Shortlist + coverage + match score for the active CV
         --limit=<n>             Result limit (default 20)
+        --candidates=<n>        Candidates to score before picking the best (default 3x limit)
   dismiss <job>               Mark a match dismissed (hidden from the shortlist)
   save <job>                  Mark a match saved
   apply <job>                 Create or record an application for a posting
@@ -655,23 +656,22 @@ async function cmdSearch(flags: Flags, positional: string[]): Promise<void> {
 }
 
 async function cmdShortlist(flags: Flags, positional: string[]): Promise<void> {
-  const query = positional[0] ?? (typeof flags.query === "string" ? flags.query : undefined);
-  if (!query) {
-    console.error("Specify a query: bun run cli shortlist <query> [--limit=20]");
-    process.exit(1);
-  }
+  const query = positional[0] ?? (typeof flags.query === "string" ? flags.query : "");
   const limit = typeof flags.limit === "string" ? Number(flags.limit) : 20;
+  const candidates = typeof flags.candidates === "string" ? Number(flags.candidates) : undefined;
 
   await withDb(async (sql) => {
     const { ensureDefaultUser } = await import("@jh/db");
     const userId = await ensureDefaultUser(sql);
     const { shortlistForCv } = await import("@jh/matching");
-    const results = await shortlistForCv(sql, userId, { query, limit });
+    const results = await shortlistForCv(sql, userId, { query, limit, candidateLimit: candidates });
     if (results.length === 0) {
       console.log("No results.");
       return;
     }
-    console.log(`${results.length} shortlist results for "${query}":\n`);
+    console.log(
+      `${results.length} shortlist results${query ? ` for "${query}"` : ""} (ordered by match score):\n`,
+    );
     for (const r of results) {
       const tags = [r.seniority, r.remote ? "remote" : null].filter(Boolean).join(", ");
       const cov = r.coverage;
