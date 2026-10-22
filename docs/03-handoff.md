@@ -11,6 +11,41 @@
 Dokumen ini untuk **resume sesi besok**. Isi: apa yang sudah jadi & TERBUKTI jalan,
 apa yang setengah jalan, dan perintah persis untuk melanjutkan.
 
+## Sesi 2026-10-21 (ringkas) — apa yang sudah selesai
+
+Semua PR sudah merged ke `main` (`87bfc1a`):
+
+| PR | Isi | Status |
+|---|---|---|
+| #32 | `answers.json` + editor jawaban form (JH-032) | merged |
+| #33 | Adapter autofill ATS + safety test (JH-031, JH-033) | merged |
+| #34 | Opt-in LLM per pengguna (JH-043a) | merged |
+| #35 | Enkripsi PII at-rest + key file (JH-043b) | merged |
+| #36 | Update kanban + handoff + README | merged |
+
+**Insiden PII (penting):** `bun run cli pii --encrypt` sempat dijalankan dengan
+key acak yang hanya hidup di shell → key hilang → 465 baris CV (4 master, 26
+variant, 435 fact) tidak bisa didekripsi (AES-256-GCM tidak punya recovery).
+Data dipulihkan dengan **re-derive dari sumber** (`packages/cv` parser,
+`extractFacts`, `selectFacts`+`rebuildCv` dengan facts urut `ORDER BY id` UUID)
+dan diverifikasi **byte-exact** lewat fingerprint: panjang ciphertext = panjang
+plaintext. `llm_cache` (13 baris) tidak dipulihkan (cache, bukan sumber data).
+Pelajarannya sudah dijadikan aturan: key wajib dari file (`var/pii-key`).
+
+**State lokal sekarang (sudah diuji):**
+- Container: `api` (3000), `web` (5173), `db` (5433), `redis` (6379), `worker` — semua up.
+- `GET /api/cv/current` → 200; `GET /api/variants/:id/render/pdf` → 200.
+- DB: 4 master + 26 variant + 435 fact **terenkripsi**; `llm_cache` kosong.
+- `bun run typecheck` bersih, `bun test` 184 pass / 0 fail.
+- Key ada di `var/pii-key` (0600, gitignored). **Salinan lokal:**
+  `/tmp/opencode/backup/pii-key-CURRENT-20261021` (backup DB: `pgdata-20261021-121039.tar.gz`).
+
+**Langkah pertama besok:**
+1. Cek `git log --oneline -5` + `bun run typecheck && bun test` (baseline).
+2. Ambil task dari kanban `docs/04-roadmap.md` yang statusnya `READY`
+   (saat ini: **JH-048** kebijakan retensi data + DPA).
+3. Kalau mau lanjut privasi: `bun run cli pii` untuk cek status key.
+
 ## Status
 
 Fase roadmap: **9/9** (Discovery, PRD, Tech Spec, Vertical Slice, CV Engine, Tailoring, Renderer, FTS/Shortlist, Tracking selesai;
