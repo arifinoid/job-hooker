@@ -1,0 +1,61 @@
+# The alert rules of Prometheus.
+#
+# The same conditions are evaluated by the worker of the app, which sends them
+# to the webhook of the user. These rules are the Prometheus side of it: they
+# show up on the page /alerts and can be forwarded to an Alertmanager.
+groups:
+  - name: job-hooker
+    rules:
+      - alert: JobHookerApiDown
+        expr: up{job="job-hooker-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The API of Job Hooker does not answer
+          description: Prometheus cannot scrape the metrics of the API for two minutes.
+
+      - alert: JobHookerApiErrors
+        expr: sum(rate(jobhooker_http_requests_total{status=~"5.."}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The API answers with server errors
+          description: More than 0.1 requests per second fail with a 5xx.
+
+      - alert: JobHookerConnectorFailing
+        expr: jobhooker_connector_failures_7d > 0
+        for: 24h
+        labels:
+          severity: warning
+        annotations:
+          summary: A connector keeps failing
+          description: A connector had failed runs during the last seven days.
+
+      - alert: JobHookerConnectorSilent
+        expr: time() - jobhooker_connector_last_run_timestamp_seconds > 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: A connector has not run for a day
+          description: The last run of the connector is older than 24 hours.
+
+      - alert: JobHookerQueueFailed
+        expr: jobhooker_queue_failed > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: A queue has failed jobs
+          description: The jobs of the queue wait for a retry.
+
+      - alert: JobHookerQueueBacklog
+        expr: jobhooker_queue_depth > 100
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: A queue has a backlog
+          description: The worker cannot keep up with the queue.
