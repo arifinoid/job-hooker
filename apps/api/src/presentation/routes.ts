@@ -40,7 +40,7 @@ import {
   MasterCvEditError,
 } from "../application/use-cases";
 import { ensureDefaultUser, getUserSettings, saveUserSettings } from "@jh/db";
-import { parseAnswers } from "@jh/tracking";
+import { applyAnswersPatch, parseAnswers, parseAnswersPatch } from "@jh/tracking";
 import { TailorPreconditionError } from "@jh/pipeline";
 import { PiiKeyError } from "@jh/pii";
 import { enqueue, queueEnabled, queueStats } from "@jh/queue";
@@ -727,7 +727,13 @@ const settingsSchema = z.object({
   /** Opt-in for sending CV content to the LLM provider (NFR-5). */
   llmEnabled: z.boolean().optional(),
   // Write-only: the API never returns the webhook URL, only whether one is set.
-  alertWebhook: z.string().trim().url().max(500).nullable().optional(),
+  alertWebhook: z.string().trim().url().max(500).optional(),
+  /**
+   * Removes the stored webhook. Clearing is always explicit: a write that does
+   * not mention the webhook leaves the stored one alone, so a client that
+   * cannot read the URL can never drop it by accident.
+   */
+  clearAlertWebhook: z.boolean().optional(),
 });
 
 // Read the settings of the current user. Safe to expose: no secrets in it.
@@ -750,7 +756,7 @@ app.put("/api/settings", async (c) => {
     searchDefaults: patch.searchDefaults,
     llm: patch.llm,
     llmEnabled: patch.llmEnabled,
-    alertWebhook: patch.alertWebhook,
+    alertWebhook: patch.clearAlertWebhook ? null : patch.alertWebhook,
   });
   return c.json({ data: settings });
 });
@@ -765,15 +771,18 @@ app.get("/api/answers", async (c) => {
   return c.json({ data: parseAnswers(settings.answers) });
 });
 
-// Update the application answers. The schema is the only source of truth, so an
-// unknown key or a bad value is rejected instead of silently stored.
+// Update the application answers. Only the fields that are sent are changed: a
+// partial body never resets the answers it leaves out, and an unknown key or a
+// bad value is rejected instead of silently stored.
 app.put("/api/answers", async (c) => {
   const body = await c.req.json().catch(() => null);
   if (body === null) return c.json({ error: "Invalid JSON body" }, 400);
-  const answers = parseAnswers(body);
+  const patch = parseAnswersPatch(body);
 
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
+  const current = parseAnswers((await getUserSettings(sql, userId)).answers);
+  const answers = applyAnswersPatch(current, patch);
   const settings = await saveUserSettings(sql, userId, { answers });
   return c.json({ data: parseAnswers(settings.answers) });
 });

@@ -448,7 +448,7 @@ export function Settings() {
                   {settings?.data.hasAlertWebhook && (
                     <Button
                       variant="outline"
-                      onClick={() => saveSettingsMutation.mutate({ alertWebhook: null })}
+                      onClick={() => saveSettingsMutation.mutate({ clearAlertWebhook: true })}
                       disabled={saveSettingsMutation.isPending}
                     >
                       Clear webhook

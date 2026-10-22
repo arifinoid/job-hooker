@@ -159,6 +159,87 @@ dbDescribe("settings API", () => {
     expect(res.status).toBe(400);
   });
 
+  it("rejects an unknown answers field instead of resetting the answers", async () => {
+    const res = await app.request("/api/answers", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ not_a_real_key: 42 }),
+    });
+    expect(res.status).toBe(400);
+
+    const reload = await app.request("/api/answers");
+    const body = (await reload.json()) as { data: Record<string, unknown> };
+    expect(body.data).toMatchObject({ salaryExpectation: "30-40 juta" });
+  });
+
+  it("keeps the answers that a partial update leaves out", async () => {
+    const res = await app.request("/api/answers", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ remotePreference: "remote" }),
+    });
+    expect(res.status).toBe(200);
+
+    const reload = await app.request("/api/answers");
+    const body = (await reload.json()) as { data: Record<string, unknown> };
+    expect(body.data.remotePreference).toBe("remote");
+    expect(body.data.salaryExpectation).toBe("30-40 juta");
+    expect(body.data.workAuthorization).toBe("sponsorship");
+  });
+
+  it("clears an answer that is explicitly emptied", async () => {
+    const res = await app.request("/api/answers", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ salaryExpectation: "" }),
+    });
+    expect(res.status).toBe(200);
+
+    const reload = await app.request("/api/answers");
+    const body = (await reload.json()) as { data: Record<string, unknown> };
+    expect(body.data.salaryExpectation).toBe("");
+    expect(body.data.salaryCurrency).toBe("IDR");
+  });
+
+  it("keeps the alert webhook when the write does not mention it", async () => {
+    await app.request("/api/settings", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ alertWebhook: "https://hooks.example.com/secret" }),
+    });
+
+    await app.request("/api/settings", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ llmEnabled: true }),
+    });
+
+    const res = await app.request("/api/settings");
+    const body = (await res.json()) as { data: { hasAlertWebhook: boolean } };
+    expect(body.data.hasAlertWebhook).toBe(true);
+  });
+
+  it("clears the alert webhook on request", async () => {
+    await app.request("/api/settings", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ clearAlertWebhook: true }),
+    });
+
+    const res = await app.request("/api/settings");
+    const body = (await res.json()) as { data: { hasAlertWebhook: boolean } };
+    expect(body.data.hasAlertWebhook).toBe(false);
+  });
+
+  it("rejects a null alert webhook instead of clearing it", async () => {
+    const res = await app.request("/api/settings", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ alertWebhook: null }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("rejects a wrong token on sign in", async () => {
     const res = await app.request("/api/session", {
       method: "POST",

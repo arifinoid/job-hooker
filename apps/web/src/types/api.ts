@@ -282,7 +282,10 @@ export interface UserSettingsPatch {
   searchDefaults?: Partial<SearchDefaults>
   llm?: Partial<LlmSettings>
   llmEnabled?: boolean
-  alertWebhook?: string | null
+  /** A new webhook URL. The stored one is replaced. */
+  alertWebhook?: string
+  /** Removes the stored webhook. */
+  clearAlertWebhook?: boolean
 }
 
 export type WorkAuthorization = 'authorized' | 'sponsorship' | 'unknown'

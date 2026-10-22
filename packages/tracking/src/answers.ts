@@ -52,6 +52,32 @@ export function parseAnswers(input: unknown): ApplicationAnswers {
   return answersSchema.parse(input ?? {});
 }
 
+/**
+ * The schema of a partial answer update: every field is optional and an
+ * unknown field is an error. A partial body may only change the fields it
+ * mentions, so it can never reset the answers that were left out.
+ */
+export const answersPatchSchema = answersSchema.strict().partial();
+
+export type AnswersPatch = z.infer<typeof answersPatchSchema>;
+
+/** Parses a partial answer update. Unknown fields are rejected. */
+export function parseAnswersPatch(input: unknown): AnswersPatch {
+  return answersPatchSchema.parse(input ?? {});
+}
+
+/** Merges a partial update over the answers that are already stored. */
+export function applyAnswersPatch(
+  current: ApplicationAnswers,
+  patch: AnswersPatch,
+): ApplicationAnswers {
+  const merged: Record<string, unknown> = { ...current };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined) merged[key] = value;
+  }
+  return answersSchema.parse(merged);
+}
+
 /** True when the answer has no usable value (so autofill must leave it alone). */
 export function isAnswerEmpty(key: keyof ApplicationAnswers, value: unknown): boolean {
   if (value === null || value === undefined) return true;
