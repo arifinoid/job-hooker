@@ -382,3 +382,41 @@ export interface ApplyReview {
   report: Record<string, unknown>
   hasScreenshot: boolean
 }
+
+export interface RetentionRule {
+  table: string
+  purpose: string
+  /** null means the data is kept until the account is deleted. */
+  ttlDays: number | null
+  reason: string
+  personal: boolean
+  purgeable: boolean
+}
+
+export interface UserDataExport {
+  exportedAt: string
+  user: {
+    id: string
+    email: string | null
+    locale: string
+    createdAt: string
+  }
+  settings: {
+    searchDefaults: unknown
+    llm: unknown
+    llmEnabled: boolean
+    answers: unknown
+    updatedAt: string
+  } | null
+  masterCvs: unknown[]
+  facts: unknown[]
+  variants: unknown[]
+  matches: unknown[]
+  applications: unknown[]
+  outcomes: unknown[]
+}
+
+export interface DeleteUserDataResult {
+  tables: Record<string, number>
+  accountDeleted: boolean
+}

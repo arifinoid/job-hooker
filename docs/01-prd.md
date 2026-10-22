@@ -163,7 +163,7 @@ Ditegaskan supaya tidak bocor scope:
 | NFR-2 | Biaya | Rata-rata biaya LLM per lamaran < $0.05 (cache by `description_hash`) |
 | NFR-3 | Ketahanan | Kegagalan 1 connector tidak menghentikan pipeline |
 | NFR-4 | Observability | Setiap run connector mencatat: sumber, jumlah record, durasi, error |
-| NFR-5 | Privasi | CV = PII. Enkripsi at-rest, tidak dikirim ke LLM pihak ketiga tanpa opt-in eksplisit |
+| NFR-5 | Privasi | CV = PII. Enkripsi at-rest, tidak dikirim ke LLM pihak ketiga tanpa opt-in eksplisit · **Status (2026-10-22):** enkripsi + opt-in selesai (JH-043), kebijakan retensi + hak pengguna (ekspor/hapus) + DPA selesai (JH-048, `docs/06-privacy.md`) |
 | NFR-6 | Idempotensi | Ingest berulang tidak menghasilkan duplikat |
 | NFR-7 | Portabilitas | Berjalan penuh via `docker-compose up` tanpa dependensi cloud proprietary |
 | NFR-8 | Etika | Tidak ada auto-submit di v1; tidak ada fabrikasi konten CV |

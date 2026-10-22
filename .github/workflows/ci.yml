@@ -104,6 +104,7 @@ jobs:
           packages/apply/src/bulk-apply.test.ts
           apps/api/src/presentation/apply-routes.test.ts
           apps/api/src/presentation/insights-routes.test.ts
+          apps/api/src/presentation/privacy-routes.test.ts
 
       - name: Verify database
         run: bun run cli stats

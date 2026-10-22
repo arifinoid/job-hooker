@@ -377,6 +377,44 @@ message.
 **Back up `var/pii-key` together with the database.** Without it the CV rows
 cannot be read.
 
+### Data & Privacy (retention, export, delete)
+
+The personal data of a user is never removed by a timer — it lives as long as
+the account. Only the operational data expires on its own (LLM cache 30 days,
+connector logs 90 days, unused tailored variants and unreferenced postings 365
+days). The full policy, the data subject rights, the sub-processor list and a
+DPA template are in [`docs/06-privacy.md`](docs/06-privacy.md).
+
+```bash
+bun run cli data policy              # the retention table
+bun run cli data export              # all your data as JSON on stdout
+bun run cli data export --output=data.json
+bun run cli data delete --yes        # delete your personal data
+bun run cli data delete --yes --account   # delete the account as well
+bun run cli data purge               # dry run: what is past its TTL
+bun run cli data purge --apply       # actually delete it
+bun run cli data purge --days=7      # test with another TTL
+```
+
+`data delete` refuses to run without `--yes`. `data purge` is a dry run unless
+`--apply` is given, and it never touches personal data.
+
+The same thing is available over HTTP and in the web UI:
+
+| | Endpoint | Web |
+|---|---|---|
+| Policy | `GET /api/privacy/policy` | Data & Privacy page |
+| Export | `GET /api/privacy/export` | "Download my data" |
+| Delete the data | `DELETE /api/privacy/data` | "Delete my data" |
+| Delete the account | `DELETE /api/privacy/account` | "Delete my account" |
+
+The two `DELETE` endpoints are mutations, so they need an API token
+(`Authorization: Bearer <API_TOKEN>`) or a session cookie.
+
+The export contains the CV in readable form (it is decrypted on the way out);
+the `alert_webhook` is the one thing that is never exported, because it is a
+write-only secret.
+
 ### ATS Autofill
 
 ```bash
@@ -646,7 +684,7 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **298 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply); **238 pass / 95 skip** without it.
+Current: **315 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply, db privacy/retention); **241 pass / 115 skip** without it.
 
 ---
 

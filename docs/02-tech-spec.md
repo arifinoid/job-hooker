@@ -605,6 +605,41 @@ database: `master_cv.data`, `cv_fact.text`, `cv_variant.data`,
 - **Gagal keras:** key hilang atau salah → error, tidak pernah data separuh
   terbaca. API menjawab 503 dengan pesan yang bisa ditindaklanjuti.
 
+### 11.2 Retensi data + hak pengguna (keputusan JH-048)
+
+Kebijakan retensi lengkap (tabel, hak pengguna, sub-processor, template DPA)
+ada di [`06-privacy.md`](06-privacy.md). Yang penting buat engineer:
+
+- **Sumber kebenaran: `packages/db/src/retention.ts`.** `RETENTION_POLICY`
+  adalah array 15 aturan (`table`, `purpose`, `ttlDays`, `reason`, `personal`).
+  Halaman web, `GET /api/privacy/policy`, dan dokumentasi membaca dari sana,
+  jadi tabel di docs tidak bisa berbeda isi.
+- **Data pribadi tidak pernah kedaluwarsa sendiri.** `ttlDays: null` berarti
+  "ikut umur akun". Yang boleh bertimer hanya `llm_cache` (30 hari) dan
+  `cv_variant` (365 hari), dan varian yang masih dirujuk lamaran selalu
+  disimpan.
+- **Purge: `packages/db/src/retention.ts` → `purgeExpiredData(sql, opts)`.**
+  Default-nya **dry run**; `dryRun: false` yang menghapus. CLI: `data purge`
+  (dry run) dan `data purge --apply`. Flag `--days=<n>` menimpa semua TTL
+  untuk QA. Purge hanya menyentuh data operasional.
+- **Ekspor & penghapusan: `packages/db/src/privacy.ts`.**
+  `exportUserData(sql, userId)` mengembalikan JSON berisi seluruh data user
+  (CV **didekripsi**); `deleteUserData(sql, userId, { account })` menghapus data
+  atau sekaligus akunnya. `alert_webhook` tidak ikut diekspor (write-only).
+- **Atribusi user lewat `master_cv`.** `application` belum punya `user_id`,
+  jadi lamaran user dicari lewat `match → master_cv` dan
+  `cv_variant → master_cv`. Ini juga alasan urutan penghapusan penting:
+  lamaran dihapus lebih dulu, baru baris yang mereka rujuk.
+- **Endpoint (semua di `/api/privacy`):**
+  `GET /policy`, `GET /export`, `DELETE /data`, `DELETE /account`. Dua yang
+  terakhir adalah mutasi → butuh `Authorization: Bearer <API_TOKEN>` atau
+  session cookie.
+- **CLI:** `data policy`, `data export [--output=<file>]`,
+  `data delete --yes [--account]`, `data purge [--apply] [--days=<n>]`.
+  `data delete` menolak jalan tanpa `--yes`.
+- **Web:** halaman `/privacy` ("Data & Privacy") — unduh data, hapus data,
+  hapus akun (konfirmasi dua langkah), dan tabel retensi.
+
 ## 12. Live-View / Observability
 
 - `connector_run` → dashboard kesehatan sumber (NFR-4).

@@ -79,7 +79,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-041 | Monitoring: dashboard + alert rules | P3 | `TODO` | JH-003 |
 | JH-042 | Deploy/backup/runbook final | P3 | `TODO` | JH-027, JH-041 |
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `DONE` | JH-026 |
-| JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `READY` | JH-043 |
+| JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `DONE` | JH-043 |
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `TODO` | JH-002 |
 | JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
 | JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
@@ -965,9 +965,9 @@ pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
   /api/cv/current` = 200; render PDF = 200; key lama → 503; rotate → key
   baru membaca semua baris, key lama tidak lagi.
 
-**Tersisa — dokumentasi retensi (pindah ke JH-048):**
-- Kebijakan retensi (berapa lama CV/fakta/LLM cache disimpan, bagaimana
-  dihapus) dan DPA untuk mode SaaS.
+**Tersisa — dokumentasi retensi (selesai di JH-048, 2026-10-22):**
+- Kebijakan retensi per tabel + DPA + daftar sub-processor sudah ditulis di
+  `docs/06-privacy.md`, dan nilainya hidup di `packages/db/src/retention.ts`.
 
 **Inciden — key PII hilang (2026-10-21, sudah dipulihkan):**
 - `bun run cli pii --encrypt` dijalankan dua kali dengan key acak yang tidak
@@ -985,7 +985,7 @@ pihak ketiga tanpa opt-in. Saat ini belum ada implementasinya.
 - [x] LLM tidak dipanggil tanpa opt-in.
 - [x] Log tidak memuat isi CV/secret.
 - [x] Key PII punya salinan di luar proses (file, bukan variabel shell).
-- [ ] Kebijakan retensi data ditulis → JH-048.
+- [x] Kebijakan retensi data ditulis → JH-048 (`docs/06-privacy.md`).
 
 **Merged:** PR #34 (opt-in LLM) dan PR #35 (enkripsi at-rest), keduanya
 merged ke `main` pada 2026-10-21.
@@ -994,31 +994,74 @@ merged ke `main` pada 2026-10-21.
 
 ### JH-048 — Kebijakan retensi data + DPA (mode SaaS)
 
-**Status:** `READY` · **Prioritas:** P3 (low) · **Depends on:** JH-043
+**Status:** `DONE` · **Prioritas:** P3 (low) · **Depends on:** JH-043
 
 **Masalah:** Enkripsi at-rest sudah ada (JH-043), tapi belum ada aturan
-seberapa lama data CV disimpan, kapan dihapus, dan apa yangdikirim ke pengguna
-atau penyedia pihak ketiga. Untuk mode SaaS (multi-user) ini juga Related: CV
+seberapa lama data CV disimpan, kapan dihapus, dan apa yang dikirim ke pengguna
+atau penyedia pihak ketiga. Untuk mode SaaS (multi-user) ini juga terkait: CV
 adalah PII → butuh DPA, daftar sub-processor, dan hak pengguna atas datanya.
 
 **Scope:**
 - Tulis kebijakan retensi per tabel: `master_cv`, `cv_fact`, `cv_variant`,
-  `llm_cache`, `application`, `outcome_event` (tPurpose + TTL + alasan).
-- Command CLI untuk menghapus data yang melewati TTL (`bun run cli pii
-  --purge`? atau `data purge`).
+  `llm_cache`, `application`, `outcome_event` (tujuan + TTL + alasan).
+- Command CLI untuk menghapus data yang melewati TTL (`bun run cli data
+  purge`).
 - Halaman "Data & Privacy" di web: unduh semua data saya, hapus akun/data.
-- Template DPA + daftar sub-processor (OpenRouter/NVIDIA/Jina, hosting, email).
-- Dokumentasikan di `docs/02-tech-spec.md` dan README.
+- Template DPA + daftar sub-processor (NVIDIA/OpenRouter/Jina, hosting).
+- Dokumentasikan di `docs/06-privacy.md`, `docs/02-tech-spec.md`, dan README.
 
 **Out of scope (v1):** anonimisasi, data residency per region, DSR workflow
 otomatis.
 
-**Acceptance:**
-- [ ] Tabel retensi tertulis (tabel → TTL → alasan) dan disetujui.
-- [ ] Perintah purge berjalan dan diuji (baris yang lewat TTL terhapus,
-      yang belum tidak).
-- [ ] Unduh data + hapus data tersedia di web dan API.
-- [ ] Template DPA + daftar sub-processor ada di `docs/`.
+**Implementasi (as-built 2026-10-22):**
+- `packages/db/src/retention.ts` — **sumber kebenaran tunggal** kebijakan
+  retensi: `RETENTION_POLICY` (15 tabel: tujuan, TTL, alasan, flag
+  `personal`), plus `purgeExpiredData()`.
+- **Prinsip:** data pribadi tidak pernah kedaluwarsa sendiri. Yang boleh punya
+  timer hanya `llm_cache` (30 hari) dan `cv_variant` (365 hari) — dan varian
+  yang masih dirujuk sebuah lamaran selalu disimpan. `master_cv`, `cv_fact`,
+  `match`, `application`, `outcome_event`, `user_settings`, `app_user` punya
+  `ttlDays: null` (ikut umur akun).
+- Purge **dry-run secara default** (`--apply` untuk benar-benar menghapus),
+  dan tidak pernah menyentuh data pribadi. Yang dibersihkan: cache LLM, log
+  connector, varian CV yang tak terpakai, lowongan yang tak dirujuk siapa pun,
+  dan perusahaan tanpa lowongan.
+- `packages/db/src/privacy.ts` — `exportUserData()` (ekspor JSON lengkap,
+  CV **didekripsi** supaya bisa dibaca) dan `deleteUserData()`
+  (`{ account: true }` ikut menghapus akun). `alert_webhook` sengaja tidak
+  diekspor: itu write-only.
+- API: `GET /api/privacy/policy`, `GET /api/privacy/export`,
+  `DELETE /api/privacy/data`, `DELETE /api/privacy/account`. Dua yang terakhir
+  adalah mutasi → butuh token API atau session cookie.
+- CLI: `data policy`, `data export [--output=<file>]`,
+  `data delete --yes [--account]`, `data purge [--apply] [--days=<n>]`.
+- Web: halaman "Data & Privacy" (`/privacy`) — tombol download, hapus data,
+  hapus akun (dengan konfirmasi dua langkah), plus tabel kebijakan retensi
+  yang dibaca dari API.
+- Docs: `docs/06-privacy.md` (tabel retensi, hak pengguna, daftar
+  sub-processor, template DPA 14 pasal, out of scope).
+- Test: `packages/db/src/retention.test.ts` (3 unit + 5 DB),
+  `packages/db/src/privacy.test.ts` (5 DB, dua user),
+  `apps/api/src/presentation/privacy-routes.test.ts` (4 DB).
+
+**Catatan jujur:**
+- Atribusi user untuk `application` masih lewat `master_cv` (tabel
+  `application` belum punya `user_id` dan masih `UNIQUE(job_id)`), jadi
+  multi-tenancy beneran belum ada — lihat [`05-video-fidelity.md`](05-video-fidelity.md) §5.
+- Test API yang menghapus data dilewati kalau user default di mesin dev sudah
+  punya CV (data itu milik orang yang memakai mesin, bukan milik test).
+- Tidak ada sub-processor email: aplikasinya tidak mengirim email sama sekali.
+
+**Acceptance (semua ✅ terverifikasi 2026-10-22):**
+- [x] Tabel retensi tertulis (tabel → tujuan → TTL → alasan) dan disetujui.
+      (`docs/06-privacy.md` §3, `RETENTION_POLICY`)
+- [x] Perintah purge berjalan dan diuji (baris yang lewat TTL terhapus, yang
+      belum tidak). (5 test DB: expired vs fresh, dry run, posting yang masih
+      dirujuk, perusahaan yatim, data pribadi tidak tersentuh)
+- [x] Unduh data + hapus data tersedia di web dan API. (4 endpoint, halaman
+      `/privacy`, 4 test route)
+- [x] Template DPA + daftar sub-processor ada di `docs/`. (`docs/06-privacy.md`
+      §6 dan §7)
 
 ---
 
