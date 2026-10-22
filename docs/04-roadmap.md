@@ -81,7 +81,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-043 | Privasi: enkripsi PII at-rest + opt-in LLM | P3 | `DONE` | JH-026 |
 | JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `DONE` | JH-043 |
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `DONE` | JH-002 |
-| JH-045 | Onboarding guide tour | P3 | `TODO` | JH-020, JH-021 |
+| JH-045 | Onboarding guide tour | P3 | `DONE` | JH-020, JH-021 |
 | JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
 | JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
 | JH-049 | Shortlist diurutkan by match score (top matches) | P1 | `DONE` | JH-012 |
@@ -1435,7 +1435,7 @@ kondisi UI hasil tailor).
 
 ### JH-045 — Onboarding guide tour
 
-**Status:** `TODO` · **Prioritas:** P3 (low)
+**Status:** `DONE` (2026-10-22 — 6 step, tanpa dependency baru)
 
 **Tujuan:** user baru paham alur end-to-end tanpa harus baca README:
 upload CV → cari/ingest lowongan → tailor → download → apply/track.
@@ -1450,10 +1450,41 @@ upload CV → cari/ingest lowongan → tailor → download → apply/track.
 - Aksesibel keyboard, tidak memblokir interaksi setelah skip.
 
 **Acceptance:**
-- [ ] Tour muncul untuk user baru dan bisa di-skip.
-- [ ] Bisa di-replay dari UI.
-- [ ] Step tidak rusak saat elemen target belum ada (mis. belum punya CV).
-- [ ] Berjalan di desktop dan mobile.
+- [x] Tour muncul untuk user baru dan bisa di-skip.
+- [x] Bisa di-replay dari UI.
+- [x] Step tidak rusak saat elemen target belum ada (mis. belum punya CV).
+- [x] Berjalan di desktop dan mobile.
+
+**Hasil (2026-10-22):**
+- Implementasi custom, **tanpa dependency baru** (driver.js/joyride tidak
+  dipakai): spotlight + kartu, digambar sendiri, pointer-events-none sehingga
+  halaman tetap bisa diklik.
+- `apps/web/src/components/tour/tour-steps.ts` — data step, status di
+  `localStorage` (`jh-tour-status` = `completed` | `skipped`), dan math
+  penempatan kartu. Modul murni (tanpa import React) supaya bisa diuji di CI.
+- `apps/web/src/components/tour/tour-provider.tsx` — state (step berjalan,
+  target ter-highlight), navigasi antar halaman, polling target, dan
+  auto-start sekali untuk user baru (`?tour=1` untuk memaksa).
+- `apps/web/src/components/tour/tour-overlay.tsx` — spotlight, kartu, tombol
+  Next/Back/Skip, Escape, panah kiri/kanan, `aria-live`, fokus pindah ke kartu
+  tiap step.
+- Target ditandai dengan `data-tour="…"` di halaman yang relevan
+  (`/cv`, `/jobs`, `/applications`), tombol **Start the tour** ada di Settings.
+- Langkah yang butuh data (tombol download hanya ada setelah tailor) memakai
+  `fallbackTarget`, dan halaman Jobs dipinta melakukan sample search lewat
+  event `jh-tour:prepare` — tour **tidak** menjalankan tailor, jadi tidak ada
+  CV yang dibuat diam-diam.
+- Elemen target yang tidak ada (user belum punya CV / belum pernah search)
+  tidak merusak tur: setelah 4 detik polling kartu pindah ke tengah layar.
+- Test penjaga `scripts/tour.test.ts` (20 test) membuktikan setiap target
+  dan route di step benar-benar ada di source web — CI menjalankan
+  `bun test scripts/`.
+- Bukti: `bun run typecheck` bersih; `bun test packages/ scripts/ + 2 test API`
+  → 275 pass / 0 fail; browser smoke (desktop 1280×900 dan mobile 390×844)
+  → 6 step jalan, Next/Back/Skip/Finish benar, reload tidak memunculkan tour
+  lagi, tombol Settings memutar ulang; `scripts/smoke-web.ts` → `ok tour`.
+
+---
 
 ### JH-046 — i18n ringan web UI (en/id) + error code API
 
@@ -1644,3 +1675,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-22 | — | Fix: ingest dari web timeout — axios (30s) dan nginx (60s) memotong request yang butuh menit; ingest sekarang timeout 600s, nginx `proxy_read_timeout 600s`, plus test penjaga `scripts/web-timeouts.test.ts` | ingest via `localhost:5173` 200 dalam ~54s (sebelumnya 97s langsung ke API); 2051 record, 15 sumber ok; `bun test` 257 pass; typecheck clean |
 | 2026-10-22 | JH-042 | `scripts/backup.sh` + `scripts/restore.sh` (dump custom-format, salinan key PII, manifest + sha256, restore dengan `--force`/`--with-key`), `docs/08-runbook.md` (deploy, migrasi, health, rotasi token, rollback, Coolify), `.env.example` + README disinkronkan, test penjaga `scripts/ops-docs.test.ts` | stack dari nol di project scratch: 7 migrasi, `/api/health` 200, web 200; backup → ubah data → restore `--force` → data kembali; checksum rusak & restore tanpa `--force` ditolak; `bun test` 262 pass / DB 349 pass |
 | 2026-10-22 | JH-044 | `ts-pattern` v5 masuk `packages/cv`, `apps/api`, `apps/cli`; 4 hotspot refactor: bucket coverage (`packages/cv/src/keywords.ts`), format render + content-type (`apps/api/src/application/use-cases.ts`), 3 rantai status→ikon (`apps/cli/src/index.ts`); semua `.exhaustive()`; konvensi + jebakan v5 dicatat di `docs/02-tech-spec.md` §2.1 | typecheck bersih; `bun test packages/ scripts/ + 2 test API` 255 pass / 0 fail; render pdf/docx/txt 200 dengan content-type benar |
+| 2026-10-22 | JH-045 | Tour onboarding first-run, implementasi custom tanpa dependency baru: 6 step (Master CV → cari lowongan → tailor → download → apply → track), spotlight + kartu, `Next`/`Back`/`Skip`, status di `localStorage` (`jh-tour-status`), replay dari Settings, target `data-tour` di `/cv`, `/jobs`, `/applications`; test penjaga `scripts/tour.test.ts` (20 test) | typecheck bersih; `bun test packages/ scripts/ + 2 test API` 275 pass / 0 fail; browser smoke desktop + mobile: 6 step jalan, reload tidak muncul lagi, Settings bisa replay; `scripts/smoke-web.ts` → `ok tour` |

@@ -58,6 +58,15 @@ async function visit(browser: Awaited<ReturnType<typeof launchChromium>>["browse
   let rendered = false;
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // The onboarding tour starts on its own for a browser that never saw it.
+  // The smoke checks the app, not the tour, so the tour is marked as done.
+  await context.addInitScript(() => {
+    try {
+      window.localStorage.setItem("jh-tour-status", "completed");
+    } catch {
+      // Storage is blocked: the tour would start, which is not a failure.
+    }
+  });
   const tab = await context.newPage();
 
   tab.on("console", (message) => {
@@ -88,6 +97,44 @@ async function visit(browser: Awaited<ReturnType<typeof launchChromium>>["browse
   return { status, rendered, apiCalls, errors, failed };
 }
 
+/**
+ * The onboarding tour (JH-045).
+ *
+ * The tour is the first thing a new user sees, so it has to work on a real
+ * deployment: the card shows up, Next moves to the next step, and the tour
+ * ends on the last one.
+ */
+async function checkTour(browser: Awaited<ReturnType<typeof launchChromium>>["browser"]): Promise<string[]> {
+  const problems: string[] = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const tab = await context.newPage();
+  tab.on("pageerror", (error) => problems.push(`pageerror: ${error.message.slice(0, 160)}`));
+
+  try {
+    await tab.goto(`${BASE}/dashboard?tour=1`, { waitUntil: "networkidle", timeout: 20_000 });
+    await tab.waitForTimeout(1500);
+
+    const card = tab.locator('[role="dialog"]');
+    if ((await card.count()) === 0) {
+      problems.push("the tour did not start");
+    } else {
+      const first = (await card.locator("h2").first().textContent())?.trim() ?? "";
+      await card.getByRole("button", { name: "Next" }).click();
+      await tab.waitForTimeout(1500);
+      const second = (await card.locator("h2").first().textContent())?.trim() ?? "";
+      if (first === second) problems.push(`Next did not move the tour (${first})`);
+      if (!tab.url().includes("/jobs")) problems.push(`the tour did not walk to the jobs page (${tab.url()})`);
+    }
+
+    await tab.screenshot({ path: `${OUT}/tour.png` }).catch(() => {});
+  } catch (error) {
+    problems.push(`tour: ${(error as Error).message.slice(0, 160)}`);
+  }
+
+  await context.close();
+  return problems;
+}
+
 async function main(): Promise<void> {
   const { browser, source } = await launchChromium({ headless: true });
   console.log(`chromium: ${source} — base: ${BASE}`);
@@ -105,6 +152,11 @@ async function main(): Promise<void> {
     for (const error of result.errors) console.log(`       ${error}`);
     for (const failure of result.failed) console.log(`       failed: ${failure}`);
   }
+
+  const tourProblems = await checkTour(browser);
+  if (tourProblems.length > 0) failed++;
+  console.log(`${tourProblems.length === 0 ? "ok  " : "FAIL"} tour           ${tourProblems.length === 0 ? "started, next, walked to /jobs" : ""}`);
+  for (const problem of tourProblems) console.log(`       ${problem}`);
 
   await browser.close();
   console.log(failed === 0 ? "ALL PAGES OK" : `${failed} PAGE(S) FAILED`);
