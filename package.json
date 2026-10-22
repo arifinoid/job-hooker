@@ -9,7 +9,9 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "eval": "bun run packages/matching/eval/run.ts",
-    "smoke:browser": "bun run packages/browser/src/smoke.ts"
+    "smoke:browser": "bun run packages/browser/src/smoke.ts",
+    "smoke:api": "bun run scripts/smoke-api.ts",
+    "smoke:web": "bun run scripts/smoke-web.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.1.0",

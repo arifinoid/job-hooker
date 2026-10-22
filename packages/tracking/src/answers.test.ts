@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test";
 import {
   answeredEntries,
   answersSchema,
+  applyAnswersPatch,
   EMPTY_ANSWERS,
   isAnswerEmpty,
   parseAnswers,
+  parseAnswersPatch,
 } from "./answers.ts";
 
 describe("answers schema", () => {
@@ -53,6 +55,44 @@ describe("answers schema", () => {
 
   it("exposes an empty answer set", () => {
     expect(EMPTY_ANSWERS).toEqual(answersSchema.parse({}));
+  });
+});
+
+describe("partial answers", () => {
+  const stored = parseAnswers({
+    workAuthorization: "sponsorship",
+    noticePeriodDays: 30,
+    salaryExpectation: "30-40 juta",
+    salaryCurrency: "IDR",
+    remotePreference: "hybrid",
+  });
+
+  it("rejects an unknown field", () => {
+    expect(() => parseAnswersPatch({ not_a_real_key: 42 })).toThrow();
+  });
+
+  it("rejects a bad value", () => {
+    expect(() => parseAnswersPatch({ workAuthorization: "maybe" })).toThrow();
+  });
+
+  it("keeps the fields that the update leaves out", () => {
+    const patch = parseAnswersPatch({ remotePreference: "remote" });
+    const merged = applyAnswersPatch(stored, patch);
+    expect(merged.remotePreference).toBe("remote");
+    expect(merged.workAuthorization).toBe("sponsorship");
+    expect(merged.salaryExpectation).toBe("30-40 juta");
+    expect(merged.noticePeriodDays).toBe(30);
+  });
+
+  it("empties a field that is explicitly cleared", () => {
+    const merged = applyAnswersPatch(stored, parseAnswersPatch({ salaryExpectation: "" }));
+    expect(merged.salaryExpectation).toBe("");
+    expect(merged.salaryCurrency).toBe("IDR");
+  });
+
+  it("does not change anything when the update is empty", () => {
+    const merged = applyAnswersPatch(stored, parseAnswersPatch({}));
+    expect(merged).toEqual(stored);
   });
 });
 
