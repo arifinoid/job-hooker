@@ -216,7 +216,12 @@
         "@jh/db": "workspace:*",
         "@jh/fetcher": "workspace:*",
         "@jh/llm": "workspace:*",
+        "@jh/matching": "workspace:*",
         "@jh/tailor": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.1.0",
+        "typescript": "^5.6.0",
       },
     },
     "packages/queue": {

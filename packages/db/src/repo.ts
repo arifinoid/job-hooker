@@ -383,6 +383,54 @@ export interface JobRow {
   sources: string | null;
 }
 
+export interface JobSummary {
+  id: string;
+  title: string;
+  company: string | null;
+}
+
+/** Titles + companies for a set of postings; used to label bulk reports. */
+export async function findJobSummaries(
+  sql: Sql,
+  jobIds: string[],
+): Promise<Map<string, JobSummary>> {
+  const summaries = new Map<string, JobSummary>();
+  if (jobIds.length === 0) return summaries;
+  const rows = await sql`
+    SELECT j.id, j.title, c.name AS company
+    FROM job j LEFT JOIN company c ON c.id = j.company_id
+    WHERE j.id = ANY(${jobIds}::uuid[])`;
+  for (const row of rows) {
+    summaries.set(row.id as string, {
+      id: row.id as string,
+      title: row.title as string,
+      company: (row.company as string | null) ?? null,
+    });
+  }
+  return summaries;
+}
+
+/**
+ * Existing cv_variants for a set of postings, keyed by job id.
+ * A posting that already has a variant does not need to be tailored again.
+ */
+export async function findVariantsForJobs(
+  sql: Sql,
+  masterCvId: string,
+  jobIds: string[],
+): Promise<Map<string, string>> {
+  const variants = new Map<string, string>();
+  if (jobIds.length === 0) return variants;
+  const rows = await sql`
+    SELECT job_id, id FROM cv_variant
+    WHERE master_cv_id = ${masterCvId} AND job_id = ANY(${jobIds}::uuid[])
+    ORDER BY created_at`;
+  for (const row of rows) {
+    variants.set(row.job_id as string, row.id as string);
+  }
+  return variants;
+}
+
 /**
  * Finds a job posting for tailoring: by full UUID, or by title match.
  * Deliberately avoids LIKE on the description: too slow and not deterministic.

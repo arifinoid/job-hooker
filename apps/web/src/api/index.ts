@@ -5,6 +5,8 @@ import type {
   ShortlistJob,
   TailorRequest,
   TailorResponse,
+  BulkTailorRequest,
+  BulkTailorResponse,
   RenderRequest,
   RenderResponse,
   Application,
@@ -63,6 +65,10 @@ export const jobsApi = {
   // axios timeout would abort the request while the server is still working.
   tailor: (data: TailorRequest) =>
     api.post<{ data: TailorResponse | QueuedJob }>('/tailor', data, { timeout: 180_000 }),
+
+  // A bulk run tailors many postings, so it needs a longer timeout than one.
+  tailorBulk: (data: BulkTailorRequest) =>
+    api.post<{ data: BulkTailorResponse }>('/tailor/bulk', data, { timeout: 600_000 }),
 
   feedback: (jobId: string, kind: Extract<MatchFeedback, 'saved' | 'dismissed'>) =>
     api.post<{ data: MatchInfo }>(`/jobs/${jobId}/feedback`, { kind }),

@@ -64,6 +64,43 @@ export interface TailorJobInput {
   maxBulletsPerRole?: number;
 }
 
+export interface BulkTailorInput {
+  /** Explicit posting ids. Wins over `top`. */
+  jobIds?: string[];
+  /** Take the top N postings of the shortlist (ordered by match score). */
+  top?: number;
+  /** Search query for the shortlist selection. */
+  query?: string;
+  /** Hard cap on how many postings are tailored. */
+  limit?: number;
+  deterministicOnly?: boolean;
+  maxBulletsPerRole?: number;
+  /** Tailor again even when the posting already has a variant. */
+  force?: boolean;
+}
+
+export interface BulkTailorItemOutput {
+  jobId: string;
+  title: string;
+  company: string | null;
+  status: "ok" | "skipped" | "failed";
+  variantId: string | null;
+  coverageScore: number | null;
+  matchScore: number | null;
+  violations: number;
+  reason: string | null;
+}
+
+export interface BulkTailorOutput {
+  requested: number;
+  attempted: number;
+  dropped: number;
+  succeeded: number;
+  skipped: number;
+  failed: number;
+  items: BulkTailorItemOutput[];
+}
+
 export interface TailorJobOutput {
   job: {
     id: string;

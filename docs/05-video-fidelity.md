@@ -94,13 +94,19 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 | 8 | **Apply ke match tertinggi** | ⚠️ | Web: `handleApply()` (`apps/web/src/pages/jobs.tsx:122`) = `window.open(url)` + tulis baris `application`. CLI `cli apply` = tulis baris DB. **Autofill asli ada** (`packages/autofill`, Playwright) tapi **CLI-only** (`cli autofill <url>`, `apps/cli/src/index.ts:1156`), **tidak pernah submit** (`stoppedAtReview: true`, marker `window.__jh_autofill_submitted`), allowlist host hanya `greenhouse.io`, `lever.co`, `ashbyhq.com` (`packages/autofill/src/safety.ts`). Lanjut: **JH-052** |
 | 8b | Sesuaikan tiap aplikasi ke JD | ⚠️ | CV: ✅ satu `cv_variant` per lowongan. **Jawaban form: ✗ global** — `user_settings.answers` jsonb (`0004_answers.sql`) dipakai untuk semua lowongan, tidak per-JD |
 | 9 | Tracking | ✅ | `application` + `outcome_event` (`0001_core.sql:134,150`); status `found→shortlisted→tailored→applied→replied→interview→offer→rejected\|ghosted`; follow-up H+7 (`getStaleApplications(days=7)`); UI `apps/web/src/pages/applications.tsx` |
-| 10 | Skala 100 sekaligus | ⚠️ | Bulk ingest ✅ (`cli ingest --limit=200 --concurrency=5`), bulk enrich ✅ (`cli enrich`), queue ✅ (`QUEUE_NAMES = ["ingest","enrich","tailor","healthcheck"]`, `packages/queue/src/index.ts:10`). **Tidak ada bulk tailor (JH-050), tidak ada bulk apply (JH-052), tidak ada pipeline 100 end-to-end** |
+| 10 | Skala 100 sekaligus | ⚠️ | Bulk ingest ✅ (`cli ingest --limit=200 --concurrency=5`), bulk enrich ✅ (`cli enrich`), bulk tailor ✅ (`cli tailor --top=20` / `--job-ids=...`, `POST /api/tailor/bulk` — JH-050), queue ✅ (`QUEUE_NAMES = ["ingest","enrich","tailor","healthcheck"]`, `packages/queue/src/index.ts:10`). **Tidak ada bulk apply (JH-052), tidak ada pipeline 100 end-to-end** |
 
 > **Perkembangan 2026-10-22 (JH-049 `DONE`):** shortlist sekarang **diurutkan by
 > match score**, bukan by search rank — "top matches" akhirnya ada. Kandidat
 > yang discoring lebih banyak dari yang dikembalikan (default 3× limit, cap
 > 150). Sekalian ketemu & diperbaiki bug SQL: query kosong gagal
 > (`ORDER BY 0` → *"ORDER BY position 0 is not in select list"*).
+>
+> **Perkembangan 2026-10-22 (JH-050 `DONE`):** bulk tailor ada — satu perintah
+> (`cli tailor --top=20` / `--job-ids=a,b,c`, tombol "Tailor all" di web) atau
+> `POST /api/tailor/bulk` menghasilkan N `cv_variant` untuk N lowongan, dengan
+> laporan per lowongan (status + variant id + coverage + alasan gagal).
+> Kegagalan satu lowongan tidak membatalkan yang lain; batas keras 100/run.
 
 **Skor keseluruhan: 7 dari 9 langkah inti terpasang, 2 parsial, 1 hilang.**
 
@@ -151,7 +157,8 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 | Prioritas | Gap | Kenapa penting | Perkiraan tempat kerja | Task |
 |---|---|---|---|---|
 | ~~P1~~ ✅ | ~~**Shortlist diurutkan by search rank, bukan by match score**~~ | Literal "apply ke match tertinggi" tidak ada; user harus scan manual | `packages/matching/src/index.ts` (`shortlistForCv`) + `GET /api/jobs/shortlist` | **JH-049** `DONE` |
-| P1 | **Bulk tailor / bulk apply tidak ada** | Janji "100 lowongan sekaligus" belum terpenuhi; PRD §4 langkah 4 ("pilih 20 → tailor semua") tidak punya endpoint | `packages/pipeline/src/tailor.ts`, `apps/api/src/presentation/routes.ts` | JH-050 (tailor), JH-052 (apply) |
+| ~~P1~~ ✅ | ~~**Bulk tailor tidak ada**~~ | PRD §4 langkah 4 ("pilih 20 → tailor semua") sekarang punya CLI + API + tombol web | `packages/pipeline/src/bulk-tailor.ts`, `POST /api/tailor/bulk` | **JH-050** `DONE` |
+| P1 | **Bulk apply tidak ada** | Janji "apply ke 100 lowongan sekaligus" belum terpenuhi | `packages/autofill`, `apps/web/src/pages/jobs.tsx` | JH-052 |
 | P2 | **Connector Indeed hilang** | Salah satu dua sumber yang disebut video; probe sudah membuktikan bisa | `packages/connectors/src/indeed.ts` (baru) + registry | JH-051 |
 | P2 | **Autofill tidak ter-wire ke web & API** | Tombol "Apply" cuma ngelink; filler beneran cuma CLI | `apps/web/src/pages/jobs.tsx`, route baru, `packages/autofill` | JH-052 (runner + wiring) |
 | P2 | **Tidak ada feedback loop ke scoring** | `match.feedback` cuma label; `MATCH_WEIGHTS` hardcoded; `outcome_event` tidak pernah dibaca untuk kalibrasi → target G7 (callback rate) mustahil diukur | `packages/matching/src/score.ts`, `packages/db/src/match.ts` | JH-053 |
@@ -177,7 +184,7 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 - [ ] Match score deterministic 0-100 dengan subscore + alasan, persist ke `match`
 - [ ] Tailoring menghasilkan `cv_variant` per lowongan, dengan `fact_map` + `diff_summary`
 - [ ] **Uji negatif fabrikasi tetap lulus** (fixture tanpa "Kubernetes" + JD yang minta Kubernetes → output tidak boleh memuat "Kubernetes")
-- [ ] **Ada bulk tailor** (N lowongan → N variant dalam satu perintah/API) — JH-050
+- [x] **Ada bulk tailor** (N lowongan → N variant dalam satu perintah/API) — ✅ JH-050 (2026-10-22)
 - [ ] **Ada bulk apply runner** dengan batas + review gate, tidak auto-submit — JH-052
 - [ ] Autofill jalan dari UI **dan** API, berhenti di halaman review, `stoppedAtReview: true` — JH-052
 - [ ] Host autofill allowlist ≥ yang dipakai user (tambah Workday/Indeed/LinkedIn bila perlu)
