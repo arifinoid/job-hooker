@@ -32,6 +32,9 @@ import type {
   UserSettings,
   UserSettingsPatch,
   ApplicationAnswers,
+  RetentionRule,
+  UserDataExport,
+  DeleteUserDataResult,
 } from '@/types/api'
 
 const instance = axios.create({
@@ -195,4 +198,18 @@ export const sessionApi = {
   login: (token: string) =>
     api.post<{ data: { authenticated: boolean } }>('/session', { token }),
   logout: () => api.delete<{ data: { authenticated: boolean } }>('/session'),
+}
+
+export const privacyApi = {
+  // The retention policy: how long every table is kept, and why.
+  policy: () => api.get<{ data: RetentionRule[] }>('/privacy/policy'),
+
+  // Everything the database holds about the current user.
+  export: () => api.get<{ data: UserDataExport }>('/privacy/export'),
+
+  // Remove the personal data. The account stays.
+  deleteData: () => api.delete<{ data: DeleteUserDataResult }>('/privacy/data'),
+
+  // Remove the personal data and the account itself.
+  deleteAccount: () => api.delete<{ data: DeleteUserDataResult }>('/privacy/account'),
 }

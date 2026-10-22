@@ -43,7 +43,8 @@ Pelajarannya sudah dijadikan aturan: key wajib dari file (`var/pii-key`).
 **Langkah pertama besok:**
 1. Cek `git log --oneline -5` + `bun run typecheck && bun test` (baseline).
 2. Ambil task dari kanban `docs/04-roadmap.md` yang statusnya `READY`
-   (saat ini: **JH-048** kebijakan retensi data + DPA).
+   (JH-048 kebijakan retensi data + DPA sudah **DONE** — lihat
+   `docs/06-privacy.md`).
 3. Kalau mau lanjut privasi: `bun run cli pii` untuk cek status key.
 
 ## Status

@@ -6,6 +6,7 @@ import { Applications } from '@/pages/applications'
 import { Cv } from '@/pages/cv'
 import { Settings } from '@/pages/settings'
 import { ApplyReview } from '@/pages/apply-review'
+import { Privacy } from '@/pages/privacy'
 
 export function App() {
   return (
@@ -17,6 +18,7 @@ export function App() {
         <Route path="applications" element={<Applications />} />
         <Route path="cv" element={<Cv />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="privacy" element={<Privacy />} />
         <Route path="apply/review/:applicationId" element={<ApplyReview />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>

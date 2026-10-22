@@ -357,3 +357,100 @@ export interface SourceHealthOutput {
   runs7d: number;
   failures7d: number;
 }
+// Privacy & retention (JH-048)
+export interface RetentionRuleOutput {
+  /** The table the rule is about. */
+  table: string;
+  /** What the data in the table is used for. */
+  purpose: string;
+  /** How many days the data is kept; null means until the account is deleted. */
+  ttlDays: number | null;
+  /** Why the TTL is what it is. */
+  reason: string;
+  /** True when the rows identify a person. */
+  personal: boolean;
+  /** True when the purge may remove rows on its own. */
+  purgeable: boolean;
+}
+
+export interface UserDataExportOutput {
+  /** When the export was taken. */
+  exportedAt: string;
+  user: {
+    id: string;
+    email: string | null;
+    locale: string;
+    createdAt: string;
+  };
+  settings: {
+    searchDefaults: unknown;
+    llm: unknown;
+    llmEnabled: boolean;
+    answers: unknown;
+    updatedAt: string;
+  } | null;
+  masterCvs: {
+    id: string;
+    version: number;
+    isCurrent: boolean;
+    sourceKind: string;
+    createdAt: string;
+    data: unknown;
+  }[];
+  facts: {
+    id: string;
+    masterCvId: string;
+    kind: string;
+    text: string;
+    entities: string[];
+    numbers: string[];
+    provenance: unknown;
+  }[];
+  variants: {
+    id: string;
+    masterCvId: string;
+    jobId: string | null;
+    template: string;
+    createdAt: string;
+    data: unknown;
+    factMap: unknown;
+    diffSummary: unknown;
+  }[];
+  matches: {
+    id: string;
+    jobId: string;
+    score: number;
+    subscores: unknown;
+    reasons: unknown;
+    model: string | null;
+    computedAt: string;
+    feedback: string | null;
+  }[];
+  applications: {
+    id: string;
+    jobId: string;
+    jobTitle: string;
+    company: string | null;
+    url: string | null;
+    status: string;
+    appliedAt: string | null;
+    channel: string | null;
+    answers: unknown;
+    notes: string | null;
+    updatedAt: string;
+  }[];
+  outcomes: {
+    id: string;
+    applicationId: string;
+    kind: string;
+    at: string;
+    raw: unknown;
+  }[];
+}
+
+export interface DeleteUserDataOutput {
+  /** How many rows were removed, per table. */
+  tables: Record<string, number>;
+  /** True when the account itself was removed. */
+  accountDeleted: boolean;
+}

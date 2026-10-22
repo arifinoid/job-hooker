@@ -36,9 +36,12 @@ import {
   findJobForTailoring,
   ensureDefaultUser,
   decodePiiPayload,
+  deleteUserData,
+  exportUserData,
   getUserSettings,
   currentMasterCv,
   factsForMasterCv,
+  RETENTION_POLICY,
   saveMasterCv,
   sourceHealth,
   listMasterCvVersions,
@@ -82,6 +85,9 @@ import type {
   MasterCvVersionOutput,
   MatchingInsightsInput,
   MatchingInsightsOutput,
+  RetentionRuleOutput,
+  UserDataExportOutput,
+  DeleteUserDataOutput,
 } from "../domain/types";
 
 /** Search jobs via FTS */
@@ -832,5 +838,49 @@ export async function matchingInsightsUseCase(
     byChannel: insights.byChannel,
     weights: insights.weights,
     notes: insights.notes,
+  };
+}
+
+/**
+ * The data retention policy (JH-048).
+ *
+ * The policy is a constant, so it needs no database. It is returned as it is
+ * so the documentation, the web page and the purge command all read the same
+ * list.
+ */
+export function retentionPolicyUseCase(): RetentionRuleOutput[] {
+  return RETENTION_POLICY.map((rule) => ({
+    table: rule.table,
+    purpose: rule.purpose,
+    ttlDays: rule.ttlDays,
+    reason: rule.reason,
+    personal: rule.personal,
+    purgeable: rule.purgeable,
+  }));
+}
+
+/**
+ * Everything the database holds about the user (JH-048).
+ *
+ * The export is the data itself, so it is passed through unchanged: the
+ * payload *is* the contract.
+ */
+export async function exportUserDataUseCase(
+  sql: Sql,
+  userId: string
+): Promise<UserDataExportOutput> {
+  return exportUserData(sql, userId);
+}
+
+/** Remove the personal data of the user (JH-048). */
+export async function deleteUserDataUseCase(
+  sql: Sql,
+  userId: string,
+  options: { account?: boolean } = {}
+): Promise<DeleteUserDataOutput> {
+  const result = await deleteUserData(sql, userId, options);
+  return {
+    tables: result.tables,
+    accountDeleted: result.accountDeleted,
   };
 }

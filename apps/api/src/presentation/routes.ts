@@ -19,6 +19,9 @@ import {
   prepareApplicationUseCase,
   getApplyReviewUseCase,
   matchingInsightsUseCase,
+  retentionPolicyUseCase,
+  exportUserDataUseCase,
+  deleteUserDataUseCase,
   getApplicationUseCase,
   listApplicationsUseCase,
   getStaleApplicationsUseCase,
@@ -804,6 +807,36 @@ app.get("/api/session", (c) => {
 app.delete("/api/session", (c) => {
   c.header("Set-Cookie", clearSessionCookieHeader());
   return c.json({ data: { authenticated: false } });
+});
+
+// ============ PRIVACY & RETENTION ============
+
+// The data retention policy: how long each table is kept and why.
+app.get("/api/privacy/policy", (c) => c.json({ data: retentionPolicyUseCase() }));
+
+// Everything the database holds about the current user, in one document.
+app.get("/api/privacy/export", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const data = await exportUserDataUseCase(sql, userId);
+  return c.json({ data });
+});
+
+// Remove the personal data of the current user. The account stays; the
+// preferences come back empty.
+app.delete("/api/privacy/data", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await deleteUserDataUseCase(sql, userId);
+  return c.json({ data: result });
+});
+
+// Remove the personal data of the current user and the account itself.
+app.delete("/api/privacy/account", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await deleteUserDataUseCase(sql, userId, { account: true });
+  return c.json({ data: result });
 });
 
 // Ingest jobs

@@ -17,6 +17,8 @@ export * from "./settings.ts";
 export * from "./pii.ts";
 export * from "./apply.ts";
 export * from "./insights.ts";
+export * from "./retention.ts";
+export * from "./privacy.ts";
 
 export interface DbOptions {
   url?: string;

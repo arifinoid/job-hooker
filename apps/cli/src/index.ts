@@ -38,6 +38,10 @@ import {
   listRolePlaybooks,
   saveMasterCv,
   saveRolePlaybook,
+  deleteUserData,
+  exportUserData,
+  purgeExpiredData,
+  RETENTION_POLICY,
 } from "@jh/db";
 import { TailorPreconditionError, tailorForJob, tailorMany } from "@jh/pipeline";
 import { parseAnswers } from "@jh/tracking";
@@ -193,6 +197,15 @@ const USAGE = `Job Hooker CLI
         --allow-host=<host>     Extra host to allow (comma separated), for local test forms
   autofill --job=<uuid>      Fill the form of an application and stop at the review
         --output-dir=<dir>      Where the review screenshot is written (default: ./var/artifacts)
+  data policy                Show the data retention policy (table, purpose, TTL)
+  data export                Export all your data as JSON
+        --output=<file>         Write the export to a file (default: stdout)
+  data delete                Delete your personal data
+        --account               Delete the account as well
+        --yes                   Confirm the deletion (required)
+  data purge                 Delete the data that is past its retention TTL
+        --apply                Actually delete it (default: a dry run)
+        --days=<n>             Override every TTL, in days
   answers                     Show the application answers (work authorization, salary, ...)
         --json=<file>          Replace the answers from a JSON file
   playbook seed               Seed the taxonomy role playbooks into the DB
@@ -1623,6 +1636,115 @@ async function cmdPlaybook(sub: string, positional: string[]): Promise<void> {
   await cmdPlaybookShow(role);
 }
 
+// ============ DATA & PRIVACY (JH-048) ============
+
+async function cmdData(sub: string, flags: Flags): Promise<void> {
+  switch (sub) {
+    case "policy":
+      cmdDataPolicy();
+      return;
+    case "export":
+      await cmdDataExport(flags);
+      return;
+    case "delete":
+      await cmdDataDelete(flags);
+      return;
+    case "purge":
+      await cmdDataPurge(flags);
+      return;
+    default:
+      console.error(`Unknown data command: ${sub || "(none)"}`);
+      console.error("Usage: bun run cli data policy|export|delete|purge");
+      process.exit(1);
+  }
+}
+
+/** Show how long every table is kept, and why. */
+function cmdDataPolicy(): void {
+  console.log("DATA RETENTION POLICY");
+  console.log("");
+  for (const rule of RETENTION_POLICY) {
+    const ttl = rule.ttlDays === null ? "on request" : `${rule.ttlDays} days`;
+    const kind = rule.personal ? "personal" : "operational";
+    console.log(`  ${rule.table}  (${ttl}, ${kind})`);
+    console.log(`    ${rule.purpose}`);
+    console.log(`    ${rule.reason}`);
+  }
+  console.log("");
+  console.log("  Personal data is only removed when you ask for it:");
+  console.log("    bun run cli data delete --yes");
+  console.log("  Operational data expires on its own:");
+  console.log("    bun run cli data purge --apply");
+}
+
+/** Export everything the database holds about the user. */
+async function cmdDataExport(flags: Flags): Promise<void> {
+  const output = flagString(flags, "output");
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    const data = await exportUserData(sql, userId);
+    const json = JSON.stringify(data, null, 2);
+    if (output) {
+      await Bun.write(output, `${json}\n`);
+      console.log(`✔ Wrote your data to ${output}`);
+      console.log(
+        `  ${data.masterCvs.length} master CV(s), ${data.facts.length} fact(s), ` +
+          `${data.variants.length} variant(s), ${data.matches.length} match(es), ` +
+          `${data.applications.length} application(s), ${data.outcomes.length} outcome event(s).`,
+      );
+      return;
+    }
+    console.log(json);
+  });
+}
+
+/** Remove the personal data of the user. */
+async function cmdDataDelete(flags: Flags): Promise<void> {
+  if (flags.yes !== true) {
+    console.error("This removes your personal data and cannot be undone.");
+    console.error("Run it again with --yes to confirm.");
+    process.exit(1);
+  }
+  const account = flags.account === true;
+
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    const result = await deleteUserData(sql, userId, { account });
+    console.log(
+      `✔ Removed ${account ? "your data and your account" : "your personal data"}.`,
+    );
+    for (const [table, count] of Object.entries(result.tables)) {
+      if (count > 0) console.log(`  ${table}: ${count}`);
+    }
+    if (!account) {
+      console.log("  The account is still there. Add --account to remove it too.");
+    }
+  });
+}
+
+/** Remove the data that is past its retention TTL. */
+async function cmdDataPurge(flags: Flags): Promise<void> {
+  const apply = flags.apply === true;
+  const days = intFlag(flags, "days");
+
+  await withDb(async (sql) => {
+    const result = await purgeExpiredData(sql, { dryRun: !apply, days });
+    console.log(
+      apply ? "PURGE" : "PURGE (dry run — add --apply to delete)",
+    );
+    for (const step of result.steps) {
+      console.log(
+        `  ${step.table.padEnd(16)} ${String(step.deleted).padStart(6)}  ${step.what}`,
+      );
+    }
+    console.log(`  ${"total".padEnd(16)} ${String(result.total).padStart(6)}`);
+    if (!apply && result.total > 0) {
+      console.log("");
+      console.log("  Nothing was deleted. Run it again with --apply.");
+    }
+  });
+}
+
 const { command, flags, positional } = parseArgs(process.argv.slice(2));
 
 try {
@@ -1649,6 +1771,7 @@ try {
     case "autofill": await cmdAutofill(flags, positional); break;
     case "llm": await cmdLlm(flags); break;
     case "pii": await cmdPii(flags); break;
+    case "data": await cmdData(positional[0] ?? "", flags); break;
     case "playbook": await cmdPlaybook(positional[0] ?? "", positional.slice(1)); break;
     default: console.log(USAGE); break;
   }

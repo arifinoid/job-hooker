@@ -177,10 +177,16 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 > SaaS" **belum benar-benar terpenuhi**. `application` punya `UNIQUE(job_id)`
 > dan **tanpa `user_id`**; `match`/`cv_variant` tidak punya `user_id` (hanya
 > lewat `master_cv_id`); `listApplicationsUseCase` menerima `userId` lalu
-> **membuangnya** (`apps/api/src/application/use-cases.ts:343`).-single user
+> **membuangnya** (`apps/api/src/application/use-cases.ts:343`); single user
 > hardcode `dev@local` (`packages/db/src/repo.ts:222`). Konsekuensi: **dua user
-> tidak mungkin melacak lowongan yang sama** → **JH-048 (DPA "mode SaaS") akan
-> bentrok dengan skema yang sekarang.**
+> tidak mungkin melacak lowongan yang sama.**
+>
+> **JH-048 (DPA "mode SaaS") sudah selesai (2026-10-22)** — kebijakan retensi,
+> hak pengguna (ekspor/hapus), dan template DPA sekarang ada di
+> [`06-privacy.md`](06-privacy.md).JH-048 sengaja **tidak** memperbaiki skema:
+> export dan erasure mencari user lewat `master_cv`, jadi keduanya benar untuk
+> data yang ada, tapi horde "dua user melacak lowongan yang sama" masih
+> terhalang. Multi-tenancy facade masih jadi gap P3 (§6).
 
 ---
 
@@ -196,7 +202,7 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 | ~~P2~~ ✅ | ~~**Tidak ada feedback loop ke scoring**~~ | `outcome_event` sekarang dibaca: callback rate + bucket skill/seniority/location/score band, plus rekomendasi bobot (`GET /api/matching/insights`, `cli match insights`) — bobot hanya berubah lewat edit eksplisit | `packages/matching/src/insights.ts`, `packages/db/src/insights.ts` | **JH-053** `DONE` |
 | P3 | **Tidak ada viewer tailored CV di web** | User cuma dapat tombol download; isi CV tidak pernah ditampilkan/dibandingkan | `apps/web/src/pages/jobs.tsx` + `GET /api/variants/:id` | JH-050 (ikut) |
 | P3 | **Tidak ada halaman shortlist khusus** | Shortlist = list yang sama dengan `/jobs` | `apps/web/src/pages/` | JH-050 (ikut) |
-| P3 | **Multi-tenancy facade** | Menghambat mode SaaS (lihat §5) | migrasi baru + `packages/db/src/repo.ts` | JH-048 (blokir) |
+| P3 | **Multi-tenancy facade** | Menghambat mode SaaS (lihat §5). JH-048 sudah selesai tanpa menyentuh skema, jadi gap ini masih ada | migrasi baru + `packages/db/src/repo.ts` | JH-048 (blokir → sudah lewat, gap tersisa) |
 
 ---
 
@@ -228,10 +234,10 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 
 **Privasi & kebenaran**
 
-- [ ] PII terenkripsi at-rest, key dari file (0600, gitignored), bukan env
-- [ ] LLM butuh opt-in eksplisit per pengguna
+- [x] PII terenkripsi at-rest, key dari file (0600, gitignored), bukan env — ✅ JH-043 (2026-10-21, `@jh/pii` + `var/pii-key`)
+- [x] LLM butuh opt-in eksplisit per pengguna — ✅ JH-043 (2026-10-21, `user_settings.llm_enabled` default false)
 - [x] Tidak ada auto-submit di mana pun — ✅ JH-052: test statis `packages/apply/src/safety.test.ts` memindai `packages/autofill/src` + `packages/apply/src` untuk `.click(`/`.submit(`/`requestSubmit(`/`.press(`
-- [ ] Retention policy + DPA (JH-048) **selaras** dengan skema multi-user yang sudah benar
+- [x] Retention policy + DPA ada dan selaras dengan data yang ada — ✅ JH-048 (2026-10-22, `docs/06-privacy.md` + `packages/db/src/retention.ts`) · **sisa**: skema multi-user yang benar belum ada (`application` belum punya `user_id`), lihat §5
 
 **Dokumen**
 

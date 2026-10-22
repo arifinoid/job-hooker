@@ -5,6 +5,7 @@ import {
   Briefcase,
   FileText,
   Settings,
+  ShieldCheck,
   Menu,
   X,
 } from 'lucide-react'
@@ -17,6 +18,7 @@ const navigation = [
   { name: 'Applications', href: '/applications', icon: FileText },
   { name: 'Master CV', href: '/cv', icon: FileText },
   { name: 'Settings', href: '/settings', icon: Settings },
+  { name: 'Data & Privacy', href: '/privacy', icon: ShieldCheck },
 ]
 
 export function Layout() {
