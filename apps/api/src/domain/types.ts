@@ -267,6 +267,64 @@ export interface DashboardStatsOutput {
   variants: number;
 }
 
+// Matching insights (the feedback loop of JH-053)
+export interface MatchingInsightsInput {
+  /** Only applications updated at or after this timestamp. */
+  since?: string;
+  /** How many answered applications a weight proposal needs. */
+  minSamples?: number;
+  /** How many buckets a dimension reports at most. */
+  topBuckets?: number;
+}
+
+export interface InsightsBucketOutput {
+  key: string;
+  applications: number;
+  responded: number;
+  rejected: number;
+  ghosted: number;
+  pending: number;
+  terminal: number;
+  responseRate: number | null;
+  avgScore: number | null;
+  avgScoreResponded: number | null;
+}
+
+export interface InsightsWeightsOutput {
+  current: { skill: number; seniority: number; location: number; recency: number };
+  proposed: { skill: number; seniority: number; location: number; recency: number } | null;
+  /** Always false: the insights never change the scoring weights. */
+  applied: false;
+  samples: number;
+  minSamples: number;
+  rationale: string[];
+  note: string;
+}
+
+export interface MatchingInsightsOutput {
+  generatedAt: string;
+  since: string | null;
+  totals: {
+    applications: number;
+    responded: number;
+    rejected: number;
+    ghosted: number;
+    pending: number;
+    terminal: number;
+    callbackRate: number | null;
+    avgScore: number | null;
+    avgScoreResponded: number | null;
+    avgScoreRejected: number | null;
+  };
+  bySkill: InsightsBucketOutput[];
+  bySeniority: InsightsBucketOutput[];
+  byLocation: InsightsBucketOutput[];
+  byScoreBand: InsightsBucketOutput[];
+  byChannel: InsightsBucketOutput[];
+  weights: InsightsWeightsOutput;
+  notes: string[];
+}
+
 export interface OutcomeInput {
   applicationId: string;
   kind: "applied" | "replied" | "interview" | "offer" | "rejected" | "ghosted";

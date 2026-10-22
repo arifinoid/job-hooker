@@ -172,6 +172,32 @@ Ditegaskan supaya tidak bocor scope:
 
 G7 (callback rate) tidak punya target di v1 karena belum ada data. Yang dilakukan: **instrumentasi sejak hari pertama** (setiap lamaran mencatat sumber, skor, versi CV, tanggal, outcome) supaya baseline bisa dihitung setelah ~50 lamaran. Tanpa ini, tidak ada dasar untuk mengklaim tool ini lebih baik dari lamaran manual.
 
+**Status (2026-10-22, JH-053):** metriknya sudah terpasang dan bisa dihitung
+kapan saja:
+
+```bash
+bun run cli match insights     # atau: GET /api/matching/insights
+```
+
+Definisi yang dipakai:
+- **Dijawab** = ada `outcome_event` `replied`, `interview`, atau `offer`.
+  Lamaran yang dibalas lalu ditolak tetap dihitung dijawab — yang diukur adalah
+  callback-nya, bukan hasil akhirnya.
+- **Ditolak** = `rejected`. **Diheningkan** = `ghosted`.
+- **Pending** = belum ada jawaban. **Tidak masuk denominator**; kalau ikut
+  dihitung, setiap lamaran yang masih berjalan hanya akan membuat rate terlihat
+  lebih buruk.
+- **Callback rate** = dijawab ÷ (dijawab + ditolak + diheningkan).
+
+**Baseline sekarang: belum bisa dihitung.** Database dev lokal sengaja
+dibersihkan (0 lamaran), jadi tidak ada angka yang bisa diklaim. Angka baseline
+yang publish harus diambil dari data nyata lewat `bun run cli match insights`,
+dan PRD ini menyebut ~50 lamaran sebelum angka itu berarti. Kalau jawabannya
+masih kurang dari ambang itu, output hanya melaporkan "no answered application
+yet" dan **tidak** mengubah apa pun: `MATCH_WEIGHTS` tetap konstanta kode, dan
+rekomendasi bobot dari insights hanya saran yang harus disalin manual oleh
+manusia.
+
 ## 8. Release Plan
 
 | Rilis | Isi | Gate |

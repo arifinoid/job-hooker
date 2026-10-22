@@ -133,6 +133,13 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 > status `application` tidak pernah dirophekan jadi `applied` hanya karena
 > formnya sudah terisi.
 
+> **Perkembangan 2026-10-22 (JH-053 `DONE`):** feedback loop-nya ada —
+> `outcome_event` dibaca jadi **callback rate** + bucket (skill, seniority,
+> location, score band, channel). Lamaran yang masih `pending` tidak masuk
+> denominator, jadi angka tidak jadi lebih buruk dengan sendirinya. Rekomendasi bobot
+> (`skill/seniority/location/recency`) keluar sebagai **saran** — `MATCH_WEIGHTS`
+> tetap konstanta kode dan tidak pernah berubah diam-diam.
+
 **Skor keseluruhan: 8 dari 9 langkah inti terpasang, 1 parsial, 0 hilang.**
 
 ---
@@ -186,7 +193,7 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 | ~~P1~~ ✅ | ~~**Bulk apply tidak ada**~~ | Janji "apply ke 100 lowongan sekaligus" sekarang ada sebagai runner semi-auto: N lamaran tercatat, N form disiapkan, **tetap human-in-the-loop** | `packages/apply` (`bulk-apply.ts`, `prepare.ts`), `POST /api/apply/bulk`, `POST /api/apply/prepare` | **JH-052** `DONE` |
 | ~~P2~~ ✅ | ~~**Connector Indeed hilang**~~ | Sudah ada: connector Tier-2 + parser + fixture test; `degraded` kalau markup berubah | `packages/connectors/src/indeed.ts` + registry | **JH-051** `DONE` |
 | ~~P2~~ ✅ | ~~**Autofill tidak ter-wire ke web & API**~~ | Tombol "Apply" sekarang menyiapkan form dan membuka halaman review; CLI dan API punya jalur yang sama | `apps/web/src/pages/apply-review.tsx`, `apps/web/src/pages/jobs.tsx`, `POST /api/apply/prepare` | **JH-052** `DONE` |
-| P2 | **Tidak ada feedback loop ke scoring** | `match.feedback` cuma label; `MATCH_WEIGHTS` hardcoded; `outcome_event` tidak pernah dibaca untuk kalibrasi → target G7 (callback rate) mustahil diukur | `packages/matching/src/score.ts`, `packages/db/src/match.ts` | JH-053 |
+| ~~P2~~ ✅ | ~~**Tidak ada feedback loop ke scoring**~~ | `outcome_event` sekarang dibaca: callback rate + bucket skill/seniority/location/score band, plus rekomendasi bobot (`GET /api/matching/insights`, `cli match insights`) — bobot hanya berubah lewat edit eksplisit | `packages/matching/src/insights.ts`, `packages/db/src/insights.ts` | **JH-053** `DONE` |
 | P3 | **Tidak ada viewer tailored CV di web** | User cuma dapat tombol download; isi CV tidak pernah ditampilkan/dibandingkan | `apps/web/src/pages/jobs.tsx` + `GET /api/variants/:id` | JH-050 (ikut) |
 | P3 | **Tidak ada halaman shortlist khusus** | Shortlist = list yang sama dengan `/jobs` | `apps/web/src/pages/` | JH-050 (ikut) |
 | P3 | **Multi-tenancy facade** | Menghambat mode SaaS (lihat §5) | migrasi baru + `packages/db/src/repo.ts` | JH-048 (blokir) |
@@ -216,7 +223,7 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 - [ ] Host autofill allowlist ≥ yang dipakai user (tambah Workday/Indeed/LinkedIn bila perlu)
 - [ ] Form answer bisa per-lowongan (per-JD), bukan cuma global
 - [ ] Tracking: status lengkap + follow-up H+7 + outcome event
-- [ ] **Feedback loop:** outcome memperbaiki skor/bobot (bukan cuma label) — JH-053
+- [x] **Feedback loop:** outcome memperbaiki skor/bobot (bukan cuma label) — ✅ JH-053 (2026-10-22, `GET /api/matching/insights` + `cli match insights`; bobot hanya berubah lewat persetujuan eksplisit)
 - [ ] Render PDF + DOCX + TXT untuk variant, urutan baca benar
 
 **Privasi & kebenaran**
