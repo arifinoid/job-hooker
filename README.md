@@ -705,9 +705,19 @@ is the guard: it checks that both catalogs carry the same keys and
 placeholders, that every key the UI asks for exists, that no catalog key is
 left unused, and that no user-visible English text remains in the pages.
 
-Stable API error codes (phase 2 of **JH-046** in
-[`docs/04-roadmap.md`](docs/04-roadmap.md)) are not implemented yet: the API
-still returns English messages.
+Errors from the API carry a stable code next to the English message
+(phase 2 of **JH-046**):
+
+```json
+{ "code": "CV_NOT_FOUND", "error": "CV version not found" }
+```
+
+The codes live in `apps/api/src/presentation/errors.ts`; a typo in a route is
+caught by `apps/api/src/presentation/errors.test.ts`. The web client exposes
+the code on `ApiError` (`apps/web/src/api/index.ts`), so a screen can translate
+the failure itself instead of showing server English. The current screens still
+show the server message; translating each code is tracked for the next
+iteration in [`docs/09-next-iteration.md`](docs/09-next-iteration.md).
 
 Note: the CV/job parser, keyword stopwords, and fixtures are intentionally
 multilingual — that is data, not UI.
@@ -741,13 +751,19 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current: **349 tests passing** with the DB suite (core, cv, tailor, renderer, matching, pipeline, tracking, connectors, llm, autofill, apply, db privacy/retention, monitoring); **262 pass / 132 skip** without it.
+Current (2026-10-23): **340 pass / 132 skip** without a database; the CI unit
+step runs **333 pass / 79 skip**. With the DB integration suite, use the
+command above — it includes the route tests that need Postgres.
 
 ---
 
 ## Roadmap Status
 
 Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`](docs/04-roadmap.md).
+Sisa pekerjaan untuk iterasi berikutnya (JH-056+), termasuk item yang sengaja
+ditunda: [`docs/09-next-iteration.md`](docs/09-next-iteration.md). Mulai dari
+**P0 MVP sprint** di sana: JH-066 (auth GET PII), JH-074 (`cli mvp` scorecard),
+dan JH-075 (pilot kit 50 lamaran).
 
 Peta kesesuaian produk terhadap ide asli (YouTube Short referensi) plus checklist
 verifikasi akhir: [`docs/05-video-fidelity.md`](docs/05-video-fidelity.md).

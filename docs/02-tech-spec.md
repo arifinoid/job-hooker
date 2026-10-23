@@ -699,10 +699,34 @@ ada di [`06-privacy.md`](06-privacy.md). Yang penting buat engineer:
 - **Static guard.** `scripts/i18n.test.ts` memindai source web dan gagal kalau
   ada key yang tidak ada di katalog, key yatim, placeholder berbeda, atau teks
   English yang masih ditulis langsung di JSX/atribut/toast.
-- **API error code masih fase 2.** Rencananya
-  `{ "code": "CV_NOT_FOUND", "error": "CV version not found" }` supaya client
-  bisa translate tanpa katalog server; saat ini API masih mengirim pesan
-  English dan UI menampilkannya apa adanya.
+- **API error code (as-built fase 2).** Setiap respons error membawa `code`
+  stabil di samping pesan English, mis.
+  `{ "code": "CV_NOT_FOUND", "error": "CV version not found" }`. Katalog ada di
+  `apps/api/src/presentation/errors.ts` (`API_ERROR_CODES`), dan
+  `describeApiError(err)` memetakan error yang dikenal (Zod, CV parse/edit,
+  tailor precondition, PII key, `cv_variant` hilang) ke status + code. Error
+  tak dikenal tetap `500 INTERNAL_ERROR` tanpa detail. Route tak dikenal
+  menjawab `404 NOT_FOUND` dalam bentuk JSON yang sama. `errors.test.ts`
+  memastikan tidak ada respons `{ error }` tanpa code dan semua code yang
+  dipakai ada di katalog. Web mengekspos code lewat `ApiError`; pesan yang
+  ditampilkan masih English — terjemahan per code masuk backlog berikutnya.
+
+**Katalog code (25):**
+
+| Status | Code |
+|---|---|
+| 400 | `VALIDATION_FAILED`, `INVALID_JSON`, `INVALID_MULTIPART`, `CV_FILE_REQUIRED`, `JOB_IDS_OR_TOP_REQUIRED`, `JOB_ID_OR_APPLICATION_ID_REQUIRED`, `APPLICATION_ID_MISMATCH` |
+| 401 | `AUTH_REQUIRED` |
+| 403 | `INVALID_API_TOKEN` |
+| 404 | `CV_NOT_FOUND`, `JOB_NOT_FOUND`, `APPLICATION_NOT_FOUND`, `APPLY_REVIEW_NOT_FOUND`, `SCREENSHOT_NOT_FOUND`, `NOT_FOUND` |
+| 413 | `CV_TOO_LARGE` |
+| 422 | `CV_PARSE_FAILED`, `CV_EDIT_FAILED`, `NO_MASTER_CV`, `POSTING_HAS_NO_URL`, `TAILOR_PRECONDITION_FAILED` |
+| 429 | `RATE_LIMITED` |
+| 500 | `INTERNAL_ERROR` |
+| 503 | `API_NOT_CONFIGURED`, `PII_KEY_INVALID` |
+
+Bentuk respons: `{ "code": "...", "error": "English message", ...detail }`.
+Menambah code tidak breaking; mengganti nama code breaking.
 - **CLI/worker tetap English** (dev-facing). **Stopword list, sample CV/job,
   dan parser tetap multi-bahasa** — itu data, bukan UI.
 - Angka/tanggal mengikuti locale: `Intl.NumberFormat`/`toLocaleString` dan

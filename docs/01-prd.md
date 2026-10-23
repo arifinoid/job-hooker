@@ -198,6 +198,12 @@ yet" dan **tidak** mengubah apa pun: `MATCH_WEIGHTS` tetap konstanta kode, dan
 rekomendasi bobot dari insights hanya saran yang harus disalin manual oleh
 manusia.
 
+**Rencana gate MVP (P0 sprint):** scorecard `bun run cli mvp` (JH-074) akan
+menggabungkan G3/G4/G5/G6/G7 dari database + eval, lalu G1/G2 dari CSV pilot
+(JH-075). Perintah itu **belum ada** sampai JH-074 selesai; sampai saat itu
+angka baseline tetap tidak boleh diklaim. Detail ada di
+[`09-next-iteration.md`](09-next-iteration.md) §1.
+
 ## 8. Release Plan
 
 | Rilis | Isi | Gate |

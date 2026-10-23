@@ -82,7 +82,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `DONE` | JH-043 |
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `DONE` | JH-002 |
 | JH-045 | Onboarding guide tour | P3 | `DONE` | JH-020, JH-021 |
-| JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `DONE` (fase 1; error code API TODO) | JH-026 |
+| JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `DONE` | JH-026 |
 | JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
 | JH-049 | Shortlist diurutkan by match score (top matches) | P1 | `DONE` | JH-012 |
 | JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `DONE` | JH-049, JH-014 |
@@ -91,6 +91,15 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-053 | Feedback loop: outcome → kalibrasi skor | P2 | `DONE` | JH-012, JH-052 |
 | JH-054 | `POST /api/render` bisa nulis artifact di Docker (EROFS) | P2 | `DONE` | JH-021 |
 | JH-055 | Status sumber di Settings mengikuti status API | P2 | `DONE` | JH-025 |
+
+Sisa pekerjaan setelah board ini kosong dipisah ke
+[`09-next-iteration.md`](09-next-iteration.md) (JH-056+): viewer CV, halaman
+shortlist/insights, jawaban per-lowongan, multi-tenancy, tech debt, dan item
+out-of-scope v1.
+
+**P0 MVP sprint** (mulai dari sini, urut): **JH-066** tutup auth GET PII →
+**JH-074** scorecard `cli mvp` (G3/G4/G5/G6/G7) → **JH-075** pilot kit 50
+lamaran (G1/G2/G7). Detail dan acceptance ada di `09-next-iteration.md` §1.
 
 ---
 
@@ -1490,8 +1499,8 @@ upload CV → cari/ingest lowongan → tailor → download → apply/track.
 
 ### JH-046 — i18n ringan web UI (en/id) + error code API
 
-**Status:** `DONE` fase 1 (2026-10-22 — web en/id); fase 2 (error code API)
-masih ditunda · **Prioritas:** P3 (low)
+**Status:** `DONE` (fase 1 2026-10-22 — web en/id; fase 2 2026-10-23 — error
+code API) · **Prioritas:** P3 (low)
 
 **Tujuan:** web UI bisa disajikan dalam bahasa Inggris atau Indonesia tanpa
 menulis ulang komponen. English tetap source of truth dan fallback locale.
@@ -1510,7 +1519,7 @@ penulisan ulang komponen. English di seluruh kode sudah selaras (lihat progres
 - English sebagai fallback: key yang hilang di `id.json` tampilkan string
   English, tidak boleh blank.
 
-**Scope (fase 2 — API, opsional):**
+**Scope (fase 2 — API):**
 - Ganti pesan error API jadi `error code` + pesan English, mis.
   `{ "code": "CV_NOT_FOUND", "error": "CV version not found" }`, supaya client
   bisa translate tanpa menunggu katalog server.
@@ -1542,17 +1551,49 @@ penulisan ulang komponen. English di seluruh kode sudah selaras (lihat progres
   yang dipakai ada, tidak ada key yatim, placeholder sama) + deteksi teks
   English yang tersisa di JSX/atribut/toast.
 
-**Acceptance fase 1 (semua ✅ terverifikasi 2026-10-22):**
-- [x] Semua string UI web ada di `en.json`; `en.json` = source of truth.
-- [x] `id.json` lengkap atau fallback ke English tanpa string kosong.
-- [x] Locale switcher berfungsi dan bertahan setelah reload.
-- [x] Tanggal/angka mengikuti locale aktif.
-- [ ] Error API punya `code` stabil (fase 2 — belum dikerjakan, API tetap
-      mengirim pesan English).
+**Implementasi fase 2 (as-built 2026-10-23):**
+- `apps/api/src/presentation/errors.ts` — katalog tunggal `API_ERROR_CODES`
+  (25 code), tipe `ApiErrorCode`, helper `apiErrorBody(code, message, extra?)`,
+  dan `describeApiError(err)` yang memetakan error yang dikenal ke status +
+  code:
+  - `ZodError` → `400 VALIDATION_FAILED` + `issues`;
+  - `TailorPreconditionError` → `422 TAILOR_PRECONDITION_FAILED`;
+  - `CvParseError` → `422 CV_PARSE_FAILED` + `warnings` bila ada;
+  - `MasterCvEditError` → `422 CV_EDIT_FAILED`;
+  - `CvVariantNotFoundError` (baru, menggantikan `Error` generik di
+    `loadVariantCv`) → `404 CV_NOT_FOUND`;
+  - `PiiKeyError` → `503 PII_KEY_INVALID` (detail key tidak dibocorkan);
+  - error lain → `500 INTERNAL_ERROR` tanpa detail, tetap dicatat di log.
+- Semua 27 titik respons error di `routes.ts` memakai `apiErrorBody`, termasuk
+  rate limit, auth, upload, bulk apply/tailor, review/screenshot, session, dan
+  aplikasi yang tidak ditemukan. Bentuk lama `{ error }` tetap ada di samping
+  `code`, jadi client lama tidak rusak.
+- Route tak dikenal sekarang menjawab `404 { "code": "NOT_FOUND", ... }`
+  (sebelumnya body teks bawaan Hono). `onError` hanya nge-log error tak
+  terduga; error yang sudah dipetakan tidak mengotori log.
+- `apps/web/src/api/index.ts` — kelas `ApiError` membawa `code` + `status`,
+  termasuk untuk unduhan variant. UI masih menampilkan pesan English; katalog
+  terjemahan per code masuk backlog berikutnya (JH-063).
+- `apps/api/src/presentation/errors.test.ts` (23 test, tanpa DB): unit
+  `describeApiError`, guard statis (tidak boleh ada objek `{ error }` tanpa
+  `apiErrorBody`, semua code yang dipakai ada di katalog, value = key), dan
+  test HTTP untuk 404, JSON invalid, validasi, bulk tanpa target, mismatch ID,
+  upload tanpa file, serta tiga jalur auth. Test ini ditambahkan ke langkah
+  unit CI.
+- `docs/02-tech-spec.md` §12.1 diperbarui ke as-built. README Localization
+  memuat contoh respons dan lokasi katalog.
 
-**Tersisa (fase 2):** error code stabil di API, mis.
-`{ "code": "CV_NOT_FOUND", "error": "CV version not found" }`. Client belum
-butuh karena UI fase 1 hanya menampilkan pesan dari API apa adanya.
+**Acceptance fase 2 (semua ✅ terverifikasi 2026-10-23):**
+- [x] Semua respons error API punya `code` stabil dan pesan English.
+- [x] Katalog code tunggal; route memakai helper, bukan literal.
+- [x] Error yang dikenal punya status yang benar (400/401/403/404/413/422/429/503).
+- [x] Error tak terduga tetap 500 dan tidak membocorkan pesan internal.
+- [x] Route tak dikenal mengembalikan JSON `NOT_FOUND`.
+- [x] Guard statis + test HTTP berjalan di CI tanpa database.
+- [x] Web client menerima `code` lewat `ApiError`.
+
+**Bukti:** `bun run typecheck` bersih; `bun test apps/api/src/presentation/errors.test.ts`
+→ 23 pass / 0 fail; unit suite CI → 333 pass / 79 skip / 0 fail.
 
 ---
 
@@ -1768,3 +1809,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-22 | JH-054 | Mount `./var/artifacts` writable untuk service `api` (key PII tetap read-only); README bikin foldernya; test penjaga mount di `scripts/ops-docs.test.ts` | `POST /api/render` `format: all` → 200 (pdf 59 592 B, docx 10 457 B, txt 4 846 B), file muncul di `var/artifacts/` host; key PII masih 0600 read-only |
 | 2026-10-22 | JH-055 | Mapping status sumber dipindah ke `apps/web/src/lib/source-status.ts` (halaman Settings cari `'success'`, API kirim `"ok"`); `lastStatus` ditipekan sebagai union di web + API; test penjaga `scripts/source-status.test.ts` | 15 sumber hijau di stack lokal, 0 abu-abu, 0 error console; test gagal kalau core menambah status baru |
 | 2026-10-22 | JH-046 | Fase 1 i18n web: katalog `en.json`/`id.json` (357 key), `catalog.ts` (fallback/interpolasi/plural/storage/formatter), `LocaleProvider` di atas router, switcher di Settings → Language, tour memakai `titleKey`/`bodyKey`; semua halaman memakai `useI18n()`; test penjaga `scripts/i18n.test.ts` (28 test) | typecheck bersih; `bun test` 317 pass / 132 skip; `bun test scripts/` 64 pass; fase 2 (error code API) tetap TODO |
+| 2026-10-23 | JH-046 | Fase 2 error code API: katalog 25 code + `describeApiError` (`apps/api/src/presentation/errors.ts`), semua respons error memakai `apiErrorBody` (bentuk `{ code, error, ... }`), JSON 404 untuk route tak dikenal, `CvVariantNotFoundError` → `404 CV_NOT_FOUND`, web `ApiError` membawa `code`/`status`, guard statis + 23 test HTTP tanpa DB di `errors.test.ts`, CI unit ditambah file itu | typecheck bersih; `bun test apps/api/src/presentation/errors.test.ts` 23 pass; unit suite CI 333 pass / 79 skip / 0 fail; README + tech spec §12.1 diperbarui |
