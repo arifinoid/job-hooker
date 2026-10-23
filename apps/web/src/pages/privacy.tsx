@@ -7,12 +7,14 @@ import { Separator } from '@/components/ui/separator'
 import { privacyApi } from '@/api'
 import { toast } from '@/hooks/use-toast'
 import { Download, Trash2, UserX, ShieldCheck, Loader2, AlertTriangle } from 'lucide-react'
+import { useI18n } from '@/i18n/provider'
 
 /** What the user is about to destroy, so the button can ask first. */
 type PendingAction = 'data' | 'account' | null
 
 export function Privacy() {
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const [pending, setPending] = useState<PendingAction>(null)
 
   const { data: policy, isLoading: policyLoading } = useQuery({
@@ -36,12 +38,15 @@ export function Privacy() {
       URL.revokeObjectURL(url)
     },
     onSuccess: () => {
-      toast({ title: 'Your data was downloaded', description: 'The file holds everything the database knows about you.' })
+      toast({
+        title: t('privacy.toast.downloaded'),
+        description: t('privacy.toast.downloadedDesc'),
+      })
     },
     onError: (err) => {
       toast({
-        title: 'Download failed',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('privacy.toast.downloadFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -58,14 +63,14 @@ export function Privacy() {
         .map(([table, count]) => `${table}: ${count}`)
         .join(', ')
       toast({
-        title: action === 'data' ? 'Your data was deleted' : 'Your account was deleted',
-        description: removed || 'Nothing was left to delete.',
+        title: action === 'data' ? t('privacy.toast.dataDeleted') : t('privacy.toast.accountDeleted'),
+        description: removed || t('privacy.toast.nothingToDelete'),
       })
     },
     onError: (err) => {
       toast({
-        title: 'Deletion failed',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('privacy.toast.deletionFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -75,9 +80,9 @@ export function Privacy() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Data &amp; Privacy</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{t('privacy.title')}</h1>
           <p className="text-muted-foreground mt-1">
-            What the database holds about you, how long it is kept, and how to take it with you.
+            {t('privacy.subtitle')}
           </p>
         </div>
       </div>
@@ -86,11 +91,10 @@ export function Privacy() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5" />
-            Your data
+            {t('privacy.dataTitle')}
           </CardTitle>
           <CardDescription>
-            The CV, the tailored variants, the applications and the outcomes are your personal data.
-            They are stored encrypted at rest and they are never removed by a timer — only by you.
+            {t('privacy.dataDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -104,7 +108,7 @@ export function Privacy() {
               ) : (
                 <Download className="h-4 w-4 mr-2" />
               )}
-              Download my data
+              {t('privacy.download')}
             </Button>
             <Button
               variant="outline"
@@ -112,7 +116,7 @@ export function Privacy() {
               disabled={deleteMutation.isPending}
             >
               <Trash2 className="h-4 w-4 mr-2" />
-              Delete my data
+              {t('privacy.deleteData')}
             </Button>
             <Button
               variant="outline"
@@ -120,7 +124,7 @@ export function Privacy() {
               disabled={deleteMutation.isPending}
             >
               <UserX className="h-4 w-4 mr-2" />
-              Delete my account
+              {t('privacy.deleteAccount')}
             </Button>
           </div>
 
@@ -130,14 +134,10 @@ export function Privacy() {
                 <AlertTriangle className="h-4 w-4 mt-0.5 text-destructive shrink-0" />
                 <div>
                   <p className="font-medium">
-                    {pending === 'data'
-                      ? 'Delete your CV, the tailored variants, the matches, the applications and the outcomes?'
-                      : 'Delete your account and everything in it?'}
+                    {pending === 'data' ? t('privacy.confirmData') : t('privacy.confirmAccount')}
                   </p>
                   <p className="text-muted-foreground mt-1">
-                    {pending === 'data'
-                      ? 'The account stays, but the data is gone for good — there is no undo.'
-                      : 'The account and everything in it are gone for good — there is no undo.'}
+                    {pending === 'data' ? t('privacy.confirmDataHint') : t('privacy.confirmAccountHint')}
                   </p>
                 </div>
               </div>
@@ -148,10 +148,10 @@ export function Privacy() {
                   disabled={deleteMutation.isPending}
                 >
                   {deleteMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  Yes, delete it
+                  {t('privacy.confirmYes')}
                 </Button>
                 <Button variant="ghost" onClick={() => setPending(null)}>
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
               </div>
             </div>
@@ -161,27 +161,26 @@ export function Privacy() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Retention policy</CardTitle>
+          <CardTitle>{t('privacy.retention.title')}</CardTitle>
           <CardDescription>
-            How long every table is kept. The operational data expires on its own; the personal data is
-            only removed when you ask for it.
+            {t('privacy.retention.description')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {policyLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Loading the policy...
+              {t('privacy.retention.loading')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-muted-foreground border-b">
-                    <th className="py-2 pr-4 font-medium">Table</th>
-                    <th className="py-2 pr-4 font-medium">Kept for</th>
-                    <th className="py-2 pr-4 font-medium">Kind</th>
-                    <th className="py-2 font-medium">Why</th>
+                    <th className="py-2 pr-4 font-medium">{t('privacy.retention.table')}</th>
+                    <th className="py-2 pr-4 font-medium">{t('privacy.retention.keptFor')}</th>
+                    <th className="py-2 pr-4 font-medium">{t('privacy.retention.kind')}</th>
+                    <th className="py-2 font-medium">{t('privacy.retention.why')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -190,14 +189,14 @@ export function Privacy() {
                       <td className="py-2 pr-4 font-mono text-xs">{rule.table}</td>
                       <td className="py-2 pr-4 whitespace-nowrap">
                         {rule.ttlDays === null ? (
-                          <span className="text-muted-foreground">until you delete it</span>
+                          <span className="text-muted-foreground">{t('privacy.retention.untilDelete')}</span>
                         ) : (
-                          `${rule.ttlDays} days`
+                          t('privacy.retention.days', { count: rule.ttlDays })
                         )}
                       </td>
                       <td className="py-2 pr-4">
                         <Badge variant={rule.personal ? 'default' : 'secondary'}>
-                          {rule.personal ? 'personal' : 'operational'}
+                          {rule.personal ? t('privacy.retention.personal') : t('privacy.retention.operational')}
                         </Badge>
                       </td>
                       <td className="py-2 text-muted-foreground">{rule.reason}</td>
@@ -209,8 +208,7 @@ export function Privacy() {
           )}
           <Separator className="my-4" />
           <p className="text-xs text-muted-foreground">
-            The same policy is in the code (<code>packages/db/src/retention.ts</code>) and in the
-            documentation (<code>docs/06-privacy.md</code>), so the three cannot drift apart.
+            {t('privacy.retention.samePolicy')}
           </p>
         </CardContent>
       </Card>

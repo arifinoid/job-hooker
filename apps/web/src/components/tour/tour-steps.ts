@@ -30,10 +30,15 @@ export interface TourStep {
    * gets highlighted instead.
    */
   fallbackTarget?: string
-  /** The headline of the step. */
-  title: string
-  /** The explanation of the step. */
-  body: string
+  /**
+   * The catalog key of the headline of the step.
+   *
+   * The text lives in the translation catalog, not here: the step list stays a
+   * plain module, and the overlay resolves the key with the active locale.
+   */
+  titleKey: string
+  /** The catalog key of the explanation of the step. */
+  bodyKey: string
   /**
    * What the page has to do before the step can point at its element.
    *
@@ -55,45 +60,45 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'master-cv',
     route: '/cv',
     target: 'cv-master',
-    title: 'Start with your Master CV',
-    body: 'Upload your CV once. Every tailored version is built from this one file, and nothing is sent anywhere until you apply.',
+    titleKey: 'tour.step.masterCv.title',
+    bodyKey: 'tour.step.masterCv.body',
   },
   {
     id: 'find-jobs',
     route: '/jobs',
     target: 'jobs-search',
     prepare: 'show-jobs',
-    title: 'Find the jobs worth your time',
-    body: 'Search by keyword, then narrow by seniority, location, or remote. The list is ranked by how well each posting matches your CV. The tour runs a sample search, so you can see it right away.',
+    titleKey: 'tour.step.findJobs.title',
+    bodyKey: 'tour.step.findJobs.body',
   },
   {
     id: 'tailor',
     route: '/jobs',
     target: 'jobs-tailor',
-    title: 'Tailor one CV per posting',
-    body: 'Tailor CV rewrites your CV for that specific job. It never invents a skill you did not write in your Master CV, and it shows the keyword gaps it could not cover.',
+    titleKey: 'tour.step.tailor.title',
+    bodyKey: 'tour.step.tailor.body',
   },
   {
     id: 'download',
     route: '/jobs',
     target: 'jobs-download',
     fallbackTarget: 'jobs-tailor',
-    title: 'Download it in the format the portal wants',
-    body: 'After a tailor run, the PDF and DOCX buttons appear under the posting. PDF for most portals, DOCX when the portal asks for a Word file.',
+    titleKey: 'tour.step.download.title',
+    bodyKey: 'tour.step.download.body',
   },
   {
     id: 'apply',
     route: '/jobs',
     target: 'jobs-apply',
-    title: 'Apply, but you stay in control',
-    body: 'Apply records the application and fills the form in for you. It stops before the submit button: you read what was written and you press submit.',
+    titleKey: 'tour.step.apply.title',
+    bodyKey: 'tour.step.apply.body',
   },
   {
     id: 'track',
     route: '/applications',
     target: 'applications',
-    title: 'Track every application',
-    body: 'Every application lands in Applications with its status, so you know what you sent and what still needs a follow-up.',
+    titleKey: 'tour.step.track.title',
+    bodyKey: 'tour.step.track.body',
   },
 ]
 

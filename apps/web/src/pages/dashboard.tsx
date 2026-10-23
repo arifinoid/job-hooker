@@ -5,8 +5,10 @@ import { Briefcase, FileText, TrendingUp, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { statsApi } from '@/api'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
 
 export function Dashboard() {
+  const { t } = useI18n()
   const { data: statsData, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboard', 'stats'],
     queryFn: statsApi.dashboard,
@@ -19,7 +21,7 @@ export function Dashboard() {
 
   const stats = [
     {
-      name: 'Applications',
+      name: t('dashboard.stat.applications'),
       value: totalApplications,
       icon: FileText,
       color: 'text-blue-500',
@@ -27,7 +29,7 @@ export function Dashboard() {
       href: '/applications',
     },
     {
-      name: 'Active Jobs',
+      name: t('dashboard.stat.activeJobs'),
       value: statsData?.data.jobs ?? 0,
       icon: Briefcase,
       color: 'text-green-500',
@@ -35,7 +37,7 @@ export function Dashboard() {
       href: '/jobs',
     },
     {
-      name: 'Healthy Sources',
+      name: t('dashboard.stat.healthySources'),
       value: `${statsData?.data.sources.healthy ?? 0}/${statsData?.data.sources.total ?? 0}`,
       icon: TrendingUp,
       color:
@@ -54,7 +56,7 @@ export function Dashboard() {
         {[1, 2, 3].map((i) => (
           <Card key={i} className="animate-pulse">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Loading...</CardTitle>
+              <CardTitle className="text-sm font-medium">{t('common.loading')}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="h-4 bg-muted w-3/4" />
@@ -68,12 +70,12 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{t('dashboard.title')}</h1>
         <Link to="/jobs" className="hidden sm:inline-flex">
           <Button asChild>
             <Link to="/jobs">
               <Plus className="mr-2 h-4 w-4" />
-              Search Jobs
+              {t('dashboard.searchJobs')}
             </Link>
           </Button>
         </Link>
@@ -95,7 +97,7 @@ export function Dashboard() {
                   stat.color.replace('text-', 'hover:')
                 )}
               >
-                View details →
+                {t('dashboard.viewDetails')}
               </Link>
             </CardContent>
           </Card>
@@ -104,28 +106,28 @@ export function Dashboard() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Quick Actions</CardTitle>
+          <CardTitle>{t('dashboard.quickActions')}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-4">
           <Link to="/jobs">
             <Button asChild>
               <Link to="/jobs">
                 <Plus className="mr-2 h-4 w-4" />
-                Search Jobs
+                {t('dashboard.searchJobs')}
               </Link>
             </Button>
           </Link>
           <Link to="/applications">
             <Button variant="outline" asChild>
               <Link to="/applications">
-                View Applications
+                {t('dashboard.viewApplications')}
               </Link>
             </Button>
           </Link>
           <Link to="/settings">
             <Button variant="outline" asChild>
               <Link to="/settings">
-                Settings
+                {t('nav.settings')}
               </Link>
             </Button>
           </Link>

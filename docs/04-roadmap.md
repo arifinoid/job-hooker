@@ -82,7 +82,7 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 | JH-048 | Kebijakan retensi data + DPA (mode SaaS) | P3 | `DONE` | JH-043 |
 | JH-044 | Refactor nested if/ternary → `ts-pattern` | P3 | `DONE` | JH-002 |
 | JH-045 | Onboarding guide tour | P3 | `DONE` | JH-020, JH-021 |
-| JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `TODO` | JH-026 |
+| JH-046 | i18n ringan web UI (en/id) + error code API | P3 | `DONE` (fase 1; error code API TODO) | JH-026 |
 | JH-047 | Perbaiki bullet terpotong + layout CV 2 halaman + jalur AI | P1 | `DONE` | JH-012, JH-016, JH-026 |
 | JH-049 | Shortlist diurutkan by match score (top matches) | P1 | `DONE` | JH-012 |
 | JH-050 | Bulk tailor: N lowongan → N `cv_variant` | P1 | `DONE` | JH-049, JH-014 |
@@ -1490,15 +1490,15 @@ upload CV → cari/ingest lowongan → tailor → download → apply/track.
 
 ### JH-046 — i18n ringan web UI (en/id) + error code API
 
-**Status:** `TODO` (planned, defer) · **Prioritas:** P3 (low)
+**Status:** `DONE` fase 1 (2026-10-22 — web en/id); fase 2 (error code API)
+masih ditunda · **Prioritas:** P3 (low)
 
 **Tujuan:** web UI bisa disajikan dalam bahasa Inggris atau Indonesia tanpa
 menulis ulang komponen. English tetap source of truth dan fallback locale.
 
-**Keputusan (2026-10-21):** belum dikerjakan sekarang. English di seluruh kode
-sudah selaras (lihat progres 2026-10-21), jadi pekerjaan i18n nanti =
-menambah layer, bukan mengganti string. Kalau someday dibatalkan, English
-tetap valid dan tidak ada pekerjaan yang terbuang.
+**Keputusan (2026-10-21):** fase 1 dikerjakan sebagai layer katalog, bukan
+penulisan ulang komponen. English di seluruh kode sudah selaras (lihat progres
+2026-10-21), jadi pekerjaan i18n = menambah layer, bukan mengganti string.
 
 **Scope (fase 1 — web saja):**
 - Katalog string di `apps/web/src/i18n/`: `en.json` (source of truth) dan
@@ -1521,12 +1521,38 @@ tetap valid dan tidak ada pekerjaan yang terbuang.
   bukan UI, dan justru nilai tambah produk.
 - Tidak perlu framework i18n penuh (i18next/intl) sampai ada user non-English.
 
-**Acceptance:**
-- [ ] Semua string UI web ada di `en.json`; `en.json` = source of truth.
-- [ ] `id.json` lengkap atau fallback ke English tanpa string kosong.
-- [ ] Locale switcher berfungsi dan bertahan setelah reload.
-- [ ] Tanggal/angka mengikuti locale aktif.
-- [ ] Error API punya `code` stabil (kalau fase 2 dikerjakan).
+**Implementasi fase 1 (as-built 2026-10-22):**
+- `apps/web/src/i18n/catalog.ts` — lookup dengan fallback English,
+  interpolasi `{name}`, plural `one`/`other`, storage yang tahan
+  `localStorage` blocked, dan formatter locale (`formatDate`, `formatNumber`,
+  `formatRelative` via `date-fns/locale/id`). Tanpa import React supaya bisa
+  diuji dari `scripts/`.
+- `apps/web/src/i18n/en.json` (357 key, source of truth) +
+  `apps/web/src/i18n/id.json` (key dan placeholder sama).
+- `apps/web/src/i18n/provider.tsx` — `LocaleProvider` di atas
+  `<BrowserRouter>`; menyimpan pilihan di `localStorage` (`jh-locale`),
+  mendeteksi `navigator.language` (`id`/`in` → Indonesian), dan mengatur
+  `document.documentElement.lang`.
+- Semua halaman/komponen user-facing memakai `useI18n()`: navigasi, theme
+  toggle, dashboard, jobs, applications, CV, settings, privacy, apply review,
+  dan tour (step menyimpan `titleKey`/`bodyKey`, bukan teks).
+- Locale switcher baru di **Settings → Language** (English / Bahasa
+  Indonesia).
+- `scripts/i18n.test.ts` (28 test): unit katalog + static coverage (semua key
+  yang dipakai ada, tidak ada key yatim, placeholder sama) + deteksi teks
+  English yang tersisa di JSX/atribut/toast.
+
+**Acceptance fase 1 (semua ✅ terverifikasi 2026-10-22):**
+- [x] Semua string UI web ada di `en.json`; `en.json` = source of truth.
+- [x] `id.json` lengkap atau fallback ke English tanpa string kosong.
+- [x] Locale switcher berfungsi dan bertahan setelah reload.
+- [x] Tanggal/angka mengikuti locale aktif.
+- [ ] Error API punya `code` stabil (fase 2 — belum dikerjakan, API tetap
+      mengirim pesan English).
+
+**Tersisa (fase 2):** error code stabil di API, mis.
+`{ "code": "CV_NOT_FOUND", "error": "CV version not found" }`. Client belum
+butuh karena UI fase 1 hanya menampilkan pesan dari API apa adanya.
 
 ---
 
@@ -1741,3 +1767,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-22 | JH-045 | Tour onboarding first-run, implementasi custom tanpa dependency baru: 6 step (Master CV → cari lowongan → tailor → download → apply → track), spotlight + kartu, `Next`/`Back`/`Skip`, status di `localStorage` (`jh-tour-status`), replay dari Settings, target `data-tour` di `/cv`, `/jobs`, `/applications`; test penjaga `scripts/tour.test.ts` (20 test) | typecheck bersih; `bun test packages/ scripts/ + 2 test API` 275 pass / 0 fail; browser smoke desktop + mobile: 6 step jalan, reload tidak muncul lagi, Settings bisa replay; `scripts/smoke-web.ts` → `ok tour` |
 | 2026-10-22 | JH-054 | Mount `./var/artifacts` writable untuk service `api` (key PII tetap read-only); README bikin foldernya; test penjaga mount di `scripts/ops-docs.test.ts` | `POST /api/render` `format: all` → 200 (pdf 59 592 B, docx 10 457 B, txt 4 846 B), file muncul di `var/artifacts/` host; key PII masih 0600 read-only |
 | 2026-10-22 | JH-055 | Mapping status sumber dipindah ke `apps/web/src/lib/source-status.ts` (halaman Settings cari `'success'`, API kirim `"ok"`); `lastStatus` ditipekan sebagai union di web + API; test penjaga `scripts/source-status.test.ts` | 15 sumber hijau di stack lokal, 0 abu-abu, 0 error console; test gagal kalau core menambah status baru |
+| 2026-10-22 | JH-046 | Fase 1 i18n web: katalog `en.json`/`id.json` (357 key), `catalog.ts` (fallback/interpolasi/plural/storage/formatter), `LocaleProvider` di atas router, switcher di Settings → Language, tour memakai `titleKey`/`bodyKey`; semua halaman memakai `useI18n()`; test penjaga `scripts/i18n.test.ts` (28 test) | typecheck bersih; `bun test` 317 pass / 132 skip; `bun test scripts/` 64 pass; fase 2 (error code API) tetap TODO |

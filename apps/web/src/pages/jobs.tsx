@@ -11,6 +11,7 @@ import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { TOUR_PREPARE_EVENT, TOUR_SAMPLE_QUERY } from '@/components/tour/tour-steps'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
+import { useI18n } from '@/i18n/provider'
 import type { MatchInfo, ShortlistJob, TailorResponse } from '@/types/api'
 
 const formatScore = (score: number) => `${Math.round(score * 100)}%`
@@ -18,11 +19,10 @@ const formatScore = (score: number) => `${Math.round(score * 100)}%`
 const matchVariant = (score: number) =>
   score >= 80 ? 'success' : score >= 60 ? 'warning' : 'secondary'
 
-const matchTitle = (match: MatchInfo) =>
-  `Skill ${formatScore(match.subscores.skill)} · Seniority ${formatScore(match.subscores.seniority)} · Location ${formatScore(match.subscores.location)} · Recency ${formatScore(match.subscores.recency)}
-${match.reasons.join('\n')}`
+const SENIORITY_LEVELS = ['junior', 'mid', 'senior', 'lead', 'principal'] as const
 
 export function Jobs() {
+  const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [seniority, setSeniority] = useState('')
   const [remote, setRemote] = useState(false)
@@ -36,6 +36,15 @@ export function Jobs() {
   const [bulkPending, setBulkPending] = useState(false)
   const [downloading, setDownloading] = useState<string | null>(null)
   const [feedbackPending, setFeedbackPending] = useState<string | null>(null)
+
+  const matchTitle = (match: MatchInfo) =>
+    `${t('jobs.matchTooltip', {
+      skill: formatScore(match.subscores.skill),
+      seniority: formatScore(match.subscores.seniority),
+      location: formatScore(match.subscores.location),
+      recency: formatScore(match.subscores.recency),
+    })}
+${match.reasons.join('\n')}`
 
   // Apply the stored search defaults once, so the settings have a real effect.
   const { data: settings } = useQuery({
@@ -108,15 +117,25 @@ export function Jobs() {
     try {
       const result = await jobsApi.tailor({ jobId, deterministicOnly: true })
       if ('queued' in result.data) {
-        toast({ title: 'Tailoring queued', description: `Job ${result.data.jobId} queued for a worker` })
+        toast({
+          title: t('jobs.toast.tailoringQueued'),
+          description: t('jobs.toast.tailoringQueuedDesc', { jobId: result.data.jobId }),
+        })
       } else {
         const tailored = result.data as TailorResponse
         setTailorResults((prev) => ({ ...prev, [jobId]: tailored }))
         setVariantIds((prev) => ({ ...prev, [jobId]: tailored.variantId }))
-        toast({ title: 'CV tailored', description: `Variant ${tailored.variantId.slice(0, 8)}... created` })
+        toast({
+          title: t('jobs.toast.cvTailored'),
+          description: t('jobs.toast.cvTailoredDesc', { variant: tailored.variantId.slice(0, 8) }),
+        })
       }
     } catch (err) {
-      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to tailor', variant: 'destructive' })
+      toast({
+        title: t('common.error'),
+        description: err instanceof Error ? err.message : t('jobs.toast.failedToTailor'),
+        variant: 'destructive',
+      })
     }
   }
 
@@ -132,17 +151,27 @@ export function Jobs() {
       setVariantIds((prev) => ({ ...prev, ...variants }))
       const failed = data.items.filter((i) => i.status === 'failed')
       toast({
-        title: `${data.succeeded} of ${data.attempted} postings tailored`,
+        title: t('jobs.toast.bulkTitle', {
+          succeeded: data.succeeded,
+          attempted: data.attempted,
+        }),
         description:
           failed.length > 0
-            ? `${failed.length} failed: ${failed[0]!.reason ?? 'unknown error'}`
+            ? t('jobs.toast.bulkFailedDesc', {
+                count: failed.length,
+                reason: failed[0]!.reason ?? t('common.unknownError'),
+              })
             : data.skipped > 0
-              ? `${data.skipped} skipped (a variant already existed).`
-              : 'Every posting got its own CV variant.',
+              ? t('jobs.toast.bulkSkippedDesc', { count: data.skipped })
+              : t('jobs.toast.bulkOkDesc'),
         variant: failed.length > 0 ? 'destructive' : 'default',
       })
     } catch (err) {
-      toast({ title: 'Bulk tailoring failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' })
+      toast({
+        title: t('jobs.toast.bulkFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
     } finally {
       setBulkPending(false)
     }
@@ -154,16 +183,16 @@ export function Jobs() {
       await jobsApi.feedback(jobId, kind)
       await refetch()
       toast({
-        title: kind === 'saved' ? 'Job saved' : 'Job dismissed',
+        title: kind === 'saved' ? t('jobs.toast.jobSaved') : t('jobs.toast.jobDismissed'),
         description:
           kind === 'saved'
-            ? 'Match marked as saved.'
-            : 'This job will no longer appear in the shortlist.',
+            ? t('jobs.toast.savedDesc')
+            : t('jobs.toast.dismissedDesc'),
       })
     } catch (err) {
       toast({
-        title: 'Failed to save feedback',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('jobs.toast.feedbackFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     } finally {
@@ -191,8 +220,8 @@ export function Jobs() {
           window.open(`/apply/review/${applicationId}`, '_blank', 'noopener,noreferrer')
         }
         toast({
-          title: 'Form prepared',
-          description: `${result.summary}. Review it, then submit it yourself.`,
+          title: t('jobs.toast.formPrepared'),
+          description: t('jobs.toast.formPreparedDesc', { summary: result.summary }),
         })
         return
       }
@@ -203,13 +232,17 @@ export function Jobs() {
         popup.location.href = url
       }
       toast({
-        title: 'Application recorded',
-        description: result.reason ?? 'The form was not filled. Open the posting and apply by hand.',
+        title: t('jobs.toast.appRecorded'),
+        description: result.reason ?? t('jobs.toast.notFilledDesc'),
         variant: 'destructive',
       })
     } catch (err) {
       if (popup) popup.close()
-      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to apply', variant: 'destructive' })
+      toast({
+        title: t('common.error'),
+        description: err instanceof Error ? err.message : t('jobs.toast.failedToApply'),
+        variant: 'destructive',
+      })
     }
   }
 
@@ -226,11 +259,11 @@ export function Jobs() {
       anchor.click()
       anchor.remove()
       URL.revokeObjectURL(url)
-      toast({ title: 'CV ready', description: `${filename} downloaded` })
+      toast({ title: t('jobs.toast.cvReady'), description: t('jobs.toast.cvReadyDesc', { filename }) })
     } catch (err) {
       toast({
-        title: 'Failed to render CV',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('jobs.toast.renderFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     } finally {
@@ -241,25 +274,25 @@ export function Jobs() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Jobs</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{t('jobs.title')}</h1>
       </div>
 
       <Card className="overflow-hidden">
         <CardHeader>
-          <CardTitle>Search & Filter</CardTitle>
+          <CardTitle>{t('jobs.searchFilter')}</CardTitle>
         </CardHeader>
         <CardContent>
           {/* `gap-4` (not `space-y-4`): the space utility adds a top margin to
               every child but the first, which misaligned the filters. */}
           <form onSubmit={handleSearch} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 items-center">
             <div className="sm:col-span-2 lg:col-span-2">
-              <label htmlFor="query" className="sr-only">Search query</label>
+              <label htmlFor="query" className="sr-only">{t('jobs.searchLabel')}</label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="query"
                   data-tour="jobs-search"
-                  placeholder="Search jobs... (e.g. backend engineer, remote, senior)"
+                  placeholder={t('jobs.searchPlaceholder')}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="pl-10"
@@ -269,26 +302,26 @@ export function Jobs() {
             <div>
               <Select value={seniority} onValueChange={setSeniority}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Seniority" />
+                  <SelectValue placeholder={t('jobs.seniority')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All</SelectItem>
-                  <SelectItem value="junior">Junior</SelectItem>
-                  <SelectItem value="mid">Mid</SelectItem>
-                  <SelectItem value="senior">Senior</SelectItem>
-                  <SelectItem value="lead">Lead</SelectItem>
-                  <SelectItem value="principal">Principal</SelectItem>
+                  <SelectItem value="">{t('jobs.all')}</SelectItem>
+                  {SENIORITY_LEVELS.map((level) => (
+                    <SelectItem key={level} value={level}>
+                      {t(`jobs.seniority.${level}`)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
             <div>
               <Select value={location} onValueChange={setLocation}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Location" />
+                  <SelectValue placeholder={t('jobs.location')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All</SelectItem>
-                  <SelectItem value="Remote">Remote</SelectItem>
+                  <SelectItem value="">{t('jobs.all')}</SelectItem>
+                  <SelectItem value="Remote">{t('jobs.remote')}</SelectItem>
                   {POPULAR_LOCATIONS.map((loc) => (
                     <SelectItem key={loc.value} value={loc.value}>
                       {loc.label}
@@ -305,11 +338,11 @@ export function Jobs() {
                   onChange={(e) => setRemote(e.target.checked)}
                   className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
                 />
-                <span className="text-sm">Remote only</span>
+                <span className="text-sm">{t('jobs.remoteOnly')}</span>
               </label>
               <Button type="submit" disabled={isLoading} className="w-full sm:w-auto">
                 {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
-                Search
+                {t('jobs.search')}
               </Button>
             </div>
           </form>
@@ -318,7 +351,9 @@ export function Jobs() {
 
       {error && (
         <div className="rounded-md bg-destructive/10 p-4 text-destructive">
-          Error: {error instanceof Error ? error.message : 'Failed to search jobs'}
+          {t('jobs.error', {
+            message: error instanceof Error ? error.message : t('common.unknownError'),
+          })}
         </div>
       )}
 
@@ -326,7 +361,7 @@ export function Jobs() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              {jobsData.data.length} job{jobsData.data.length === 1 ? '' : 's'}, ordered by match score.
+              {t('jobs.resultCount', { count: jobsData.data.length })}
             </p>
             <Button
               variant="outline"
@@ -335,12 +370,13 @@ export function Jobs() {
               disabled={bulkPending}
             >
               {bulkPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Tailor all ({jobsData.data.length})
+              {t('jobs.tailorAll', { count: jobsData.data.length })}
             </Button>
           </div>
           {jobsData.data.map((job) => {
             const isExpanded = expandedJobs[job.jobId]
             const match = job.match ?? tailorResults[job.jobId]?.match
+            const tailor = tailorResults[job.jobId]
             const savePending = feedbackPending === `${job.jobId}:saved`
             const dismissPending = feedbackPending === `${job.jobId}:dismissed`
             return (
@@ -365,7 +401,7 @@ export function Jobs() {
                         {job.remote && (
                           <span className="flex items-center gap-1">
                             <Globe className="h-3.5 w-3.5" />
-                            Remote
+                            {t('jobs.remote')}
                           </span>
                         )}
                         {job.seniority && (
@@ -379,9 +415,9 @@ export function Jobs() {
                             variant={matchVariant(match.score)}
                             className="ml-2"
                             title={matchTitle(match)}
-                            aria-label={`Match score ${match.score} out of 100`}
+                            aria-label={t('jobs.matchAria', { score: match.score })}
                           >
-                            Match {match.score}
+                            {t('jobs.matchBadge', { score: match.score })}
                           </Badge>
                         )}
                       </div>
@@ -392,8 +428,8 @@ export function Jobs() {
                           <Button
                             variant={match.feedback === 'saved' ? 'secondary' : 'outline'}
                             size="icon"
-                            title={match.feedback === 'saved' ? 'Already saved' : 'Save match'}
-                            aria-label={match.feedback === 'saved' ? 'Already saved' : 'Save match'}
+                            title={match.feedback === 'saved' ? t('jobs.alreadySaved') : t('jobs.saveMatch')}
+                            aria-label={match.feedback === 'saved' ? t('jobs.alreadySaved') : t('jobs.saveMatch')}
                             onClick={() => handleFeedback(job.jobId, 'saved')}
                             disabled={savePending || dismissPending}
                           >
@@ -406,8 +442,8 @@ export function Jobs() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title="Dismiss: hide from shortlist"
-                            aria-label="Dismiss job"
+                            title={t('jobs.dismissTitle')}
+                            aria-label={t('jobs.dismissAria')}
                             onClick={() => handleFeedback(job.jobId, 'dismissed')}
                             disabled={savePending || dismissPending}
                           >
@@ -434,7 +470,7 @@ export function Jobs() {
                         onClick={() => handleTailor(job.jobId)}
                         disabled={isLoading}
                       >
-                        Tailor CV
+                        {t('jobs.tailorCv')}
                       </Button>
                       <Button
                         size="sm"
@@ -442,7 +478,7 @@ export function Jobs() {
                         onClick={() => handleApply(job.jobId, job.url, variantIds[job.jobId])}
                         disabled={isLoading}
                       >
-                        Apply
+                        {t('jobs.apply')}
                       </Button>
                       <a
                         href={
@@ -451,7 +487,7 @@ export function Jobs() {
                         }
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={job.url ? 'Open original job posting' : 'Search for this job on the web'}
+                        title={job.url ? t('jobs.openOriginal') : t('jobs.searchWeb')}
                       >
                         <Button variant="ghost" size="icon">
                           <ExternalLink className="h-4 w-4" />
@@ -460,31 +496,31 @@ export function Jobs() {
                     </div>
                   </div>
                 </CardHeader>
-                {tailorResults[job.jobId] && (
+                {tailor && (
                   <CardContent className="pt-0">
                     <div className="rounded-md border bg-muted/40 p-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">
-                          Coverage: {formatScore(tailorResults[job.jobId]!.coverage.score)}
+                          {t('jobs.coverage', { score: formatScore(tailorResults[job.jobId]!.coverage.score) })}
                         </span>
                         <span className="text-muted-foreground">
-                          Must-have: {formatScore(tailorResults[job.jobId]!.coverage.mustHaveScore)}
+                          {t('jobs.mustHave', { score: formatScore(tailorResults[job.jobId]!.coverage.mustHaveScore) })}
                         </span>
                         <span className="text-muted-foreground">
-                          Violations: {tailorResults[job.jobId]!.violations.length}
+                          {t('jobs.violations', { count: tailorResults[job.jobId]!.violations.length })}
                         </span>
                         <span className="text-muted-foreground">
-                          Variant: {tailorResults[job.jobId]!.variantId.slice(0, 8)}...
+                          {t('jobs.variant', { id: tailorResults[job.jobId]!.variantId.slice(0, 8) })}
                         </span>
-                        <Badge variant={tailorResults[job.jobId]!.fallbackReason ? 'secondary' : 'success'}>
-                          {tailorResults[job.jobId]!.fallbackReason
-                            ? `Deterministic (${tailorResults[job.jobId]!.fallbackReason})`
-                            : 'AI-tailored'}
+                        <Badge variant={tailor.fallbackReason ? 'secondary' : 'success'}>
+                          {tailor.fallbackReason
+                            ? t('jobs.deterministic', { reason: tailor.fallbackReason })
+                            : t('jobs.aiTailored')}
                         </Badge>
                       </div>
                       {tailorResults[job.jobId]!.coverage.items.some((i) => i.bucket === 'missing') && (
                         <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
-                          <span className="text-muted-foreground">Gap:</span>
+                          <span className="text-muted-foreground">{t('jobs.gap')}</span>
                           {tailorResults[job.jobId]!.coverage.items
                             .filter((i) => i.bucket === 'missing')
                             .sort((a, b) => b.weight - a.weight)
@@ -499,7 +535,9 @@ export function Jobs() {
                             ))}
                           {tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'missing').length > 10 && (
                             <span className="text-muted-foreground">
-                              +{tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'missing').length - 10} more
+                              {t('jobs.moreGaps', {
+                                count: tailorResults[job.jobId]!.coverage.items.filter((i) => i.bucket === 'missing').length - 10,
+                              })}
                             </span>
                           )}
                         </div>
@@ -536,9 +574,9 @@ export function Jobs() {
                 {!tailorResults[job.jobId] && variantIds[job.jobId] && (
                   <CardContent className="pt-0">
                     <div className="rounded-md border bg-muted/40 p-3 text-sm flex flex-wrap items-center gap-3">
-                      <span className="font-medium">Tailored for this posting</span>
+                      <span className="font-medium">{t('jobs.tailoredForPosting')}</span>
                       <span className="text-muted-foreground">
-                        Variant: {variantIds[job.jobId]!.slice(0, 8)}...
+                        {t('jobs.variant', { id: variantIds[job.jobId]!.slice(0, 8) })}
                       </span>
                       {(['pdf', 'docx'] as const).map((format) => (
                         <Button
@@ -576,9 +614,9 @@ export function Jobs() {
       {!isLoading && jobsData && jobsData.data.length === 0 && (
         <div className="text-center py-12">
           <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
-          <h3 className="mt-4 text-lg font-medium">No matching jobs yet</h3>
+          <h3 className="mt-4 text-lg font-medium">{t('jobs.noMatchesTitle')}</h3>
           <p className="mt-2 text-muted-foreground">
-            The database may still be empty. Run ingest first:
+            {t('jobs.noMatchesBody')}
           </p>
           <code className="mt-3 inline-block rounded bg-muted px-3 py-2 text-sm">
             docker compose exec api bun run cli ingest --limit 50
@@ -589,8 +627,8 @@ export function Jobs() {
       {!shouldFetch && !isLoading && (
         <div className="text-center py-12">
           <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
-          <h3 className="mt-4 text-lg font-medium">Start your job search</h3>
-          <p className="mt-2 text-muted-foreground">Enter a search query or filter to find jobs</p>
+          <h3 className="mt-4 text-lg font-medium">{t('jobs.startSearchTitle')}</h3>
+          <p className="mt-2 text-muted-foreground">{t('jobs.startSearchBody')}</p>
         </div>
       )}
 

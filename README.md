@@ -692,10 +692,22 @@ sanitized before it reaches the logs or the database.
 
 ## Localization
 
-The web UI is currently English only. A lightweight i18n plan (English +
-Indonesian catalogs, plus stable API error codes) is tracked as **JH-046** in
-[`docs/04-roadmap.md`](docs/04-roadmap.md) and is deliberately deferred: English
-stays the source of truth and the fallback locale.
+The web UI ships in English and Indonesian. English
+(`apps/web/src/i18n/en.json`) is the source of truth and the fallback: a key
+missing from `id.json` shows the English text, never a blank label. The
+switcher is in **Settings → Language**, the choice is kept in `localStorage`
+(`jh-locale`), and dates, numbers, and relative times follow the active locale
+(`date-fns/locale/id`).
+
+The translation layer is a small module (`apps/web/src/i18n/catalog.ts`) plus a
+React provider (`provider.tsx`), with no i18n framework. `scripts/i18n.test.ts`
+is the guard: it checks that both catalogs carry the same keys and
+placeholders, that every key the UI asks for exists, that no catalog key is
+left unused, and that no user-visible English text remains in the pages.
+
+Stable API error codes (phase 2 of **JH-046** in
+[`docs/04-roadmap.md`](docs/04-roadmap.md)) are not implemented yet: the API
+still returns English messages.
 
 Note: the CV/job parser, keyword stopwords, and fixtures are intentionally
 multilingual — that is data, not UI.

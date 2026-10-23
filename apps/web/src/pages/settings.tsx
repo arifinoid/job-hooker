@@ -9,16 +9,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { answersApi, healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
 import type { ApplicationAnswers } from '@/types/api'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass } from 'lucide-react'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
-import { formatDistanceToNow } from 'date-fns'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
 import { useTour } from '@/components/tour/tour-provider'
+import { useI18n } from '@/i18n/provider'
 import { sourceDotClass, sourceTextClass } from '@/lib/source-status'
 
 export function Settings() {
   const queryClient = useQueryClient()
   const { start: startTour } = useTour()
+  const { t, locale, setLocale, formatDate, formatRelative } = useI18n()
   const [ingestKeywords, setIngestKeywords] = useState('')
   const [ingestLocation, setIngestLocation] = useState('')
   const [ingestLimit, setIngestLimit] = useState(100)
@@ -26,6 +27,7 @@ export function Settings() {
     health: true,
     sources: true,
     preferences: true,
+    language: true,
     answers: true,
     session: false,
     ingest: true,
@@ -68,12 +70,12 @@ export function Settings() {
     onSuccess: (result) => {
       setAnswerForm(result.data)
       queryClient.invalidateQueries({ queryKey: ['answers'] })
-      toast({ title: 'Application answers saved' })
+      toast({ title: t('settings.toast.answersSaved') })
     },
     onError: (err) => {
       toast({
-        title: 'Failed to save answers',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('settings.toast.answersSaveFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -111,16 +113,16 @@ export function Settings() {
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['settings'] })
       toast({
-        title: 'Settings saved',
+        title: t('settings.toast.settingsSaved'),
         description: result.data.updatedAt
-          ? `Stored at ${new Date(result.data.updatedAt).toLocaleString()}`
-          : 'Stored',
+          ? t('settings.toast.settingsStoredAt', { value: formatDate(result.data.updatedAt) })
+          : t('settings.toast.settingsStored'),
       })
     },
     onError: (err) => {
       toast({
-        title: 'Failed to save settings',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('settings.toast.settingsSaveFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -131,12 +133,12 @@ export function Settings() {
     onSuccess: () => {
       setApiToken('')
       queryClient.invalidateQueries({ queryKey: ['session'] })
-      toast({ title: 'Signed in', description: 'The session cookie is stored in your browser' })
+      toast({ title: t('settings.toast.signedIn'), description: t('settings.toast.signedInDesc') })
     },
     onError: (err) => {
       toast({
-        title: 'Sign in failed',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('settings.toast.signInFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -146,7 +148,7 @@ export function Settings() {
     mutationFn: () => sessionApi.logout(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['session'] })
-      toast({ title: 'Signed out' })
+      toast({ title: t('settings.toast.signedOut') })
     },
   })
 
@@ -155,14 +157,28 @@ export function Settings() {
       ingestApi.run(data),
     onSuccess: (result) => {
       if ('queued' in result.data) {
-        toast({ title: 'Ingest queued', description: `Job ${result.data.jobId} queued for a worker` })
+        toast({
+          title: t('settings.toast.ingestQueued'),
+          description: t('settings.toast.ingestQueuedDesc', { jobId: result.data.jobId }),
+        })
       } else {
-        toast({ title: 'Ingest completed', description: `Inserted: ${result.data.inserted}, Updated: ${result.data.updated}, Records: ${result.data.records}` })
+        toast({
+          title: t('settings.toast.ingestCompleted'),
+          description: t('settings.toast.ingestCompletedDesc', {
+            inserted: result.data.inserted,
+            updated: result.data.updated,
+            records: result.data.records,
+          }),
+        })
       }
       queryClient.invalidateQueries({ queryKey: ['sources'] })
     },
     onError: (err) => {
-      toast({ title: 'Ingest failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' })
+      toast({
+        title: t('settings.toast.ingestFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
     },
   })
 
@@ -170,8 +186,12 @@ export function Settings() {
   const ingestSummary = !ingestResult
     ? null
     : 'queued' in ingestResult
-      ? `Queued as worker job ${ingestResult.jobId}`
-      : `Completed: ${ingestResult.inserted} inserted, ${ingestResult.updated} updated, ${ingestResult.records} total records`
+      ? t('settings.ingest.queued', { jobId: ingestResult.jobId })
+      : t('settings.ingest.completed', {
+          inserted: ingestResult.inserted,
+          updated: ingestResult.updated,
+          records: ingestResult.records,
+        })
 
   const toggleSection = (section: string) => {
     setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }))
@@ -180,7 +200,7 @@ export function Settings() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{t('settings.title')}</h1>
       </div>
 
       {/* Health Section */}
@@ -194,8 +214,8 @@ export function Settings() {
               {health?.ok ? <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" /> : <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />}
             </div>
             <div>
-              <CardTitle>System Health</CardTitle>
-              <CardDescription>API service status and version</CardDescription>
+              <CardTitle>{t('settings.health.title')}</CardTitle>
+              <CardDescription>{t('settings.health.description')}</CardDescription>
             </div>
           </div>
           <Button variant="ghost" size="icon" onClick={() => toggleSection('health')} className="h-8 w-8">
@@ -208,30 +228,30 @@ export function Settings() {
               <div className="p-4 rounded-lg border">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Server className="h-4 w-4" />
-                  <span>Service</span>
+                  <span>{t('settings.health.service')}</span>
                 </div>
                 <div className={cn('text-2xl font-bold mt-1', health?.ok ? 'text-green-600' : 'text-red-600')}>
-                  {health?.ok ? 'Healthy' : 'Down'}
+                  {health?.ok ? t('settings.health.healthy') : t('settings.health.down')}
                 </div>
               </div>
               <div className="p-4 rounded-lg border">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Database className="h-4 w-4" />
-                  <span>Version</span>
+                  <span>{t('settings.health.version')}</span>
                 </div>
                 <div className="text-2xl font-bold mt-1 font-mono text-sm">{health?.version || '—'}</div>
               </div>
               <div className="p-4 rounded-lg border">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <RefreshCw className="h-4 w-4" />
-                  <span>Last Check</span>
+                  <span>{t('settings.health.lastCheck')}</span>
                 </div>
-                <div className="text-2xl font-bold mt-1 text-sm">Just now</div>
+                <div className="text-2xl font-bold mt-1 text-sm">{t('settings.health.justNow')}</div>
               </div>
             </div>
             <Button variant="outline" size="sm" onClick={() => refetchHealth()} disabled={healthLoading} className="mt-4">
               <RefreshCw className={cn('mr-2 h-4 w-4', healthLoading && 'animate-spin')} />
-              Refresh
+              {t('common.refresh')}
             </Button>
           </CardContent>
         )}
@@ -245,8 +265,8 @@ export function Settings() {
               <Cpu className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
-              <CardTitle>Job Sources</CardTitle>
-              <CardDescription>Connector health and last run status</CardDescription>
+              <CardTitle>{t('settings.sources.title')}</CardTitle>
+              <CardDescription>{t('settings.sources.description')}</CardDescription>
             </div>
           </div>
           <Button variant="ghost" size="icon" onClick={() => toggleSection('sources')} className="h-8 w-8">
@@ -282,20 +302,24 @@ export function Settings() {
                       )}>
                         {source.lastStatus}
                       </span>
-                      <span>Records: {source.records}</span>
-                      <span>Runs 7d: {source.runs7d}</span>
-                      <span>Failures 7d: {source.failures7d}</span>
-                      <span>{source.lastRunAt ? formatDistanceToNow(new Date(source.lastRunAt), { addSuffix: true }) : 'Never'}</span>
+                      <span>{t('settings.sources.records', { count: source.records })}</span>
+                      <span>{t('settings.sources.runs7d', { count: source.runs7d })}</span>
+                      <span>{t('settings.sources.failures7d', { count: source.failures7d })}</span>
+                      <span>
+                        {source.lastRunAt
+                          ? formatRelative(source.lastRunAt)
+                          : t('settings.sources.never')}
+                      </span>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-muted-foreground">No source data available</p>
+              <p className="text-muted-foreground">{t('settings.sources.empty')}</p>
             )}
             <Button variant="outline" size="sm" onClick={() => refetchSources()} disabled={sourcesLoading} className="mt-4">
               <RefreshCw className={cn('mr-2 h-4 w-4', sourcesLoading && 'animate-spin')} />
-              Refresh
+              {t('common.refresh')}
             </Button>
           </CardContent>
         )}
@@ -309,8 +333,8 @@ export function Settings() {
               <Settings2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
             </div>
             <div>
-              <CardTitle>Preferences</CardTitle>
-              <CardDescription>Default search filters, LLM model, and alert webhook</CardDescription>
+              <CardTitle>{t('settings.prefs.title')}</CardTitle>
+              <CardDescription>{t('settings.prefs.description')}</CardDescription>
             </div>
           </div>
           <Button variant="ghost" size="icon" onClick={() => toggleSection('preferences')} className="h-8 w-8">
@@ -325,20 +349,20 @@ export function Settings() {
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <Label htmlFor="default-keywords">Default keywords (comma-separated)</Label>
+                    <Label htmlFor="default-keywords">{t('settings.prefs.defaultKeywords')}</Label>
                     <Input
                       id="default-keywords"
-                      placeholder="backend engineer, remote, senior"
+                      placeholder={t('settings.prefs.defaultKeywordsPlaceholder')}
                       value={defaultKeywords}
                       onChange={(e) => setDefaultKeywords(e.target.value)}
                     />
                   </div>
                   <div>
-                    <Label htmlFor="default-location">Default location</Label>
+                    <Label htmlFor="default-location">{t('settings.prefs.defaultLocation')}</Label>
                     <Input
                       id="default-location"
                       list="popular-locations"
-                      placeholder="Jakarta, Riyadh, Dubai..."
+                      placeholder={t('settings.prefs.defaultLocationPlaceholder')}
                       value={defaultLocation}
                       onChange={(e) => setDefaultLocation(e.target.value)}
                     />
@@ -351,7 +375,7 @@ export function Settings() {
                       checked={defaultRemote}
                       onChange={(e) => setDefaultRemote(e.target.checked)}
                     />
-                    <Label htmlFor="default-remote">Remote only by default</Label>
+                    <Label htmlFor="default-remote">{t('settings.prefs.remoteOnly')}</Label>
                   </div>
                 </div>
 
@@ -359,24 +383,24 @@ export function Settings() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <Label htmlFor="llm-provider">LLM provider</Label>
+                    <Label htmlFor="llm-provider">{t('settings.prefs.llmProvider')}</Label>
                     <Input
                       id="llm-provider"
-                      placeholder="nvidia, openrouter, openai, ollama"
+                      placeholder={t('settings.prefs.llmProviderPlaceholder')}
                       value={llmProvider}
                       onChange={(e) => setLlmProvider(e.target.value)}
                     />
                   </div>
                   <div>
-                    <Label htmlFor="llm-model">LLM model</Label>
+                    <Label htmlFor="llm-model">{t('settings.prefs.llmModel')}</Label>
                     <Input
                       id="llm-model"
-                      placeholder="nvidia/nemotron-3-ultra-550b-a55b"
+                      placeholder={t('settings.prefs.llmModelPlaceholder')}
                       value={llmModel}
                       onChange={(e) => setLlmModel(e.target.value)}
                     />
                     <p className="mt-1 text-xs text-muted-foreground">
-                      The API key stays in the server environment and is never sent to the browser.
+                      {t('settings.prefs.llmKeyHint')}
                     </p>
                   </div>
                 </div>
@@ -390,11 +414,9 @@ export function Settings() {
                       onChange={(e) => setLlmEnabled(e.target.checked)}
                     />
                     <span>
-                      <span className="font-medium">Allow sending CV content to the LLM provider</span>
+                      <span className="font-medium">{t('settings.prefs.allowLlm')}</span>
                       <span className="mt-1 block text-xs text-muted-foreground">
-                        Tailoring sends your CV bullets to a third-party model provider (for example NVIDIA or
-                        OpenRouter) so the wording can be improved. Without this permission the deterministic
-                        path is used and nothing leaves your machine.
+                        {t('settings.prefs.allowLlmHint')}
                       </span>
                     </span>
                   </label>
@@ -403,16 +425,20 @@ export function Settings() {
                 <Separator />
 
                 <div>
-                  <Label htmlFor="alert-webhook">Alert webhook</Label>
+                  <Label htmlFor="alert-webhook">{t('settings.prefs.webhook')}</Label>
                   <Input
                     id="alert-webhook"
                     type="password"
-                    placeholder={settings?.data.hasAlertWebhook ? 'Stored (write-only) — type a new URL to replace it' : 'https://hooks.example.com/...'}
+                    placeholder={
+                      settings?.data.hasAlertWebhook
+                        ? t('settings.prefs.webhookStored')
+                        : t('settings.prefs.webhookPlaceholder')
+                    }
                     value={alertWebhook}
                     onChange={(e) => setAlertWebhook(e.target.value)}
                   />
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Write-only: the API stores the URL but never returns it to the browser.
+                    {t('settings.prefs.webhookHint')}
                   </p>
                 </div>
 
@@ -435,12 +461,12 @@ export function Settings() {
                     {saveSettingsMutation.isPending ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Saving...
+                        {t('common.saving')}
                       </>
                     ) : (
                       <>
                         <Save className="mr-2 h-4 w-4" />
-                        Save Preferences
+                        {t('settings.prefs.save')}
                       </>
                     )}
                   </Button>
@@ -450,12 +476,46 @@ export function Settings() {
                       onClick={() => saveSettingsMutation.mutate({ clearAlertWebhook: true })}
                       disabled={saveSettingsMutation.isPending}
                     >
-                      Clear webhook
+                      {t('settings.prefs.clearWebhook')}
                     </Button>
                   )}
                 </div>
               </>
             )}
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Language Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-teal-100 dark:bg-teal-900/30">
+              <Languages className="h-5 w-5 text-teal-600 dark:text-teal-400" />
+            </div>
+            <div>
+              <CardTitle>{t('settings.locale.title')}</CardTitle>
+              <CardDescription>{t('settings.locale.description')}</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('language')} className="h-8 w-8">
+            {expandedSections.language ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.language && (
+          <CardContent>
+            <div className="max-w-xs">
+              <Label htmlFor="locale">{t('settings.locale.label')}</Label>
+              <Select value={locale} onValueChange={(value) => setLocale(value as typeof locale)}>
+                <SelectTrigger id="locale">
+                  <SelectValue placeholder={t('settings.locale.label')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="en">{t('settings.locale.en')}</SelectItem>
+                  <SelectItem value="id">{t('settings.locale.id')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </CardContent>
         )}
       </Card>
@@ -468,8 +528,8 @@ export function Settings() {
               <ClipboardList className="h-5 w-5 text-sky-600 dark:text-sky-400" />
             </div>
             <div>
-              <CardTitle>Application Answers</CardTitle>
-              <CardDescription>Answers for ATS form questions the CV cannot answer</CardDescription>
+              <CardTitle>{t('settings.answers.title')}</CardTitle>
+              <CardDescription>{t('settings.answers.description')}</CardDescription>
             </div>
           </div>
           <Button variant="ghost" size="icon" onClick={() => toggleSection('answers')} className="h-8 w-8">
@@ -484,7 +544,7 @@ export function Settings() {
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <Label htmlFor="work-authorization">Work authorization</Label>
+                    <Label htmlFor="work-authorization">{t('settings.answers.workAuthorization')}</Label>
                     <Select
                       value={answerForm.workAuthorization}
                       onValueChange={(value) =>
@@ -492,17 +552,17 @@ export function Settings() {
                       }
                     >
                       <SelectTrigger id="work-authorization">
-                        <SelectValue placeholder="Select" />
+                        <SelectValue placeholder={t('settings.answers.select')} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="unknown">Unknown / not answered</SelectItem>
-                        <SelectItem value="authorized">Authorized to work</SelectItem>
-                        <SelectItem value="sponsorship">Need sponsorship</SelectItem>
+                        <SelectItem value="unknown">{t('settings.answers.workAuthUnknown')}</SelectItem>
+                        <SelectItem value="authorized">{t('settings.answers.workAuthAuthorized')}</SelectItem>
+                        <SelectItem value="sponsorship">{t('settings.answers.workAuthSponsorship')}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div>
-                    <Label htmlFor="remote-preference">Work setup preference</Label>
+                    <Label htmlFor="remote-preference">{t('settings.answers.workSetup')}</Label>
                     <Select
                       value={answerForm.remotePreference}
                       onValueChange={(value) =>
@@ -510,18 +570,18 @@ export function Settings() {
                       }
                     >
                       <SelectTrigger id="remote-preference">
-                        <SelectValue placeholder="Select" />
+                        <SelectValue placeholder={t('settings.answers.select')} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        <SelectItem value="remote">Remote</SelectItem>
-                        <SelectItem value="hybrid">Hybrid</SelectItem>
-                        <SelectItem value="onsite">On-site</SelectItem>
+                        <SelectItem value="any">{t('settings.answers.workSetupAny')}</SelectItem>
+                        <SelectItem value="remote">{t('settings.answers.workSetupRemote')}</SelectItem>
+                        <SelectItem value="hybrid">{t('settings.answers.workSetupHybrid')}</SelectItem>
+                        <SelectItem value="onsite">{t('settings.answers.workSetupOnsite')}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div>
-                    <Label htmlFor="notice-period">Notice period (days)</Label>
+                    <Label htmlFor="notice-period">{t('settings.answers.noticePeriod')}</Label>
                     <Input
                       id="notice-period"
                       type="number"
@@ -538,7 +598,7 @@ export function Settings() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="available-from">Available from</Label>
+                    <Label htmlFor="available-from">{t('settings.answers.availableFrom')}</Label>
                     <Input
                       id="available-from"
                       type="date"
@@ -547,19 +607,19 @@ export function Settings() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="salary-expectation">Salary expectation</Label>
+                    <Label htmlFor="salary-expectation">{t('settings.answers.salaryExpectation')}</Label>
                     <Input
                       id="salary-expectation"
-                      placeholder="e.g. 30-40 juta"
+                      placeholder={t('settings.answers.salaryExpectationPlaceholder')}
                       value={answerForm.salaryExpectation}
                       onChange={(e) => setAnswerForm({ ...answerForm, salaryExpectation: e.target.value })}
                     />
                   </div>
                   <div>
-                    <Label htmlFor="salary-currency">Currency</Label>
+                    <Label htmlFor="salary-currency">{t('settings.answers.currency')}</Label>
                     <Input
                       id="salary-currency"
-                      placeholder="IDR"
+                      placeholder={t('settings.answers.currencyPlaceholder')}
                       value={answerForm.salaryCurrency}
                       onChange={(e) => setAnswerForm({ ...answerForm, salaryCurrency: e.target.value })}
                     />
@@ -576,7 +636,7 @@ export function Settings() {
                         setAnswerForm({ ...answerForm, willingToSponsor: e.target.checked ? true : null })
                       }
                     />
-                    <span className="text-sm">Willing to use visa sponsorship</span>
+                    <span className="text-sm">{t('settings.answers.sponsorship')}</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -587,24 +647,24 @@ export function Settings() {
                         setAnswerForm({ ...answerForm, willingToRelocate: e.target.checked ? true : null })
                       }
                     />
-                    <span className="text-sm">Willing to relocate</span>
+                    <span className="text-sm">{t('settings.answers.relocate')}</span>
                   </label>
                 </div>
 
                 <div>
-                  <Label htmlFor="additional-notes">Additional notes</Label>
+                  <Label htmlFor="additional-notes">{t('settings.answers.additionalNotes')}</Label>
                   <textarea
                     id="additional-notes"
                     rows={3}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    placeholder="Anything the form may ask for (referral source, portfolio, ...)"
+                    placeholder={t('settings.answers.additionalNotesPlaceholder')}
                     value={answerForm.additionalNotes}
                     onChange={(e) => setAnswerForm({ ...answerForm, additionalNotes: e.target.value })}
                   />
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                  Empty answers are left empty on purpose: autofill never guesses.
+                  {t('settings.answers.emptyHint')}
                 </p>
 
                 <Button
@@ -614,12 +674,12 @@ export function Settings() {
                   {saveAnswersMutation.isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Saving...
+                      {t('common.saving')}
                     </>
                   ) : (
                     <>
                       <Save className="mr-2 h-4 w-4" />
-                      Save Answers
+                      {t('settings.answers.save')}
                     </>
                   )}
                 </Button>
@@ -637,11 +697,11 @@ export function Settings() {
               <KeyRound className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
             </div>
             <div>
-              <CardTitle>API Session</CardTitle>
+              <CardTitle>{t('settings.session.title')}</CardTitle>
               <CardDescription>
                 {session?.data.authenticated
-                  ? 'Signed in with a session cookie'
-                  : 'Sign in to allow write operations from this browser'}
+                  ? t('settings.session.signedIn')
+                  : t('settings.session.signInPrompt')}
               </CardDescription>
             </div>
           </div>
@@ -658,16 +718,16 @@ export function Settings() {
                 disabled={logoutMutation.isPending}
               >
                 <LogOut className="mr-2 h-4 w-4" />
-                Sign out
+                {t('settings.session.signOut')}
               </Button>
             ) : (
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-[16rem] flex-1">
-                  <Label htmlFor="api-token">API token</Label>
+                  <Label htmlFor="api-token">{t('settings.session.token')}</Label>
                   <Input
                     id="api-token"
                     type="password"
-                    placeholder="Paste the API_TOKEN value"
+                    placeholder={t('settings.session.tokenPlaceholder')}
                     value={apiToken}
                     onChange={(e) => setApiToken(e.target.value)}
                   />
@@ -679,19 +739,19 @@ export function Settings() {
                   {loginMutation.isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Signing in...
+                      {t('settings.session.signingIn')}
                     </>
                   ) : (
                     <>
                       <KeyRound className="mr-2 h-4 w-4" />
-                      Sign in
+                      {t('settings.session.signIn')}
                     </>
                   )}
                 </Button>
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              The token is exchanged for an HttpOnly cookie and is never stored in the browser.
+              {t('settings.session.hint')}
             </p>
           </CardContent>
         )}
@@ -705,8 +765,8 @@ export function Settings() {
               <TestTube className="h-5 w-5 text-purple-600 dark:text-purple-400" />
             </div>
             <div>
-              <CardTitle>Job Ingestion</CardTitle>
-              <CardDescription>Trigger manual job ingestion from all sources</CardDescription>
+              <CardTitle>{t('settings.ingest.title')}</CardTitle>
+              <CardDescription>{t('settings.ingest.description')}</CardDescription>
             </div>
           </div>
           <Button variant="ghost" size="icon" onClick={() => toggleSection('ingest')} className="h-8 w-8">
@@ -717,20 +777,20 @@ export function Settings() {
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <Label htmlFor="keywords">Keywords (comma-separated)</Label>
+                <Label htmlFor="keywords">{t('settings.ingest.keywords')}</Label>
                 <Input
                   id="keywords"
-                  placeholder="backend engineer, remote, senior"
+                  placeholder={t('settings.ingest.keywordsPlaceholder')}
                   value={ingestKeywords}
                   onChange={(e) => setIngestKeywords(e.target.value)}
                 />
               </div>
               <div>
-                <Label htmlFor="location">Location</Label>
+                <Label htmlFor="location">{t('settings.ingest.location')}</Label>
                 <Input
                   id="location"
                   list="popular-locations"
-                  placeholder="Jakarta, Riyadh, Dubai, Sydney..."
+                  placeholder={t('settings.ingest.locationPlaceholder')}
                   value={ingestLocation}
                   onChange={(e) => setIngestLocation(e.target.value)}
                 />
@@ -743,7 +803,7 @@ export function Settings() {
                 </datalist>
               </div>
               <div>
-                <Label htmlFor="limit">Limit per source</Label>
+                <Label htmlFor="limit">{t('settings.ingest.limit')}</Label>
                 <Input
                   id="limit"
                   type="number"
@@ -767,12 +827,12 @@ export function Settings() {
               {ingestMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Ingesting...
+                  {t('settings.ingest.ingesting')}
                 </>
               ) : (
                 <>
                   <Save className="mr-2 h-4 w-4" />
-                  Run Ingestion
+                  {t('settings.ingest.run')}
                 </>
               )}
             </Button>
@@ -793,8 +853,8 @@ export function Settings() {
               <HardDrive className="h-5 w-5 text-orange-600 dark:text-orange-400" />
             </div>
             <div>
-              <CardTitle>Database</CardTitle>
-              <CardDescription>PostgreSQL + pgvector connection info</CardDescription>
+              <CardTitle>{t('settings.db.title')}</CardTitle>
+              <CardDescription>{t('settings.db.description')}</CardDescription>
             </div>
           </div>
           <Button variant="ghost" size="icon" onClick={() => toggleSection('database')} className="h-8 w-8">
@@ -807,32 +867,38 @@ export function Settings() {
               <div className="p-3 rounded-lg border bg-muted/50">
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Database className="h-4 w-4" />
-                  <span>PostgreSQL + pgvector</span>
+                  <span>{t('settings.db.postgres')}</span>
                 </div>
                 <div className="mt-1 font-mono">pgvector/pgvector:pg17</div>
-                <div className="mt-1 text-xs text-muted-foreground">Port: 5432 (internal), 5433 (host)</div>
+                <div className="mt-1 text-xs text-muted-foreground">{t('settings.db.postgresPorts')}</div>
               </div>
               <div className="p-3 rounded-lg border bg-muted/50">
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Server className="h-4 w-4" />
-                  <span>Redis</span>
+                  <span>{t('settings.db.redis')}</span>
                 </div>
                 <div className="mt-1 font-mono">redis:7-alpine</div>
-                <div className="mt-1 text-xs text-muted-foreground">Port: 6379</div>
+                <div className="mt-1 text-xs text-muted-foreground">{t('settings.db.redisPort')}</div>
               </div>
               <div className="p-3 rounded-lg border bg-muted/50">
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <HardDrive className="h-4 w-4" />
-                  <span>Volume</span>
+                  <span>{t('settings.db.volume')}</span>
                 </div>
                 <div className="mt-1 font-mono">pgdata (persistent)</div>
-                <div className="mt-1 text-xs text-muted-foreground">Docker volume</div>
+                <div className="mt-1 text-xs text-muted-foreground">{t('settings.db.volumeKind')}</div>
               </div>
             </div>
             <Separator className="my-4" />
             <div className="text-sm text-muted-foreground space-y-1">
-              <p><strong>DATABASE_URL</strong> (from env): <code className="font-mono">postgres://postgres:***@db:5432/jobhooker</code></p>
-              <p><strong>REDIS_URL</strong> (from env): <code className="font-mono">redis://redis:6379</code></p>
+              <p>
+                <strong>DATABASE_URL</strong> {t('settings.db.env')}:{' '}
+                <code className="font-mono">postgres://postgres:***@db:5432/jobhooker</code>
+              </p>
+              <p>
+                <strong>REDIS_URL</strong> {t('settings.db.env')}:{' '}
+                <code className="font-mono">redis://redis:6379</code>
+              </p>
             </div>
           </CardContent>
         )}
@@ -841,25 +907,25 @@ export function Settings() {
       {/* Quick Actions */}
       <Card>
         <CardHeader>
-          <CardTitle>Quick Actions</CardTitle>
-          <CardDescription>Common administrative tasks</CardDescription>
+          <CardTitle>{t('settings.quick.title')}</CardTitle>
+          <CardDescription>{t('settings.quick.description')}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-4">
           <Button variant="outline" onClick={() => refetchHealth()} disabled={healthLoading}>
             <RefreshCw className={cn('mr-2 h-4 w-4', healthLoading && 'animate-spin')} />
-            Refresh Health
+            {t('settings.quick.refreshHealth')}
           </Button>
           <Button variant="outline" onClick={() => refetchSources()} disabled={sourcesLoading}>
             <RefreshCw className={cn('mr-2 h-4 w-4', sourcesLoading && 'animate-spin')} />
-            Refresh Sources
+            {t('settings.quick.refreshSources')}
           </Button>
           <Button variant="outline" onClick={() => queryClient.invalidateQueries()}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            Invalidate All Cache
+            {t('settings.quick.invalidateAll')}
           </Button>
           <Button variant="outline" onClick={startTour} data-tour="settings-tour">
             <Compass className="mr-2 h-4 w-4" />
-            Start the tour
+            {t('settings.quick.startTour')}
           </Button>
         </CardContent>
       </Card>

@@ -684,19 +684,29 @@ ada di [`06-privacy.md`](06-privacy.md). Yang penting buat engineer:
 - Alert (v1: log + exit code non-nol dari job `healthcheck`; v1.0: webhook opsional).
 - CLI: `jobhook sources health` → tabel status semua connector 7 hari terakhir.
 
-## 12.1 Strategi Localization (rencana, lihat roadmap JH-046)
+## 12.1 Strategi Localization (keputusan JH-046)
 
-- **English = source of truth.** Semua string di `apps/web` ditulis English;
-  katalog locale ditambahkan belakangan (fase 1: `en.json` + `id.json` dengan
-  helper `t(key)` tanpa dependency baru).
-- **Fallback wajib.** Locale yang key-nya hilang menampilkan string English,
-  tidak boleh string kosong.
-- **API lebih baik pakai error code.** Contoh:
+- **English = source of truth.** Semua string UI user-facing tinggal di
+  `apps/web/src/i18n/en.json`; `id.json` membawa key yang sama. Helper
+  `t(key, args?, fallback?)` ada di `apps/web/src/i18n/catalog.ts`, tanpa
+  framework i18n.
+- **Fallback wajib.** Key yang hilang di locale aktif jatuh ke English, lalu
+  ke fallback pemanggil, lalu ke key itu sendiri — tidak pernah string kosong.
+- **Locale aktif** dipegang `LocaleProvider` di atas router. Pilihan disimpan
+  di `localStorage` (`jh-locale`); tanpa pilihan, `navigator.language`
+  menentukan (`id`/`in` → Indonesian, selain itu English). `useI18n()` memberi
+  `t`, `locale`, `setLocale`, dan formatter.
+- **Static guard.** `scripts/i18n.test.ts` memindai source web dan gagal kalau
+  ada key yang tidak ada di katalog, key yatim, placeholder berbeda, atau teks
+  English yang masih ditulis langsung di JSX/atribut/toast.
+- **API error code masih fase 2.** Rencananya
   `{ "code": "CV_NOT_FOUND", "error": "CV version not found" }` supaya client
-  bisa translate tanpa katalog server.
+  bisa translate tanpa katalog server; saat ini API masih mengirim pesan
+  English dan UI menampilkannya apa adanya.
 - **CLI/worker tetap English** (dev-facing). **Stopword list, sample CV/job,
   dan parser tetap multi-bahasa** — itu data, bukan UI.
-- Angka/tanggal mengikuti locale (`date-fns/locale/id` untuk relative time).
+- Angka/tanggal mengikuti locale: `Intl.NumberFormat`/`toLocaleString` dan
+  `formatDistanceToNow` dengan `date-fns/locale/id`.
 
 ## 12.1 Settings Pengguna (keputusan JH-025)
 

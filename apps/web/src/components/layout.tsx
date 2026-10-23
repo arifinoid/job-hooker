@@ -11,19 +11,21 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { ThemeToggle } from '@/components/theme-toggle'
-
-const navigation = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Jobs', href: '/jobs', icon: Briefcase },
-  { name: 'Applications', href: '/applications', icon: FileText },
-  { name: 'Master CV', href: '/cv', icon: FileText },
-  { name: 'Settings', href: '/settings', icon: Settings },
-  { name: 'Data & Privacy', href: '/privacy', icon: ShieldCheck },
-]
+import { useI18n } from '@/i18n/provider'
 
 export function Layout() {
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const { t } = useI18n()
+
+  const navigation = [
+    { name: t('nav.dashboard'), href: '/dashboard', icon: LayoutDashboard },
+    { name: t('nav.jobs'), href: '/jobs', icon: Briefcase },
+    { name: t('nav.applications'), href: '/applications', icon: FileText },
+    { name: t('nav.cv'), href: '/cv', icon: FileText },
+    { name: t('nav.settings'), href: '/settings', icon: Settings },
+    { name: t('nav.privacy'), href: '/privacy', icon: ShieldCheck },
+  ]
 
   return (
     <div className="min-h-screen bg-background">
@@ -51,7 +53,7 @@ export function Layout() {
             <button
               className="lg:hidden p-2"
               onClick={() => setSidebarOpen(false)}
-              aria-label="Close sidebar"
+              aria-label={t('nav.closeSidebar')}
             >
               <X className="h-5 w-5" />
             </button>
@@ -63,7 +65,7 @@ export function Layout() {
             const isActive = location.pathname === item.href
             return (
               <Link
-                key={item.name}
+                key={item.href}
                 to={item.href}
                 className={cn(
                   'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
@@ -87,7 +89,7 @@ export function Layout() {
           <button
             className="p-2"
             onClick={() => setSidebarOpen(true)}
-            aria-label="Open sidebar"
+            aria-label={t('nav.openSidebar')}
           >
             <Menu className="h-5 w-5" />
           </button>
