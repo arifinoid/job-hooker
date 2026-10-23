@@ -37,6 +37,21 @@ import type {
   DeleteUserDataResult,
 } from '@/types/api'
 
+/**
+ * An API failure. `code` is the stable server code (JH-046 fase 2), so a
+ * screen can translate the message itself instead of showing server English.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+    readonly status?: number
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
 const instance = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
@@ -48,8 +63,10 @@ const instance = axios.create({
 instance.interceptors.response.use(
   (response) => response.data,
   (error: AxiosError) => {
-    const message = (error.response?.data as any)?.error || error.message
-    return Promise.reject(new Error(message))
+    const data = error.response?.data as { code?: string; error?: string } | undefined
+    return Promise.reject(
+      new ApiError(data?.error || error.message, data?.code, error.response?.status)
+    )
   }
 )
 
@@ -87,9 +104,14 @@ export const jobsApi = {
   downloadVariant: async (variantId: string, format: 'pdf' | 'docx' | 'txt') => {
     const res = await fetch(`/api/variants/${variantId}/render/${format}`)
     if (!res.ok) {
-      const payload = await res.json().catch(() => ({}))
-      throw new Error(
-        (payload as { error?: string }).error || `Render failed (HTTP ${res.status})`
+      const payload = (await res.json().catch(() => ({}))) as {
+        code?: string
+        error?: string
+      }
+      throw new ApiError(
+        payload.error || `Render failed (HTTP ${res.status})`,
+        payload.code,
+        res.status
       )
     }
     const disposition = res.headers.get('content-disposition') ?? ''

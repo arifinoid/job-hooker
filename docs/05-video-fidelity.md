@@ -200,9 +200,15 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 | ~~P2~~ ✅ | ~~**Connector Indeed hilang**~~ | Sudah ada: connector Tier-2 + parser + fixture test; `degraded` kalau markup berubah | `packages/connectors/src/indeed.ts` + registry | **JH-051** `DONE` |
 | ~~P2~~ ✅ | ~~**Autofill tidak ter-wire ke web & API**~~ | Tombol "Apply" sekarang menyiapkan form dan membuka halaman review; CLI dan API punya jalur yang sama | `apps/web/src/pages/apply-review.tsx`, `apps/web/src/pages/jobs.tsx`, `POST /api/apply/prepare` | **JH-052** `DONE` |
 | ~~P2~~ ✅ | ~~**Tidak ada feedback loop ke scoring**~~ | `outcome_event` sekarang dibaca: callback rate + bucket skill/seniority/location/score band, plus rekomendasi bobot (`GET /api/matching/insights`, `cli match insights`) — bobot hanya berubah lewat edit eksplisit | `packages/matching/src/insights.ts`, `packages/db/src/insights.ts` | **JH-053** `DONE` |
-| P3 | **Tidak ada viewer tailored CV di web** | User cuma dapat tombol download; isi CV tidak pernah ditampilkan/dibandingkan | `apps/web/src/pages/jobs.tsx` + `GET /api/variants/:id` | JH-050 (ikut) |
-| P3 | **Tidak ada halaman shortlist khusus** | Shortlist = list yang sama dengan `/jobs` | `apps/web/src/pages/` | JH-050 (ikut) |
-| P3 | **Multi-tenancy facade** | Menghambat mode SaaS (lihat §5). JH-048 sudah selesai tanpa menyentuh skema, jadi gap ini masih ada | migrasi baru + `packages/db/src/repo.ts` | JH-048 (blokir → sudah lewat, gap tersisa) |
+| P3 | **Tidak ada viewer tailored CV di web** | User cuma dapat tombol download; isi CV tidak pernah ditampilkan/dibandingkan | `apps/web/src/pages/jobs.tsx` + `GET /api/variants/:id` | **JH-056** (`09-next-iteration.md`) |
+| P3 | **Tidak ada halaman shortlist khusus** | Shortlist = list yang sama dengan `/jobs` | `apps/web/src/pages/` | **JH-057** (`09-next-iteration.md`) |
+| P3 | **Matching insights belum punya halaman web** | Callback rate + bucket hanya bisa dibaca lewat CLI/API | `apps/web/src/pages/` + `GET /api/matching/insights` | **JH-058** (`09-next-iteration.md`) |
+| P3 | **Jawaban form masih global, bukan per-lowongan** | Video langkah 8b meminta penyesuaian per-JD | `packages/apply` + `user_settings.answers` | **JH-059** (`09-next-iteration.md`) |
+| P2 | **Indeed belum diverifikasi live** | Parser dari fixture; markup live bisa berbeda | `packages/connectors/src/indeed.ts` | **JH-061** (`09-next-iteration.md`) |
+| P3 | **Multi-tenancy facade** | Menghambat mode SaaS (lihat §5). JH-048 sudah selesai tanpa menyentuh skema, jadi gap ini masih ada | migrasi baru + `packages/db/src/repo.ts` | **JH-062** `PARKED` (`09-next-iteration.md`) |
+
+Daftar lengkap + acceptance per kartu ada di
+[`09-next-iteration.md`](09-next-iteration.md).
 
 ---
 
@@ -254,9 +260,9 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 | Temuan | Lokasi |
 |---|---|
 | ~~Header komentar menyebut "LLM rerank", padahal nol LLM di package itu~~ — ✅ dibetulkan di JH-049 | `packages/matching/src/index.ts:2-3` |
-| `INGEST_CRON` dobel | `.env.example:50-51` |
-| `cli enrich` & `cli list` tidak ada di README | `README.md` |
-| ~~Jumlah test di README usang~~ — ✅ dibetulkan di JH-049 (221 tests passing) | `README.md:551` |
+| ~~`INGEST_CRON` dobel~~ — ✅ dicek 2026-10-23: hanya satu (`.env.example:57`) | `.env.example` |
+| `cli enrich` & `cli list` tidak ada di README (JH-068) | `README.md` |
+| ~~Jumlah test di README usang~~ — ✅ dibetulkan 2026-10-23 (340 pass / 132 skip tanpa DB); perlu dijaga saat test bertambah (JH-068) | `README.md` |
 | 4 method client mati: `jobsApi.render`, `applicationsApi.getByJob`, `applicationsApi.followup`, `applicationsApi.stats` | `apps/web/src/api/index.ts` |
 | **Nol test web** | `apps/web/**` |
 | TODO DOCX text extraction | `packages/renderer/src/renderer-docx.ts:257` |
@@ -301,3 +307,4 @@ fokus permukaan produk: API + web + CLI + skema data + auth).
 - Arsitektur + skema DB: [`02-tech-spec.md`](02-tech-spec.md)
 - Konteks historis + jebakan: [`03-handoff.md`](03-handoff.md)
 - Backlog kanban resmi: [`04-roadmap.md`](04-roadmap.md)
+- Backlog iterasi berikutnya (JH-056+): [`09-next-iteration.md`](09-next-iteration.md)

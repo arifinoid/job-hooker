@@ -36,13 +36,10 @@ import {
   editMasterCvUseCase,
   activateMasterCvUseCase,
   parseCvUploadUseCase,
-  CvParseError,
-  MasterCvEditError,
 } from "../application/use-cases";
 import { ensureDefaultUser, getUserSettings, saveUserSettings, sourceHealth } from "@jh/db";
 import { applyAnswersPatch, parseAnswers, parseAnswersPatch } from "@jh/tracking";
-import { TailorPreconditionError } from "@jh/pipeline";
-import { PiiKeyError } from "@jh/pii";
+import { apiErrorBody, describeApiError } from "./errors";
 import { enqueue, queueEnabled, queueStats, queueStatsDetailed, redisConfigured } from "@jh/queue";
 import { llmCacheStats } from "@jh/llm";
 import { evaluateAlerts } from "@jh/monitoring";
@@ -261,7 +258,10 @@ app.use("/api/*", async (c, next) => {
 
   if (!result.allowed) {
     c.header("Retry-After", String(result.retryAfter));
-    return c.json({ error: "Too many requests. Try again later." }, 429);
+    return c.json(
+      apiErrorBody("RATE_LIMITED", "Too many requests. Try again later."),
+      429,
+    );
   }
 
   await next();
@@ -275,11 +275,11 @@ app.use("/api/*", async (c, next) => {
   const expectedToken = apiToken();
   if (!expectedToken) {
     return c.json(
-      {
-        error:
-          "API is not configured. Set API_TOKEN, or AUTH_DISABLED=1 for local dev.",
-      },
-      503
+      apiErrorBody(
+        "API_NOT_CONFIGURED",
+        "API is not configured. Set API_TOKEN, or AUTH_DISABLED=1 for local dev.",
+      ),
+      503,
     );
   }
 
@@ -289,7 +289,7 @@ app.use("/api/*", async (c, next) => {
   );
   if (supplied) {
     if (!tokenMatches(expectedToken, supplied)) {
-      return c.json({ error: "Invalid API token" }, 403);
+      return c.json(apiErrorBody("INVALID_API_TOKEN", "Invalid API token"), 403);
     }
     await next();
     return;
@@ -300,40 +300,27 @@ app.use("/api/*", async (c, next) => {
     readCookie(c.req.header("cookie"), SESSION_COOKIE_NAME)
   );
   if (!session) {
-    return c.json({ error: "API token is required" }, 401);
+    return c.json(apiErrorBody("AUTH_REQUIRED", "API token is required"), 401);
   }
 
   await next();
 });
 
 app.onError((err, c) => {
-  if (err instanceof z.ZodError) {
-    return c.json({ error: "Validation failed", issues: err.issues }, 400);
+  const failure = describeApiError(err);
+  if (failure.log) {
+    if (failure.body.code === "PII_KEY_INVALID") {
+      console.error("[api] pii key error", (err as Error).message);
+    } else {
+      console.error("[api] unhandled error", err);
+    }
   }
-  if (
-    err instanceof TailorPreconditionError ||
-    err instanceof CvParseError ||
-    err instanceof MasterCvEditError
-  ) {
-    const warnings = err instanceof CvParseError ? err.warnings : undefined;
-    return c.json({ error: err.message, ...(warnings ? { warnings } : {}) }, 422);
-  }
-  if (err instanceof PiiKeyError) {
-    // The CV rows are encrypted and the key does not fit them. The user has
-    // to restore the key file; the details of the failure would only leak
-    // information about the key.
-    console.error("[api] pii key error", err.message);
-    return c.json(
-      {
-        error: "The CV data is encrypted and cannot be read with the current key.",
-        hint: "Restore the key file the rows were written with (PII_KEY_FILE).",
-      },
-      503,
-    );
-  }
-  console.error("[api] unhandled error", err);
-  return c.json({ error: "Internal Server Error" }, 500);
+  return c.json(failure.body, failure.status);
 });
+
+// An unknown route is an error like any other: the client gets a code, not the
+// plain-text body Hono uses by default.
+app.notFound((c) => c.json(apiErrorBody("NOT_FOUND", "Not found"), 404));
 
 // Prometheus metrics
 const registry = new Registry();
@@ -477,7 +464,9 @@ app.get("/api/cv/versions", async (c) => {
 // Edit current master CV -> new immutable version
 app.put("/api/cv/current", async (c) => {
   const body = await c.req.json().catch(() => null);
-  if (body === null) return c.json({ error: "Invalid JSON body" }, 400);
+  if (body === null) {
+    return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  }
   const patch = cvPatchSchema.parse(body);
 
   const sql = getSql();
@@ -492,20 +481,33 @@ app.post("/api/cv/:id/activate", async (c) => {
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
   const result = await activateMasterCvUseCase(sql, userId, id);
-  if (!result) return c.json({ error: "CV version not found" }, 404);
+  if (!result) {
+    return c.json(
+      apiErrorBody("CV_NOT_FOUND", "CV version not found"),
+      404,
+    );
+  }
   return c.json({ data: result });
 });
 
 // Upload + parse a master CV (PDF/DOCX/JSON/TXT)
 app.post("/api/cv", async (c) => {
   const form = await c.req.formData().catch(() => null);
-  if (!form) return c.json({ error: "Invalid multipart form" }, 400);
+  if (!form) {
+    return c.json(apiErrorBody("INVALID_MULTIPART", "Invalid multipart form"), 400);
+  }
   const file = form.get("file");
   if (!file || typeof file === "string") {
-    return c.json({ error: "CV file is required (field: file)" }, 400);
+    return c.json(
+      apiErrorBody("CV_FILE_REQUIRED", "CV file is required (field: file)"),
+      400,
+    );
   }
   if (file.size > 10 * 1024 * 1024) {
-    return c.json({ error: "CV size must not exceed 10 MB" }, 413);
+    return c.json(
+      apiErrorBody("CV_TOO_LARGE", "CV size must not exceed 10 MB"),
+      413,
+    );
   }
 
   const sql = getSql();
@@ -552,7 +554,7 @@ app.get("/api/jobs/shortlist", async (c) => {
     return c.json({ data: results, count: results.length });
   } catch (err) {
     if (err instanceof Error && err.message === "No master CV found") {
-      return c.json({ error: "No master CV found" }, 422);
+      return c.json(apiErrorBody("NO_MASTER_CV", "No master CV found"), 422);
     }
     throw err;
   }
@@ -586,10 +588,10 @@ app.post("/api/jobs/:id/feedback", async (c) => {
     return c.json({ data: match });
   } catch (err) {
     if (err instanceof Error && err.message === "No master CV found") {
-      return c.json({ error: "No master CV found" }, 422);
+      return c.json(apiErrorBody("NO_MASTER_CV", "No master CV found"), 422);
     }
     if (err instanceof Error && err.message.startsWith("Job not found")) {
-      return c.json({ error: "Job not found" }, 404);
+      return c.json(apiErrorBody("JOB_NOT_FOUND", "Job not found"), 404);
     }
     throw err;
   }
@@ -624,7 +626,10 @@ app.post("/api/tailor", async (c) => {
 app.post("/api/tailor/bulk", async (c) => {
   const body = bulkTailorSchema.parse(await c.req.json());
   if (!body.jobIds?.length && !body.top) {
-    return c.json({ error: "Provide jobIds or top" }, 400);
+    return c.json(
+      apiErrorBody("JOB_IDS_OR_TOP_REQUIRED", "Provide jobIds or top"),
+      400,
+    );
   }
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
@@ -633,7 +638,7 @@ app.post("/api/tailor/bulk", async (c) => {
     return c.json({ data: result });
   } catch (err) {
     if (err instanceof Error && err.message === "No master CV found") {
-      return c.json({ error: "No master CV found" }, 422);
+      return c.json(apiErrorBody("NO_MASTER_CV", "No master CV found"), 422);
     }
     throw err;
   }
@@ -679,7 +684,10 @@ app.post("/api/applications", async (c) => {
 app.post("/api/apply/bulk", async (c) => {
   const body = bulkApplySchema.parse(await c.req.json());
   if (!body.jobIds?.length && !body.top) {
-    return c.json({ error: "Provide jobIds or top" }, 400);
+    return c.json(
+      apiErrorBody("JOB_IDS_OR_TOP_REQUIRED", "Provide jobIds or top"),
+      400,
+    );
   }
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
@@ -691,7 +699,13 @@ app.post("/api/apply/bulk", async (c) => {
 app.post("/api/apply/prepare", async (c) => {
   const body = prepareSchema.parse(await c.req.json());
   if (!body.jobId && !body.applicationId) {
-    return c.json({ error: "Provide jobId or applicationId" }, 400);
+    return c.json(
+      apiErrorBody(
+        "JOB_ID_OR_APPLICATION_ID_REQUIRED",
+        "Provide jobId or applicationId",
+      ),
+      400,
+    );
   }
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
@@ -700,7 +714,7 @@ app.post("/api/apply/prepare", async (c) => {
     return c.json({ data: result });
   } catch (err) {
     if (err instanceof Error && err.message === "This posting has no URL to open") {
-      return c.json({ error: err.message }, 422);
+      return c.json(apiErrorBody("POSTING_HAS_NO_URL", err.message), 422);
     }
     throw err;
   }
@@ -712,7 +726,13 @@ app.get("/api/apply/review/:applicationId", async (c) => {
   const sql = getSql();
   const review = await getApplyReviewUseCase(sql, applicationId);
   if (!review) {
-    return c.json({ error: "No preparation found for this application" }, 404);
+    return c.json(
+      apiErrorBody(
+        "APPLY_REVIEW_NOT_FOUND",
+        "No preparation found for this application",
+      ),
+      404,
+    );
   }
   return c.json({ data: review });
 });
@@ -724,11 +744,17 @@ app.get("/api/apply/screenshot/:applicationId", async (c) => {
   const { getApplyPreparation } = await import("@jh/db");
   const preparation = await getApplyPreparation(sql, applicationId);
   if (!preparation?.screenshotPath) {
-    return c.json({ error: "No screenshot for this application" }, 404);
+    return c.json(
+      apiErrorBody("SCREENSHOT_NOT_FOUND", "No screenshot for this application"),
+      404,
+    );
   }
   const file = Bun.file(preparation.screenshotPath);
   if (!(await file.exists())) {
-    return c.json({ error: "The screenshot is gone from disk" }, 404);
+    return c.json(
+      apiErrorBody("SCREENSHOT_NOT_FOUND", "The screenshot is gone from disk"),
+      404,
+    );
   }
   return c.body(new Uint8Array(await file.arrayBuffer()), 200, {
     "Content-Type": "image/png",
@@ -741,7 +767,12 @@ app.get("/api/applications/job/:jobId", async (c) => {  const jobId = c.req.para
   const sql = getSql();
   try {
     const app = await getApplicationUseCase(sql, jobId);
-    if (!app) return c.json({ error: "Not found" }, 404);
+    if (!app) {
+      return c.json(
+        apiErrorBody("APPLICATION_NOT_FOUND", "Application not found"),
+        404,
+      );
+    }
     return c.json({ data: app });
   } finally {
   }
@@ -780,7 +811,10 @@ app.post("/api/applications/:id/outcome", async (c) => {
   const applicationId = z.string().uuid().parse(c.req.param("id"));
   const body = outcomeSchema.parse(await c.req.json());
   if (body.applicationId && body.applicationId !== applicationId) {
-    return c.json({ error: "applicationId mismatch" }, 400);
+    return c.json(
+      apiErrorBody("APPLICATION_ID_MISMATCH", "applicationId mismatch"),
+      400,
+    );
   }
   const sql = getSql();
   try {
@@ -829,7 +863,9 @@ app.get("/api/settings", async (c) => {
 // Update the settings of the current user.
 app.put("/api/settings", async (c) => {
   const body = await c.req.json().catch(() => null);
-  if (body === null) return c.json({ error: "Invalid JSON body" }, 400);
+  if (body === null) {
+    return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  }
   const patch = settingsSchema.parse(body);
 
   const sql = getSql();
@@ -858,7 +894,9 @@ app.get("/api/answers", async (c) => {
 // bad value is rejected instead of silently stored.
 app.put("/api/answers", async (c) => {
   const body = await c.req.json().catch(() => null);
-  if (body === null) return c.json({ error: "Invalid JSON body" }, 400);
+  if (body === null) {
+    return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  }
   const patch = parseAnswersPatch(body);
 
   const sql = getSql();
@@ -874,9 +912,11 @@ app.post("/api/session", async (c) => {
   const body = await c.req.json().catch(() => null);
   const token = body && typeof body.token === "string" ? body.token : "";
   const expected = apiToken();
-  if (!expected) return c.json({ error: "API is not configured" }, 503);
+  if (!expected) {
+    return c.json(apiErrorBody("API_NOT_CONFIGURED", "API is not configured"), 503);
+  }
   if (!token || !tokenMatches(expected, token)) {
-    return c.json({ error: "Invalid API token" }, 403);
+    return c.json(apiErrorBody("INVALID_API_TOKEN", "Invalid API token"), 403);
   }
 
   const sql = getSql();

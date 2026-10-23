@@ -254,17 +254,23 @@ disetujui tertulis oleh kedua pihak.
 
 ## 8. Yang belum dikerjakan (out of scope v1)
 
-- Anonimisasi / pseudonymisasi data.
-- Data residency per wilayah.
+Semua item di bawah **parked** dan dilacak di
+[`09-next-iteration.md`](09-next-iteration.md):
+
+- Anonimisasi / pseudonymisasi data — **JH-071**.
+- Data residency per wilayah — **JH-072**.
 - Workflow DSR (data subject request) otomatis dengan tiket, SLA, dan
-  verifikasi identitas.
-- Multi-tenancy yang sebenarnya: `application` masih punya `UNIQUE(job_id)`
-  dan tidak punya `user_id`, jadi dua user belum bisa melacak lowongan yang
-  sama. Atribusi user sekarang lewat `master_cv`. Lihat
+  verifikasi identitas — **JH-073**. v1 memakai jalur manual yang sudah
+  teruji: `GET /api/privacy/export` dan `DELETE /api/privacy/{data,account}`.
+- Multi-tenancy yang sebenarnya — **JH-062**: `application` masih punya
+  `UNIQUE(job_id)` dan tidak punya `user_id`, jadi dua user belum bisa
+  melacak lowongan yang sama. Atribusi user sekarang lewat `master_cv`. Lihat
   [`05-video-fidelity.md`](05-video-fidelity.md) §5.
 
 ## 9. Yang harus dibaca juga
 
 - [`02-tech-spec.md`](02-tech-spec.md) — endpoint dan struktur kode.
 - [`05-video-fidelity.md`](05-video-fidelity.md) — peta kesesuaian produk.
+- [`09-next-iteration.md`](09-next-iteration.md) — item privasi yang ditunda
+  (JH-062, JH-071..JH-073).
 - JH-043 di [`04-roadmap.md`](04-roadmap.md) — enkripsi at-rest dan opt-in LLM.

@@ -247,6 +247,14 @@ export async function bulkTailorJobsUseCase(
   };
 }
 
+/** Raised when a render asks for a cv_variant that does not exist. */
+export class CvVariantNotFoundError extends Error {
+  override name = "CvVariantNotFoundError";
+  constructor(readonly variantId: string) {
+    super(`cv_variant not found: ${variantId}`);
+  }
+}
+
 async function loadVariantCv(sql: Sql, variantId: string): Promise<MasterCv> {
   const rows = await sql`
     SELECT cv.id, cv.data
@@ -255,7 +263,7 @@ async function loadVariantCv(sql: Sql, variantId: string): Promise<MasterCv> {
     LIMIT 1
   `;
   const row = rows[0];
-  if (!row) throw new Error(`cv_variant not found: ${variantId}`);
+  if (!row) throw new CvVariantNotFoundError(variantId);
   return (await decodePiiPayload(row.data)) as MasterCv;
 }
 
