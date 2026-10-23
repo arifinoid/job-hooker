@@ -40,6 +40,18 @@ describe("session cookies", () => {
     expect(verifySessionCookie("no-signature", env)).toBeNull();
   });
 
+  it("rejects a cookie when no signing key is configured", () => {
+    const cookie = createSessionCookie("user-1", env);
+    expect(verifySessionCookie(cookie, {})).toBeNull();
+  });
+
+  it("falls back to API_TOKEN when SESSION_SECRET is empty", () => {
+    const cookie = createSessionCookie("user-1", { API_TOKEN: "test-token", SESSION_SECRET: "" });
+    expect(verifySessionCookie(cookie, { API_TOKEN: "test-token", SESSION_SECRET: "" })?.userId).toBe(
+      "user-1",
+    );
+  });
+
   it("builds an HttpOnly cookie header", () => {
     const header = sessionCookieHeader("user-1", env);
     expect(header).toContain(`${SESSION_COOKIE_NAME}=`);

@@ -58,6 +58,26 @@ export function tokenMatches(expected: string, supplied: string | null): boolean
   return timingSafeEqual(digest(expected), digest(supplied));
 }
 
+export function isLoopbackAddress(address: string | undefined): boolean {
+  const value = address?.trim().toLowerCase();
+  if (!value) return false;
+  if (value === "::1" || value === "0:0:0:0:0:0:0:1" || value === "::ffff:7f00:1") return true;
+  const ipv4 = value.startsWith("::ffff:") ? value.slice(7) : value;
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ipv4);
+}
+
+export function isPiiReadPath(path: string): boolean {
+  return (
+    /^\/api\/cv(?:\/|$)/.test(path) ||
+    /^\/api\/applications(?:\/|$)/.test(path) ||
+    /^\/api\/apply\/[^/]+/.test(path) ||
+    /^\/api\/variants\/[^/]+/.test(path) ||
+    path === "/api/answers" ||
+    path === "/api/settings" ||
+    path === "/api/privacy/export"
+  );
+}
+
 export function sanitizeUploadFilename(name: string): string {
   const base = name.split(/[\\/]/).pop()?.trim() || "cv";
   const cleaned = base

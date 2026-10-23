@@ -262,12 +262,12 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 | ~~Header komentar menyebut "LLM rerank", padahal nol LLM di package itu~~ — ✅ dibetulkan di JH-049 | `packages/matching/src/index.ts:2-3` |
 | ~~`INGEST_CRON` dobel~~ — ✅ dicek 2026-10-23: hanya satu (`.env.example:57`) | `.env.example` |
 | `cli enrich` & `cli list` tidak ada di README (JH-068) | `README.md` |
-| ~~Jumlah test di README usang~~ — ✅ dibetulkan 2026-10-23 (340 pass / 132 skip tanpa DB); perlu dijaga saat test bertambah (JH-068) | `README.md` |
+| ~~Jumlah test di README usang~~ — ✅ dibetulkan 2026-10-23 (349 pass / 132 skip tanpa DB); perlu dijaga saat test bertambah (JH-068) | `README.md` |
 | 4 method client mati: `jobsApi.render`, `applicationsApi.getByJob`, `applicationsApi.followup`, `applicationsApi.stats` | `apps/web/src/api/index.ts` |
 | **Nol test web** | `apps/web/**` |
 | TODO DOCX text extraction | `packages/renderer/src/renderer-docx.ts:257` |
 | `createFetcher` default profile `chrome116`, padahal probe bilang itu **403** (hanya `safari15_5` lolos, dipin di `packages/connectors/src/bayt.ts`) | `packages/fetcher/src/index.ts:152` |
-| `AUTH_DISABLED=1` + `API_TOKEN` kosong = posture default **unauthenticated**; semua GET (termasuk `/api/cv/current` yang berisi PII) tanpa auth | `.env.example:12,15`, `apps/api/src/presentation/routes.ts:220-221` |
+| ~~`AUTH_DISABLED=1` + `API_TOKEN` kosong = posture default **unauthenticated**; semua GET (termasuk `/api/cv/current` yang berisi PII) tanpa auth~~ — ✅ ditutup di **JH-066** (2026-10-23): PII GET butuh token/session, `AUTH_DISABLED=1` hanya untuk peer loopback | `.env.example:12-21`, `apps/api/src/presentation/security.ts`, `auth-get.test.ts` |
 | `FetchMode "browser"` belum diimplementasikan | `packages/fetcher/src/index.ts:158` |
 
 ---

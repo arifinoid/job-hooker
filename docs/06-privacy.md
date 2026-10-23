@@ -115,7 +115,7 @@ Catatan:
 | Opt-in LLM | `user_settings.llm_enabled` default **false**. Tanpa opt-in, jalur deterministik yang dipakai dan LLM tidak dipanggil |
 | Redaksi log | Log tailoring hanya menyebut `fallbackReason`; isi CV dan prompt tidak pernah dicetak |
 | Autofill semi-auto | Tidak ada auto-submit di mana pun; form berhenti di halaman review, screenshot lokal |
-| Autentikasi | Token API (Bearer / X-API-Token) atau session cookie HttpOnly untuk semua mutasi; endpoint hapus data termasuk mutasi |
+| Autentikasi | Token API (Bearer / X-API-Token) atau session cookie HttpOnly untuk semua mutasi **dan** PII read (CV, lamaran, jawaban, export). `AUTH_DISABLED=1` hanya membebaskan peer loopback; header proxy tidak dipercaya untuk menentukan lokal |
 | Rate limit | Batas permintaan per IP pada seluruh `/api/*` |
 
 ---

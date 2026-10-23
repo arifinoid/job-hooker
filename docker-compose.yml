@@ -68,8 +68,10 @@ services:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/jobhooker
       REDIS_URL: redis://redis:6379
       CURL_IMPERSONATE_DIR: /opt/curl-impersonate/bin
-      # Dev compose: mutation auth is disabled by default. For a deployment, set
-      # AUTH_DISABLED=0 and API_TOKEN in .env.
+      # Dev compose: mutation auth is disabled by default, and PII reads are
+      # open only to loopback peers. The web container is not loopback, so set
+      # API_TOKEN in .env to use the CV/application pages. For a deployment,
+      # set AUTH_DISABLED=0 and API_TOKEN.
       AUTH_DISABLED: ${AUTH_DISABLED:-1}
       API_TOKEN: ${API_TOKEN:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
