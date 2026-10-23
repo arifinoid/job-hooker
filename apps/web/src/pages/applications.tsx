@@ -7,10 +7,10 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { applicationsApi } from '@/api'
 import { cn } from '@/lib/utils'
-import { formatDistanceToNow } from 'date-fns'
 import { Loader2, FileText, Plus, Search, Filter, ChevronDown, ChevronUp } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { useI18n } from '@/i18n/provider'
 
 const statusColors: Record<string, string> = {
   found: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200',
@@ -24,7 +24,22 @@ const statusColors: Record<string, string> = {
   ghosted: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
 }
 
+const STATUS_VALUES = [
+  'found',
+  'shortlisted',
+  'tailored',
+  'applied',
+  'replied',
+  'interview',
+  'offer',
+  'rejected',
+  'ghosted',
+] as const
+
+const OUTCOME_KINDS = ['replied', 'interview', 'offer', 'rejected', 'ghosted'] as const
+
 export function Applications() {
+  const { t, formatDate, formatRelative } = useI18n()
   const queryClient = useQueryClient()
   const [statusFilter, setStatusFilter] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -45,10 +60,14 @@ export function Applications() {
     mutationFn: (jobId: string) => applicationsApi.create({ jobId, channel: 'url' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['applications'] })
-      toast({ title: 'Applied', description: 'Application created' })
+      toast({ title: t('applications.toast.applied'), description: t('applications.toast.appliedDesc') })
     },
     onError: (err) => {
-      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to apply', variant: 'destructive' })
+      toast({
+        title: t('common.error'),
+        description: err instanceof Error ? err.message : t('applications.toast.failedToApply'),
+        variant: 'destructive',
+      })
     },
   })
 
@@ -57,10 +76,14 @@ export function Applications() {
       applicationsApi.outcome(applicationId, { kind: kind as any }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['applications'] })
-      toast({ title: 'Updated', description: 'Outcome recorded' })
+      toast({ title: t('applications.toast.updated'), description: t('applications.toast.outcomeRecorded') })
     },
     onError: (err) => {
-      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to record outcome', variant: 'destructive' })
+      toast({
+        title: t('common.error'),
+        description: err instanceof Error ? err.message : t('applications.toast.failedToRecord'),
+        variant: 'destructive',
+      })
     },
   })
 
@@ -68,28 +91,15 @@ export function Applications() {
     setExpandedApps(prev => ({ ...prev, [id]: !prev[id] }))
   }
 
-  const statusOptions = [
-    { value: '', label: 'All Status' },
-    { value: 'found', label: 'Found' },
-    { value: 'shortlisted', label: 'Shortlisted' },
-    { value: 'tailored', label: 'Tailored' },
-    { value: 'applied', label: 'Applied' },
-    { value: 'replied', label: 'Replied' },
-    { value: 'interview', label: 'Interview' },
-    { value: 'offer', label: 'Offer' },
-    { value: 'rejected', label: 'Rejected' },
-    { value: 'ghosted', label: 'Ghosted' },
-  ]
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Applications</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{t('applications.title')}</h1>
       </div>
 
       <Card className="overflow-hidden" data-tour="applications">
         <CardHeader>
-          <CardTitle>Filter & Search</CardTitle>
+          <CardTitle>{t('applications.filterSearch')}</CardTitle>
         </CardHeader>
         <CardContent>
           {/* `gap-4` (not `space-y-4`): the space utility adds a top margin to
@@ -97,12 +107,12 @@ export function Applications() {
               16px below the input. */}
           <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-center">
             <div>
-              <label htmlFor="search" className="sr-only">Search applications</label>
+              <label htmlFor="search" className="sr-only">{t('applications.searchLabel')}</label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="search"
-                  placeholder="Search by job title or company..."
+                  placeholder={t('applications.searchPlaceholder')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-10"
@@ -112,18 +122,21 @@ export function Applications() {
             <div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Filter by status" />
+                  <SelectValue placeholder={t('applications.filterByStatus')} />
                 </SelectTrigger>
                 <SelectContent>
-                  {statusOptions.map(opt => (
-                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                  <SelectItem value="">{t('applications.status.all')}</SelectItem>
+                  {STATUS_VALUES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {t(`applications.status.${status}`)}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <Button type="button" onClick={() => refetch()} disabled={isLoading} className="w-full sm:w-auto">
               {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Filter className="mr-2 h-4 w-4" />}
-              Refresh
+              {t('common.refresh')}
             </Button>
           </form>
         </CardContent>
@@ -131,7 +144,9 @@ export function Applications() {
 
       {error && (
         <div className="rounded-md bg-destructive/10 p-4 text-destructive">
-          Error: {error instanceof Error ? error.message : 'Failed to load applications'}
+          {t('applications.error', {
+            message: error instanceof Error ? error.message : t('common.unknownError'),
+          })}
         </div>
       )}
 
@@ -149,13 +164,19 @@ export function Applications() {
                         <h3 className="text-lg font-semibold truncate">
                           {app.jobTitle || `${app.jobId.slice(0, 8)}...`}
                         </h3>
-                        <Badge className={cn(statusColor, 'capitalize')}>{app.status}</Badge>
+                        <Badge className={cn(statusColor, 'capitalize')}>
+                          {t(`applications.status.${app.status}`, app.status)}
+                        </Badge>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-muted-foreground">
                         {app.jobCompany && <span>{app.jobCompany}</span>}
-                        <span>CV Variant: {app.cvVariantId?.slice(0, 8) || '—'}</span>
-                        <span>Channel: {app.channel || '—'}</span>
-                        <span>Updated: {app.updatedAt ? formatDistanceToNow(new Date(app.updatedAt), { addSuffix: true }) : '—'}</span>
+                        <span>{t('applications.cvVariant', { id: app.cvVariantId?.slice(0, 8) || '—' })}</span>
+                        <span>{t('applications.channel', { channel: app.channel || '—' })}</span>
+                        <span>
+                          {t('applications.updated', {
+                            value: app.updatedAt ? formatRelative(app.updatedAt) : '—',
+                          })}
+                        </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -180,7 +201,7 @@ export function Applications() {
                         disabled={isLoading || createMutation.isPending}
                       >
                         {createMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-                        {app.jobUrl ? 'Open Job' : 'Apply'}
+                        {app.jobUrl ? t('applications.openJob') : t('applications.apply')}
                       </Button>
                     </div>
                   </div>
@@ -190,32 +211,32 @@ export function Applications() {
                     <div className="space-y-3 pt-4 border-t">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground">Application ID</label>
+                          <label className="text-sm font-medium text-muted-foreground">{t('applications.applicationId')}</label>
                           <p className="font-mono text-sm">{app.applicationId}</p>
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground">Job ID</label>
+                          <label className="text-sm font-medium text-muted-foreground">{t('applications.jobId')}</label>
                           <p className="font-mono text-sm">{app.jobId}</p>
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground">CV Variant ID</label>
+                          <label className="text-sm font-medium text-muted-foreground">{t('applications.cvVariantId')}</label>
                           <p className="font-mono text-sm">{app.cvVariantId || '—'}</p>
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground">Channel</label>
+                          <label className="text-sm font-medium text-muted-foreground">{t('applications.channelLabel')}</label>
                           <p>{app.channel || '—'}</p>
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground">Applied At</label>
-                          <p>{app.appliedAt ? new Date(app.appliedAt).toLocaleString() : 'Not applied'}</p>
+                          <label className="text-sm font-medium text-muted-foreground">{t('applications.appliedAt')}</label>
+                          <p>{app.appliedAt ? formatDate(app.appliedAt) : t('applications.notApplied')}</p>
                         </div>
                         <div>
-                          <label className="text-sm font-medium text-muted-foreground">Updated At</label>
-                          <p>{new Date(app.updatedAt).toLocaleString()}</p>
+                          <label className="text-sm font-medium text-muted-foreground">{t('applications.updatedAt')}</label>
+                          <p>{formatDate(app.updatedAt)}</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {['replied', 'interview', 'offer', 'rejected', 'ghosted'].map(kind => (
+                        {OUTCOME_KINDS.map(kind => (
                           <Button
                             key={kind}
                             variant="outline"
@@ -223,7 +244,7 @@ export function Applications() {
                             onClick={() => outcomeMutation.mutate({ applicationId: app.applicationId, kind })}
                             disabled={outcomeMutation.isPending}
                           >
-                            Mark {kind.charAt(0).toUpperCase() + kind.slice(1)}
+                            {t('applications.mark', { status: t(`applications.status.${kind}`) })}
                           </Button>
                         ))}
                       </div>
@@ -239,8 +260,8 @@ export function Applications() {
       {!data && !isLoading && (
         <div className="text-center py-12">
           <FileText className="mx-auto h-12 w-12 text-muted-foreground/50" />
-          <h3 className="mt-4 text-lg font-medium">No applications yet</h3>
-          <p className="mt-2 text-muted-foreground">Search jobs and start applying</p>
+          <h3 className="mt-4 text-lg font-medium">{t('applications.emptyTitle')}</h3>
+          <p className="mt-2 text-muted-foreground">{t('applications.emptyBody')}</p>
         </div>
       )}
 

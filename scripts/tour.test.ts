@@ -28,6 +28,7 @@ import {
   writeTourStatus,
   type TourStorage,
 } from "../apps/web/src/components/tour/tour-steps.ts";
+import { EN, translate } from "../apps/web/src/i18n/catalog.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const WEB_SRC = join(ROOT, "apps", "web", "src");
@@ -87,8 +88,12 @@ describe("tour steps", () => {
     const ids = TOUR_STEPS.map((step) => step.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const step of TOUR_STEPS) {
-      expect(step.title.length).toBeGreaterThan(0);
-      expect(step.body.length).toBeGreaterThan(20);
+      // The text of a step lives in the catalog: the step list stays a plain
+      // module, and the overlay resolves the key with the active locale.
+      expect(EN[step.titleKey], `no text for ${step.titleKey}`).toBeDefined();
+      expect(EN[step.bodyKey], `no text for ${step.bodyKey}`).toBeDefined();
+      expect(translate("en", step.titleKey).length).toBeGreaterThan(0);
+      expect(translate("en", step.bodyKey).length).toBeGreaterThan(20);
       expect(step.route.startsWith("/")).toBe(true);
       expect(step.target.length).toBeGreaterThan(0);
     }
@@ -211,7 +216,7 @@ describe("tour wiring", () => {
   it("can be replayed from the settings page", () => {
     const settings = readFileSync(join(WEB_SRC, "pages", "settings.tsx"), "utf8");
     expect(settings).toContain("useTour");
-    expect(settings).toContain("Start the tour");
+    expect(settings).toContain("settings.quick.startTour");
   });
 
   it("never blocks the page while it is open", () => {

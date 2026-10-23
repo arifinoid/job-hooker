@@ -8,10 +8,11 @@ import { Badge } from '@/components/ui/badge'
 import { cvApi } from '@/api'
 import { AlertCircle, FileText, History, Loader2, Save, Upload } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
-import { formatDistanceToNow } from 'date-fns'
+import { useI18n } from '@/i18n/provider'
 
 export function CvManager() {
   const queryClient = useQueryClient()
+  const { t, formatRelative } = useI18n()
   const [cvFile, setCvFile] = useState<File | null>(null)
   const [cvEdit, setCvEdit] = useState({ name: '', email: '', summary: '', skills: '' })
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -46,8 +47,12 @@ export function CvManager() {
     mutationFn: cvApi.upload,
     onSuccess: (result) => {
       toast({
-        title: 'Master CV saved',
-        description: `v${result.data.version} · ${result.data.experience} experience · ${result.data.facts} facts`,
+        title: t('cv.toast.saved'),
+        description: t('cv.toast.savedDesc', {
+          version: result.data.version,
+          experience: result.data.experience,
+          facts: result.data.facts,
+        }),
       })
       setCvFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -56,8 +61,8 @@ export function CvManager() {
     },
     onError: (err) => {
       toast({
-        title: 'Failed to parse CV',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('cv.toast.parseFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -75,15 +80,15 @@ export function CvManager() {
       }),
     onSuccess: (result) => {
       toast({
-        title: `Master CV v${result.data.version} saved`,
-        description: `${result.data.facts} facts recalculated. Previous versions remain available.`,
+        title: t('cv.toast.versionSaved', { version: result.data.version }),
+        description: t('cv.toast.versionSavedDesc', { facts: result.data.facts }),
       })
       queryClient.invalidateQueries({ queryKey: ['cv'] })
     },
     onError: (err) => {
       toast({
-        title: 'Failed to save CV',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('cv.toast.saveFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -93,15 +98,15 @@ export function CvManager() {
     mutationFn: (id: string) => cvApi.activate(id),
     onSuccess: (result) => {
       toast({
-        title: `Master CV v${result.data.version} activated`,
-        description: 'The previous version was made current without creating a new version.',
+        title: t('cv.toast.activated', { version: result.data.version }),
+        description: t('cv.toast.activatedDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['cv'] })
     },
     onError: (err) => {
       toast({
-        title: 'Failed to activate version',
-        description: err instanceof Error ? err.message : 'Unknown error',
+        title: t('cv.toast.activateFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
     },
@@ -117,8 +122,8 @@ export function CvManager() {
             <FileText className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
           </div>
           <div>
-            <CardTitle>Master CV</CardTitle>
-            <CardDescription>Upload, edit, and manage CV versions for tailoring</CardDescription>
+            <CardTitle>{t('cv.title')}</CardTitle>
+            <CardDescription>{t('cv.managerDescription')}</CardDescription>
           </div>
         </div>
       </CardHeader>
@@ -128,25 +133,25 @@ export function CvManager() {
         ) : cvData?.data ? (
           <div className="grid gap-3 sm:grid-cols-4">
             <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Version</div>
+              <div className="text-xs text-muted-foreground">{t('cv.version')}</div>
               <div className="font-semibold">v{cvData.data.version}</div>
             </div>
             <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Name</div>
+              <div className="text-xs text-muted-foreground">{t('cv.name')}</div>
               <div className="truncate font-semibold">{cvData.data.name || '—'}</div>
             </div>
             <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Experience</div>
+              <div className="text-xs text-muted-foreground">{t('cv.experience')}</div>
               <div className="font-semibold">{cvData.data.experience}</div>
             </div>
             <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Atomic facts</div>
+              <div className="text-xs text-muted-foreground">{t('cv.atomicFacts')}</div>
               <div className="font-semibold">{cvData.data.facts}</div>
             </div>
           </div>
         ) : (
           <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            No master CV yet. Upload one before running Tailor CV.
+            {t('cv.empty')}
           </div>
         )}
 
@@ -154,7 +159,7 @@ export function CvManager() {
           <div className="rounded-lg border border-yellow-300 bg-yellow-50 p-3 text-sm dark:border-yellow-900 dark:bg-yellow-950/30">
             <div className="flex items-center gap-2 font-medium text-yellow-800 dark:text-yellow-300">
               <AlertCircle className="h-4 w-4" />
-              Parser warnings
+              {t('cv.parserWarnings')}
             </div>
             <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-yellow-800 dark:text-yellow-300">
               {uploadWarnings.map((warning, index) => (
@@ -168,15 +173,15 @@ export function CvManager() {
           <div className="space-y-3 rounded-lg border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-medium">Edit master CV</div>
+                <div className="text-sm font-medium">{t('cv.editTitle')}</div>
                 <div className="text-xs text-muted-foreground">
-                  Each save creates a new version; atomic facts are recalculated.
+                  {t('cv.editHint')}
                 </div>
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="cv-name">Name</Label>
+                <Label htmlFor="cv-name">{t('cv.name')}</Label>
                 <Input
                   id="cv-name"
                   value={cvEdit.name}
@@ -184,7 +189,7 @@ export function CvManager() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cv-email">Email</Label>
+                <Label htmlFor="cv-email">{t('cv.email')}</Label>
                 <Input
                   id="cv-email"
                   type="email"
@@ -193,7 +198,7 @@ export function CvManager() {
                 />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="cv-summary">Summary</Label>
+                <Label htmlFor="cv-summary">{t('cv.summary')}</Label>
                 <Input
                   id="cv-summary"
                   value={cvEdit.summary}
@@ -201,7 +206,7 @@ export function CvManager() {
                 />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="cv-skills">Skills (comma-separated)</Label>
+                <Label htmlFor="cv-skills">{t('cv.skills')}</Label>
                 <Input
                   id="cv-skills"
                   value={cvEdit.skills}
@@ -219,7 +224,7 @@ export function CvManager() {
               ) : (
                 <Save className="mr-2 h-4 w-4" />
               )}
-              Save as new version
+              {t('cv.saveNewVersion')}
             </Button>
           </div>
         )}
@@ -228,7 +233,7 @@ export function CvManager() {
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-sm font-medium">
               <History className="h-4 w-4" />
-              Version history
+              {t('cv.versionHistory')}
             </div>
             {cvVersions.data.map((version) => (
               <div
@@ -238,14 +243,14 @@ export function CvManager() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">v{version.version}</span>
-                    {version.isCurrent && <Badge variant="secondary">current</Badge>}
+                    {version.isCurrent && <Badge variant="secondary">{t('cv.current')}</Badge>}
                     <span className="text-xs text-muted-foreground">
                       {version.sourceKind}/{version.sourcePath ?? '-'}
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {formatDistanceToNow(new Date(version.createdAt), { addSuffix: true })} ·{' '}
-                    {version.facts} facts
+                    {formatRelative(version.createdAt)} ·{' '}
+                    {t('cv.factsCount', { count: version.facts })}
                   </div>
                 </div>
                 {!version.isCurrent && (
@@ -255,7 +260,7 @@ export function CvManager() {
                     onClick={() => cvActivateMutation.mutate(version.id)}
                     disabled={cvActivateMutation.isPending}
                   >
-                    Make current
+                    {t('cv.makeCurrent')}
                   </Button>
                 )}
               </div>
@@ -279,11 +284,11 @@ export function CvManager() {
             ) : (
               <Upload className="mr-2 h-4 w-4" />
             )}
-            Upload & Parse
+            {t('cv.uploadParse')}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Format: PDF/DOCX/JSON/TXT, max 10 MB. A new upload creates a new master CV version.
+          {t('cv.formatHint')}
         </p>
       </CardContent>
     </Card>

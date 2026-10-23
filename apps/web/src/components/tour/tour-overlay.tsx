@@ -23,6 +23,7 @@ import {
   type TourBox,
   type TourStep,
 } from '@/components/tour/tour-steps'
+import { useI18n } from '@/i18n/provider'
 
 interface TourOverlayProps {
   step: TourStep
@@ -45,6 +46,7 @@ export function TourOverlay({ step, index, total, target, onNext, onBack, onSkip
   const cardRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<TourBox | null>(null)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
+  const { t } = useI18n()
 
   // Follow the target: the page scrolls, the window resizes, and the layout
   // shifts while the tour is open.
@@ -95,6 +97,8 @@ export function TourOverlay({ step, index, total, target, onNext, onBack, onSkip
   const placement = tourPlacement(box, viewport.width, viewport.height)
   const style = tourTooltipStyle(placement, box, viewport.width, viewport.height)
   const isLast = index >= total - 1
+  const title = t(step.titleKey)
+  const body = t(step.bodyKey)
 
   return (
     <>
@@ -117,7 +121,7 @@ export function TourOverlay({ step, index, total, target, onNext, onBack, onSkip
       <div
         ref={cardRef}
         role="dialog"
-        aria-label="Onboarding tour"
+        aria-label={t('tour.aria')}
         aria-describedby="tour-step-body"
         tabIndex={-1}
         onKeyDown={handleKey}
@@ -132,36 +136,36 @@ export function TourOverlay({ step, index, total, target, onNext, onBack, onSkip
       >
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-muted-foreground">
-            Step {index + 1} of {total}
+            {t('tour.step', { current: index + 1, total })}
           </span>
           <button
             type="button"
             onClick={onSkip}
             className="text-xs text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Skip tour
+            {t('tour.skip')}
           </button>
         </div>
-        <h2 className="text-base font-semibold">{step.title}</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         <p id="tour-step-body" className="mt-1 text-sm text-muted-foreground">
-          {step.body}
+          {body}
         </p>
         <div className="mt-3 flex items-center justify-between gap-2">
           {index > 0 ? (
             <Button variant="ghost" size="sm" onClick={onBack}>
               <ChevronLeft className="mr-1 h-4 w-4" />
-              Back
+              {t('tour.back')}
             </Button>
           ) : (
             <span />
           )}
           <Button size="sm" onClick={onNext}>
-            {isLast ? 'Finish' : 'Next'}
+            {isLast ? t('tour.finish') : t('tour.next')}
             {!isLast && <ChevronRight className="ml-1 h-4 w-4" />}
           </Button>
         </div>
         <p className="sr-only" aria-live="polite">
-          Step {index + 1} of {total}: {step.title}
+          {t('tour.announce', { current: index + 1, total, title })}
         </p>
       </div>
     </>

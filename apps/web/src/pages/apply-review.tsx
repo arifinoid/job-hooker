@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { applyApi } from '@/api'
 import { ExternalLink, Loader2, ShieldCheck } from 'lucide-react'
 import type { PrepareApplicationResponse } from '@/types/api'
+import { useI18n } from '@/i18n/provider'
 
 /**
  * The review page of one prepared application.
@@ -16,6 +17,7 @@ import type { PrepareApplicationResponse } from '@/types/api'
  */
 export function ApplyReview() {
   const { applicationId = '' } = useParams()
+  const { t, formatDate } = useI18n()
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['apply', 'review', applicationId],
@@ -27,7 +29,7 @@ export function ApplyReview() {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
-        Loading the review…
+        {t('applyReview.loading')}
       </div>
     )
   }
@@ -36,11 +38,11 @@ export function ApplyReview() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>No review</CardTitle>
+          <CardTitle>{t('applyReview.noReview')}</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            This application was not prepared. Run the autofill first, or apply by hand.
+            {t('applyReview.noReviewBody')}
           </p>
         </CardContent>
       </Card>
@@ -60,7 +62,7 @@ export function ApplyReview() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5" />
-            Review before you submit
+            {t('applyReview.title')}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -69,26 +71,26 @@ export function ApplyReview() {
               {review.status}
             </Badge>
             <span className="text-sm text-muted-foreground">
-              Prepared {new Date(review.preparedAt).toLocaleString()}
+              {t('applyReview.prepared', { value: formatDate(review.preparedAt) })}
             </span>
           </div>
 
           <p className="text-sm">
-            {report.summary ?? 'The form was prepared.'} Nothing was submitted: the submit
-            button was never clicked.
+            {t('applyReview.summary', {
+              summary: report.summary ?? t('applyReview.summaryFallback'),
+            })}
           </p>
 
           <div className="flex flex-wrap gap-2">
             <Button asChild>
               <a href={review.formUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="mr-2 h-4 w-4" />
-                Open the application form
+                {t('applyReview.openForm')}
               </a>
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Open the form, check the answers, and press submit yourself. The values below are
-            what the autofill wrote into the form.
+            {t('applyReview.hint')}
           </p>
         </CardContent>
       </Card>
@@ -96,7 +98,7 @@ export function ApplyReview() {
       {report.reason && (
         <Card>
           <CardHeader>
-            <CardTitle>Why the form was not filled</CardTitle>
+            <CardTitle>{t('applyReview.notFilled')}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">{report.reason}</p>
@@ -107,7 +109,7 @@ export function ApplyReview() {
       {filled.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Filled ({filled.length})</CardTitle>
+            <CardTitle>{t('applyReview.filled', { count: filled.length })}</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-1 text-sm">
@@ -122,11 +124,11 @@ export function ApplyReview() {
       {skipped.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Left empty ({skipped.length})</CardTitle>
+            <CardTitle>{t('applyReview.leftEmpty', { count: skipped.length })}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="mb-2 text-sm text-muted-foreground">
-              These fields had no answer. Fill them in yourself if the form asks for them.
+              {t('applyReview.leftEmptyHint')}
             </p>
             <ul className="space-y-1 text-sm">
               {skipped.map((text) => (
@@ -140,11 +142,11 @@ export function ApplyReview() {
       {unknown.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Unknown fields ({unknown.length})</CardTitle>
+            <CardTitle>{t('applyReview.unknown', { count: unknown.length })}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="mb-2 text-sm text-muted-foreground">
-              The autofill could not map these fields, so it left them alone.
+              {t('applyReview.unknownHint')}
             </p>
             <ul className="space-y-1 text-sm">
               {unknown.map((text) => (
@@ -158,11 +160,11 @@ export function ApplyReview() {
       {submitControls.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Submit controls ({submitControls.length})</CardTitle>
+            <CardTitle>{t('applyReview.submitControls', { count: submitControls.length })}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="mb-2 text-sm text-muted-foreground">
-              These controls were deliberately left alone. Pressing them is your job.
+              {t('applyReview.submitControlsHint')}
             </p>
             <ul className="space-y-1 text-sm">
               {submitControls.map((text) => (
@@ -176,12 +178,12 @@ export function ApplyReview() {
       {review.hasScreenshot && (
         <Card>
           <CardHeader>
-            <CardTitle>Review screenshot</CardTitle>
+            <CardTitle>{t('applyReview.screenshot')}</CardTitle>
           </CardHeader>
           <CardContent>
             <img
               src={applyApi.screenshotUrl(review.applicationId)}
-              alt="The application form as the autofill left it"
+              alt={t('applyReview.screenshotAlt')}
               className="w-full rounded-md border"
             />
           </CardContent>
