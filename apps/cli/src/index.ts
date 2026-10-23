@@ -33,6 +33,7 @@ import {
   saveUserSettings,
   ensureDefaultUser,
   findJobForTailoring,
+  findUserByEmail,
   getRolePlaybook,
   listMasterCvVersions,
   listRolePlaybooks,
@@ -60,6 +61,7 @@ import type { Connector } from "@jh/connectors";
 import { connectDb, countJobs, countSources, migrate, sourceHealth } from "@jh/db";
 import type { Sql } from "@jh/db";
 import { runIngest } from "@jh/pipeline";
+import { formatMvpScorecard, loadMvpScorecard } from "./mvp.ts";
 
 /** JSONB params must go through `sql.json()` so they are not stored as a string. */
 type JsonValue = Parameters<Sql["json"]>[0];
@@ -185,6 +187,12 @@ const USAGE = `Job Hooker CLI
   outcome <job> <kind>        Record an outcome: applied|replied|interview|offer|rejected|ghosted
   sources                     Health of all connectors
   stats                       Summary of the database contents
+  mvp                         Read-only MVP scorecard (G1–G7)
+        --since=<YYYY-MM-DD>    Window start (default: the last 30 days)
+        --pilot=<file>          Pilot CSV with minutes_total and outcome columns
+        --json                  Print the scorecard as stable JSON
+        --eval=<file>           Path to eval artifact (default: var/eval/latest.json)
+
   pii                        Show the PII encryption status
         --init-key              Create the key file (var/pii-key) and print where it is
         --encrypt               Encrypt the rows that are still plaintext
@@ -1237,6 +1245,22 @@ async function cmdStats(): Promise<void> {
   });
 }
 
+async function cmdMvp(flags: Flags): Promise<void> {
+  const since = typeof flags.since === "string" ? flags.since : undefined;
+  const pilotPath = typeof flags.pilot === "string" ? flags.pilot : undefined;
+  const evalPath = typeof flags.eval === "string" ? flags.eval : undefined;
+
+  await withDb(async (sql) => {
+    const userId = (await findUserByEmail(sql)) ?? undefined;
+    const card = await loadMvpScorecard(sql, { userId, since, pilotPath, evalPath });
+    if (flags.json === true) {
+      console.log(JSON.stringify(card, null, 2));
+      return;
+    }
+    console.log(formatMvpScorecard(card));
+  });
+}
+
 async function cmdPii(flags: Flags): Promise<void> {
   const encrypt = flags.encrypt === true;
   const initKey = flags["init-key"] === true;
@@ -1780,6 +1804,7 @@ try {
     case "list": await cmdList(flags); break;
     case "sources": await cmdSources(positional); break;
     case "stats": await cmdStats(); break;
+    case "mvp": await cmdMvp(flags); break;
     case "answers": await cmdAnswers(flags); break;
     case "autofill": await cmdAutofill(flags, positional); break;
     case "llm": await cmdLlm(flags); break;
