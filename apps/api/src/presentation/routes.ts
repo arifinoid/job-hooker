@@ -2,6 +2,8 @@
  * Presentation layer — HTTP routes with Zod validation.
  */
 import { Hono } from "hono";
+import type { Context } from "hono";
+import { getConnInfo } from "hono/bun";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import client, { Registry, collectDefaultMetrics, Counter, Gauge, Histogram } from "prom-client";
@@ -53,6 +55,8 @@ import {
 import {
   createRateLimiter,
   extractApiToken,
+  isLoopbackAddress,
+  isPiiReadPath,
   parseCorsOrigins,
   positiveInt,
   rateLimitKey,
@@ -267,17 +271,32 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
+function isLocalRequest(c: Context): boolean {
+  try {
+    return isLoopbackAddress(getConnInfo(c).remote.address);
+  } catch {
+    return true;
+  }
+}
+
 app.use("/api/*", async (c, next) => {
-  if (!mutationMethods.has(c.req.method) || authDisabled()) return next();
+  const mutation = mutationMethods.has(c.req.method);
+  const piiRead = c.req.method === "GET" && isPiiReadPath(c.req.path);
+  if (!mutation && !piiRead) return next();
   // The session endpoints perform the authentication themselves.
   if (c.req.path === "/api/session") return next();
+
+  if (mutation && authDisabled()) return next();
+  if (piiRead && authDisabled() && isLocalRequest(c)) return next();
 
   const expectedToken = apiToken();
   if (!expectedToken) {
     return c.json(
       apiErrorBody(
         "API_NOT_CONFIGURED",
-        "API is not configured. Set API_TOKEN, or AUTH_DISABLED=1 for local dev.",
+        piiRead
+          ? "PII reads require API_TOKEN outside localhost. Set API_TOKEN, or call from localhost for local dev."
+          : "API is not configured. Set API_TOKEN, or AUTH_DISABLED=1 for local dev.",
       ),
       503,
     );

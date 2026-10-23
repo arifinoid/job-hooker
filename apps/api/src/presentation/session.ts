@@ -29,7 +29,7 @@ function fromBase64url(input: string): string {
 }
 
 function signingKey(env: Record<string, string | undefined> = process.env): string {
-  return env.SESSION_SECRET ?? env.API_TOKEN ?? "";
+  return env.SESSION_SECRET?.trim() || env.API_TOKEN?.trim() || "";
 }
 
 function sign(payload: string, env: Record<string, string | undefined> = process.env): string {
@@ -58,6 +58,7 @@ export function verifySessionCookie(
   env: Record<string, string | undefined> = process.env
 ): SessionPayload | null {
   if (!value) return null;
+  if (!signingKey(env)) return null;
   const separator = value.lastIndexOf(".");
   if (separator <= 0) return null;
 

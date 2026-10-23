@@ -51,7 +51,9 @@ cd job-hooker
 
 # 1. File environment. Salin lalu isi seperlunya.
 cp .env.example .env
-#    Minimal untuk lokal: POSTGRES_PASSWORD, AUTH_DISABLED=1
+#    Minimal untuk lokal: POSTGRES_PASSWORD, AUTH_DISABLED=1, API_TOKEN.
+#    API_TOKEN wajib untuk halaman PII di web Docker (peer-nya bukan localhost):
+#    openssl rand -hex 32
 
 # 2. Build + start. Migrasi jalan otomatis sebelum api/worker start.
 docker compose up -d --build
@@ -169,7 +171,7 @@ Ada dua rahasia yang dipakai:
 
 | Env | Dipakai untuk |
 |---|---|
-| `API_TOKEN` | Header `Authorization: Bearer` / `X-API-Token` untuk semua request mutasi |
+| `API_TOKEN` | Header `Authorization: Bearer` / `X-API-Token` untuk mutasi dan PII read dari non-localhost; juga ditukar jadi session cookie web |
 | `SESSION_SECRET` | Menandatangani cookie session web UI. Kalau kosong, `API_TOKEN` yang dipakai |
 
 Cara rotasi:
@@ -319,6 +321,7 @@ environment ini. Kalau mau deploy lewat Coolify:
 |---|---|---|
 | `the database holds N jobs` saat restore | Restore mengganti isi database | Jalankan ulang dengan `--force` |
 | `the dump does not match its checksum` | Backup korup / tidak lengkap | Ambil backup lain |
+| `PII reads require API_TOKEN outside localhost` (503) | `AUTH_DISABLED=1` tapi request datang dari peer non-loopback (mis. web Docker), dan `API_TOKEN` kosong | Set `API_TOKEN` lalu login di Settings → API Session. `AUTH_DISABLED=1` hanya membebaskan peer loopback |
 | `API is not configured` (503) | `API_TOKEN` kosong dan `AUTH_DISABLED` bukan 1 | Set `API_TOKEN` atau `AUTH_DISABLED=1` (lokal saja) |
 | `403 Invalid API token` | Token di client berbeda dengan `API_TOKEN` | Update token di client |
 | `Cannot find package '@jh/...'` | `bun install` belum jalan / path alias kurang | `bun install` di root |

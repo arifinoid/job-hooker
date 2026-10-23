@@ -21,8 +21,9 @@ cd job-hooker
 # starts.
 mkdir -p var/artifacts
 
-# Set Postgres password
+# Set the Postgres password and the API token
 export POSTGRES_PASSWORD=your_secure_password
+export API_TOKEN=$(openssl rand -hex 32)
 
 # Start all services
 docker compose up -d --build
@@ -34,6 +35,12 @@ docker compose ps
 # Run ingest to populate jobs
 docker compose exec api bun run cli ingest --limit 100
 ```
+
+The Docker web UI reaches the API from the container network, so it is not a
+localhost peer. For the PII pages (CV, applications, answers, export), open
+http://localhost:5173 → **Settings → API Session** and paste the `API_TOKEN`
+from your shell. `AUTH_DISABLED=1` still keeps writes open, but it no longer
+opens PII reads to non-localhost peers.
 
 Encrypting the CV data is opt-in and needs a key file on the host, because
 the API and the worker read it from `./var`:
@@ -105,11 +112,14 @@ CURL_IMPERSONATE_DIR=/path/to/curl-impersonate/bin
 CHROME_PATH=
 
 # API security
-# Token required for all POST/PUT/PATCH/DELETE /api/* (Bearer or X-API-Token)
+# Token required for mutations and for PII reads outside localhost.
+# Send it as "Authorization: Bearer <token>" or the "X-API-Token" header.
 API_TOKEN=
 # Signs the session cookie of the web UI. Empty = API_TOKEN is used.
 SESSION_SECRET=
-# Local dev only: 1 = mutation auth disabled. Public deploy: 0 + API_TOKEN.
+# Local dev only: 1 = mutations without a token + PII reads from localhost.
+# A remote peer (including the Docker web container) still needs API_TOKEN or
+# a session. Public deploy: 0 + API_TOKEN.
 AUTH_DISABLED=1
 # Allowed cross-origin origins, comma separated. Empty = same-origin only.
 CORS_ORIGINS=http://localhost:5173
@@ -426,8 +436,9 @@ The same thing is available over HTTP and in the web UI:
 | Delete the data | `DELETE /api/privacy/data` | "Delete my data" |
 | Delete the account | `DELETE /api/privacy/account` | "Delete my account" |
 
-The two `DELETE` endpoints are mutations, so they need an API token
-(`Authorization: Bearer <API_TOKEN>`) or a session cookie.
+The export is a PII read, and the two `DELETE` endpoints are mutations: all
+three need an API token (`Authorization: Bearer <API_TOKEN>`) or a session
+cookie when the request does not come from localhost.
 
 The export contains the CV in readable form (it is decrypted on the way out);
 the `alert_webhook` is the one thing that is never exported, because it is a
@@ -478,8 +489,10 @@ curl -X POST localhost:3000/api/apply/prepare \
   -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
   -d '{"applicationId":"<uuid>"}'
 
-curl localhost:3000/api/apply/review/<application_id>       # the report
-curl localhost:3000/api/apply/screenshot/<application_id>   # the PNG
+curl localhost:3000/api/apply/review/<application_id> \
+  -H "Authorization: Bearer $API_TOKEN"                    # the report
+curl localhost:3000/api/apply/screenshot/<application_id> \
+  -H "Authorization: Bearer $API_TOKEN"                    # the PNG
 ```
 
 In the web UI the "Apply" button opens the review page
@@ -515,7 +528,7 @@ bun run cli playbook backend    # Show keywords, weights, and the source label
 ### Settings
 ```bash
 # The web UI stores its preferences in the database (Settings → Preferences).
-# API: GET /api/settings (safe, no secrets) and PUT /api/settings (validated).
+# API: GET /api/settings and PUT /api/settings (validated).
 # The alert webhook is write-only: the API never returns the URL.
 # The LLM API key stays in the environment and is never sent to the browser.
 
@@ -523,7 +536,7 @@ bun run cli playbook backend    # Show keywords, weights, and the source label
 curl -X POST http://localhost:3000/api/session \
   -H "Content-Type: application/json" \
   -d '{"token":"<API_TOKEN>"}'
-# The cookie is then accepted on every mutating request.
+# The cookie is then accepted on mutating requests and PII reads.
 ```
 
 ### Browser Smoke Test
@@ -667,8 +680,17 @@ runbook (deploy, migrations, health, token rotation, rollback) is in
 ## API security
 
 Every mutating request (`POST`/`PUT`/`PATCH`/`DELETE`) on `/api/*` must carry a
-token. For local dev, set `AUTH_DISABLED=1` (the `docker-compose.yml` default).
-For a deployment, set `AUTH_DISABLED=0` and provide `API_TOKEN`:
+token. So must every PII read: the CV endpoints, `/api/variants/*`,
+`/api/applications*`, `/api/apply/review|screenshot/*`, `/api/answers`,
+`/api/settings`, and `/api/privacy/export`. Public reads stay open: health,
+job search/shortlist, matching insights, policy, source health, stats, and
+metrics.
+
+For local dev, `AUTH_DISABLED=1` (the `docker-compose.yml` default) removes the
+token requirement for mutations and for PII reads that come from a loopback
+peer. A remote peer still needs `API_TOKEN` or a session cookie, so the Docker
+web UI needs the token once (Settings → API Session). For a deployment, set
+`AUTH_DISABLED=0` and provide `API_TOKEN`:
 
 ```bash
 curl -X POST http://localhost:3000/api/tailor \
@@ -751,8 +773,8 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current (2026-10-23): **340 pass / 132 skip** without a database; the CI unit
-step runs **333 pass / 79 skip**. With the DB integration suite, use the
+Current (2026-10-23): **349 pass / 132 skip** without a database; the CI unit
+step runs **342 pass / 79 skip**. With the DB integration suite, use the
 command above — it includes the route tests that need Postgres.
 
 ---
@@ -762,8 +784,8 @@ command above — it includes the route tests that need Postgres.
 Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`](docs/04-roadmap.md).
 Sisa pekerjaan untuk iterasi berikutnya (JH-056+), termasuk item yang sengaja
 ditunda: [`docs/09-next-iteration.md`](docs/09-next-iteration.md). Mulai dari
-**P0 MVP sprint** di sana: JH-066 (auth GET PII), JH-074 (`cli mvp` scorecard),
-dan JH-075 (pilot kit 50 lamaran).
+**P0 MVP sprint** di sana: ~~JH-066 (auth GET PII)~~ ✅, JH-074 (`cli mvp`
+scorecard), dan JH-075 (pilot kit 50 lamaran).
 
 Peta kesesuaian produk terhadap ide asli (YouTube Short referensi) plus checklist
 verifikasi akhir: [`docs/05-video-fidelity.md`](docs/05-video-fidelity.md).

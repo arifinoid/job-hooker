@@ -72,7 +72,7 @@ dbDescribe("CV API routes", () => {
     expect(upload.data.version).toBeGreaterThan(0);
     expect(upload.data.warnings).toEqual([]);
 
-    const summaryRes = await app.request("/api/cv");
+    const summaryRes = await app.request("/api/cv", { headers: auth });
     expect(summaryRes.status).toBe(200);
     const summary = (await summaryRes.json()) as {
       data: { version: number; name: string; facts: number };
@@ -80,7 +80,7 @@ dbDescribe("CV API routes", () => {
     expect(summary.data).toMatchObject({ version: upload.data.version, name: "Route Test" });
     expect(summary.data.facts).toBeGreaterThan(0);
 
-    const detailRes = await app.request("/api/cv/current");
+    const detailRes = await app.request("/api/cv/current", { headers: auth });
     expect(detailRes.status).toBe(200);
     const detail = (await detailRes.json()) as {
       data: { data: { contact: { name: string }; skills: string[] } };
@@ -103,7 +103,7 @@ dbDescribe("CV API routes", () => {
     expect(edited.data.version).toBe(upload.data.version + 1);
     expect(edited.data.data.contact.name).toBe("Route Test Edited");
 
-    const versionsRes = await app.request("/api/cv/versions");
+    const versionsRes = await app.request("/api/cv/versions", { headers: auth });
     expect(versionsRes.status).toBe(200);
     const versions = (await versionsRes.json()) as {
       data: { id: string; version: number; isCurrent: boolean; facts: number }[];
@@ -118,7 +118,7 @@ dbDescribe("CV API routes", () => {
       headers: auth,
     });
     expect(activateRes.status).toBe(200);
-    const afterActivate = (await (await app.request("/api/cv/versions")).json()) as {
+    const afterActivate = (await (await app.request("/api/cv/versions", { headers: auth })).json()) as {
       data: { id: string; isCurrent: boolean }[];
     };
     expect(afterActivate.data.filter((version) => version.isCurrent)).toHaveLength(1);

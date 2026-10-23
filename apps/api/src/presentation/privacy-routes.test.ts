@@ -57,7 +57,7 @@ dbDescribe("Privacy API routes", () => {
   });
 
   it("exports the data of the current user", async () => {
-    const res = await app.request("/api/privacy/export");
+    const res = await app.request("/api/privacy/export", { headers: auth });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {

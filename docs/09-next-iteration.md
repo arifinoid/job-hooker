@@ -48,7 +48,7 @@ punya prosedur yang bisa diikuti tanpa bertanya lagi.
 | JH-063 | Terjemahkan API error code di web | P3 | `TODO` | JH-046 fase 2 | `apps/api/src/presentation/errors.ts` |
 | JH-064 | DOCX text extraction round-trip | P3 | `TODO` | JH-021 | TODO di `packages/renderer/src/renderer-docx.ts:257` |
 | JH-065 | Implementasi `FetchMode "browser"` + selaraskan profil default | P3 | `TODO` | JH-001 | TODO + drift `packages/fetcher/src/index.ts` |
-| JH-066 | Tutup gap auth GET saat `AUTH_DISABLED=1` + token kosong | **P0** | `TODO` | JH-026 | `05-video-fidelity.md` §8 |
+| JH-066 | Tutup gap auth GET saat `AUTH_DISABLED=1` + token kosong | **P0** | `DONE` | JH-026 | `05-video-fidelity.md` §8 |
 | JH-067 | Hapus 4 method client mati | P3 | `TODO` | — | `apps/web/src/api/index.ts` |
 | JH-068 | Sinkronkan README (CLI yang hilang, jumlah test) | P3 | `TODO` | — | `05-video-fidelity.md` §8 |
 | JH-069 | Test komponen web | P3 | `TODO` | — | `05-video-fidelity.md` §8 |
@@ -151,13 +151,18 @@ tipe bila tidak akan dipakai; jadikan profil default yang benar-benar lolos.
 **Acceptance:** `createFetcher` tidak lagi menerima mode yang tidak jalan;
 profil default teruji terhadap satu sumber Tier-2.
 
-### JH-066 — Gap auth GET (P0, keamanan)
+### JH-066 — Gap auth GET (P0, keamanan) — `DONE` (2026-10-23)
 **Masalah:** `AUTH_DISABLED=1` + `API_TOKEN` kosong membuat **semua GET**,
 termasuk `GET /api/cv/current` yang berisi PII, terbuka tanpa auth.
-**Kerja:** batasi `AUTH_DISABLED` ke lingkungan non-production, atau wajibkan
-token untuk endpoint yang memuat PII; dokumentasikan posture default.
+**Kerja:** endpoint PII sekarang meminta token/session; `AUTH_DISABLED=1`
+hanya membebaskan PII read dari peer loopback. Pengecekan memakai alamat peer
+dari runtime (`getConnInfo`), bukan `X-Forwarded-For`/`X-Real-IP`, jadi header
+dari klien tidak bisa memalsukannya. Docker web (peer non-loopback) memakai
+token/session seperti deployment lain.
 **Acceptance:** dengan `AUTH_DISABLED=1` + token kosong, endpoint PII menolak
-atau hanya bisa diakses dari localhost; test HTTP menutup regresi ini.
+dari peer remote dan hanya lolos dari loopback; test HTTP menutup regresi ini.
+**Bukti:** `apps/api/src/presentation/auth-get.test.ts` (7 test) +
+`isPiiReadPath`/`isLoopbackAddress` di `security.ts`.
 **Kenapa P0:** pilot MVP akan memakai data CV nyata; jangan sampai gate
 keamanan baru ditutup setelah data masuk.
 
@@ -258,7 +263,7 @@ terbukti karena belum ada pilot dengan data nyata.
 | G7 | Callback rate baseline | ⚠️ Instrumentasi ada, baseline kosong | `outcome_event` + insights siap; database dev sengaja kosong |
 
 **Syarat sebelum menyebutnya MVP produk (P0 sprint):**
-1. Tutup gap auth PII (**JH-066**) sebelum deploy yang bisa diakses publik.
+1. ~~Tutup gap auth PII (**JH-066**) sebelum deploy yang bisa diakses publik.~~ ✅ selesai 2026-10-23.
 2. Bangun scorecard (**JH-074**) supaya G3/G4/G5/G6/G7 punya angka, bukan opini.
 3. Jalankan pilot minimal ~50 lamaran (**JH-075**) untuk mengisi G1/G2/G3/G7;
    ukur G1 pada 5 lamaran pertama di ATS yang didukung.

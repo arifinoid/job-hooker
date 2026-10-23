@@ -7,6 +7,7 @@ import { SESSION_COOKIE_NAME } from "./session.ts";
 const dbDescribe = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
 
 const TOKEN = "settings-test-token";
+const auth = { Authorization: `Bearer ${TOKEN}` };
 
 dbDescribe("settings API", () => {
   let sql: Sql;
@@ -33,7 +34,7 @@ dbDescribe("settings API", () => {
   });
 
   it("returns the settings without any secret", async () => {
-    const res = await app.request("/api/settings");
+    const res = await app.request("/api/settings", { headers: auth });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: Record<string, unknown> };
     expect(body.data).toHaveProperty("searchDefaults");
@@ -53,7 +54,7 @@ dbDescribe("settings API", () => {
     });
     expect(save.status).toBe(200);
 
-    const reload = await app.request("/api/settings");
+    const reload = await app.request("/api/settings", { headers: auth });
     const body = (await reload.json()) as {
       data: { searchDefaults: { keywords: string[]; location: string; remote: boolean }; llm: { provider: string; model: string } };
     };
@@ -68,7 +69,7 @@ dbDescribe("settings API", () => {
       body: JSON.stringify({ alertWebhook: "https://hooks.example.com/secret" }),
     });
 
-    const res = await app.request("/api/settings");
+    const res = await app.request("/api/settings", { headers: auth });
     const raw = await res.text();
     expect(raw).not.toContain("hooks.example.com");
     const body = JSON.parse(raw) as { data: { hasAlertWebhook: boolean } };
@@ -130,7 +131,7 @@ dbDescribe("settings API", () => {
     const saved = (await save.json()) as { data: Record<string, unknown> };
     expect(saved.data).toMatchObject({ workAuthorization: "sponsorship", noticePeriodDays: 30 });
 
-    const reload = await app.request("/api/answers");
+    const reload = await app.request("/api/answers", { headers: auth });
     const body = (await reload.json()) as { data: Record<string, unknown> };
     expect(body.data).toMatchObject({ salaryExpectation: "30-40 juta", remotePreference: "hybrid" });
   });
@@ -145,7 +146,7 @@ dbDescribe("settings API", () => {
     const saved = (await save.json()) as { data: { llmEnabled: boolean } };
     expect(saved.data.llmEnabled).toBe(true);
 
-    const reload = await app.request("/api/settings");
+    const reload = await app.request("/api/settings", { headers: auth });
     const body = (await reload.json()) as { data: { llmEnabled: boolean } };
     expect(body.data.llmEnabled).toBe(true);
   });
@@ -167,7 +168,7 @@ dbDescribe("settings API", () => {
     });
     expect(res.status).toBe(400);
 
-    const reload = await app.request("/api/answers");
+    const reload = await app.request("/api/answers", { headers: auth });
     const body = (await reload.json()) as { data: Record<string, unknown> };
     expect(body.data).toMatchObject({ salaryExpectation: "30-40 juta" });
   });
@@ -180,7 +181,7 @@ dbDescribe("settings API", () => {
     });
     expect(res.status).toBe(200);
 
-    const reload = await app.request("/api/answers");
+    const reload = await app.request("/api/answers", { headers: auth });
     const body = (await reload.json()) as { data: Record<string, unknown> };
     expect(body.data.remotePreference).toBe("remote");
     expect(body.data.salaryExpectation).toBe("30-40 juta");
@@ -195,7 +196,7 @@ dbDescribe("settings API", () => {
     });
     expect(res.status).toBe(200);
 
-    const reload = await app.request("/api/answers");
+    const reload = await app.request("/api/answers", { headers: auth });
     const body = (await reload.json()) as { data: Record<string, unknown> };
     expect(body.data.salaryExpectation).toBe("");
     expect(body.data.salaryCurrency).toBe("IDR");
@@ -214,7 +215,7 @@ dbDescribe("settings API", () => {
       body: JSON.stringify({ llmEnabled: true }),
     });
 
-    const res = await app.request("/api/settings");
+    const res = await app.request("/api/settings", { headers: auth });
     const body = (await res.json()) as { data: { hasAlertWebhook: boolean } };
     expect(body.data.hasAlertWebhook).toBe(true);
   });
@@ -226,7 +227,7 @@ dbDescribe("settings API", () => {
       body: JSON.stringify({ clearAlertWebhook: true }),
     });
 
-    const res = await app.request("/api/settings");
+    const res = await app.request("/api/settings", { headers: auth });
     const body = (await res.json()) as { data: { hasAlertWebhook: boolean } };
     expect(body.data.hasAlertWebhook).toBe(false);
   });
