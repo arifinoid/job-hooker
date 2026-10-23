@@ -218,6 +218,13 @@ export interface CvFactInput {
   provenance: Record<string, unknown>;
 }
 
+/** Read-only lookup used by commands that must not write (e.g. the scorecard). */
+export async function findUserByEmail(sql: Sql, email = "dev@local"): Promise<string | null> {
+  // Look up user by email for CLI and internal utility use.
+  const rows = await sql`SELECT id FROM app_user WHERE email = ${email} LIMIT 1`;
+  return (rows[0]?.id as string | undefined) ?? null;
+}
+
 /** Creates/finds the dev user without login. */
 export async function ensureDefaultUser(sql: Sql, email = "dev@local"): Promise<string> {
   const rows = await sql`
