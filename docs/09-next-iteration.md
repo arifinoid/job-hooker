@@ -15,7 +15,26 @@ ditunda; butuh keputusan produk dulu).
 
 ---
 
-## 1. Board
+## 1. P0 MVP sprint (mulai dari sini)
+
+Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk
+yang bisa dibuktikan". Urutan kerja: **JH-066 → JH-074 → JH-075** (JH-066 kecil
+tapi wajib sebelum pilot bisa diakses publik; JH-075 bisa jalan paralel dengan
+JH-074).
+
+| ID | Fokus | Output | Gate |
+|---|---|---|---|
+| **JH-066** | Keamanan PII | GET yang memuat CV tidak terbuka saat `AUTH_DISABLED=1` + token kosong | Test HTTP menolak akses PII tanpa auth/localhost |
+| **JH-074** | Scorecard MVP | `bun run cli mvp` membaca DB + eval dan mencetak G3/G4/G5/G6/G7 | Angka yang sama dengan PRD §2, read-only |
+| **JH-075** | Pilot kit | Runbook 50 lamaran + template CSV timing/outcome + import | Satu pilot run bisa dimulai hanya dengan runbook |
+
+**Definisi selesai sprint:** auth PII tertutup, `cli mvp` mengeluarkan angka
+(termasuk "no pilot data" yang jujur bila CSV kosong), dan pilot 50 lamaran
+punya prosedur yang bisa diikuti tanpa bertanya lagi.
+
+---
+
+## 2. Board
 
 | ID | Task | Prioritas | Status | Depends on | Sumber |
 |---|---|---|---|---|---|
@@ -29,7 +48,7 @@ ditunda; butuh keputusan produk dulu).
 | JH-063 | Terjemahkan API error code di web | P3 | `TODO` | JH-046 fase 2 | `apps/api/src/presentation/errors.ts` |
 | JH-064 | DOCX text extraction round-trip | P3 | `TODO` | JH-021 | TODO di `packages/renderer/src/renderer-docx.ts:257` |
 | JH-065 | Implementasi `FetchMode "browser"` + selaraskan profil default | P3 | `TODO` | JH-001 | TODO + drift `packages/fetcher/src/index.ts` |
-| JH-066 | Tutup gap auth GET saat `AUTH_DISABLED=1` + token kosong | P1 | `TODO` | JH-026 | `05-video-fidelity.md` §8 |
+| JH-066 | Tutup gap auth GET saat `AUTH_DISABLED=1` + token kosong | **P0** | `TODO` | JH-026 | `05-video-fidelity.md` §8 |
 | JH-067 | Hapus 4 method client mati | P3 | `TODO` | — | `apps/web/src/api/index.ts` |
 | JH-068 | Sinkronkan README (CLI yang hilang, jumlah test) | P3 | `TODO` | — | `05-video-fidelity.md` §8 |
 | JH-069 | Test komponen web | P3 | `TODO` | — | `05-video-fidelity.md` §8 |
@@ -37,10 +56,12 @@ ditunda; butuh keputusan produk dulu).
 | JH-071 | Anonimisasi / pseudonymisasi data | — | `PARKED` | keputusan produk | `06-privacy.md` §8 |
 | JH-072 | Data residency per wilayah | — | `PARKED` | mode SaaS | `06-privacy.md` §8 |
 | JH-073 | Workflow DSR otomatis (tiket, SLA, verifikasi identitas) | — | `PARKED` | mode SaaS | `06-privacy.md` §8 |
+| JH-074 | MVP scorecard (`cli mvp`: G3/G4/G5/G6/G7) | **P0** | `TODO` | JH-040, JH-053 | PRD §2, §7 |
+| JH-075 | Pilot kit 50 lamaran (runbook + CSV + import) | **P0** | `TODO` | JH-074 | PRD §7 |
 
 ---
 
-## 2. Detail tugas
+## 3. Detail tugas
 
 ### JH-056 — Viewer tailored CV di web
 **Masalah:** setelah tailor, user hanya mendapat tombol download. Isi variant
@@ -130,13 +151,15 @@ tipe bila tidak akan dipakai; jadikan profil default yang benar-benar lolos.
 **Acceptance:** `createFetcher` tidak lagi menerima mode yang tidak jalan;
 profil default teruji terhadap satu sumber Tier-2.
 
-### JH-066 — Gap auth GET (P1, keamanan)
+### JH-066 — Gap auth GET (P0, keamanan)
 **Masalah:** `AUTH_DISABLED=1` + `API_TOKEN` kosong membuat **semua GET**,
 termasuk `GET /api/cv/current` yang berisi PII, terbuka tanpa auth.
 **Kerja:** batasi `AUTH_DISABLED` ke lingkungan non-production, atau wajibkan
 token untuk endpoint yang memuat PII; dokumentasikan posture default.
 **Acceptance:** dengan `AUTH_DISABLED=1` + token kosong, endpoint PII menolak
 atau hanya bisa diakses dari localhost; test HTTP menutup regresi ini.
+**Kenapa P0:** pilot MVP akan memakai data CV nyata; jangan sampai gate
+keamanan baru ditutup setelah data masuk.
 
 ### JH-067 — Hapus method client mati
 `jobsApi.render`, `applicationsApi.getByJob`, `applicationsApi.followup`,
@@ -166,6 +189,48 @@ tautkan buktinya.
 **Acceptance:** setiap centang punya rujukan file/test; item yang benar-benar
 belum menjadi kartu di board ini.
 
+### JH-074 — MVP scorecard
+**Masalah:** gate MVP (PRD §2) belum punya angka yang bisa dicek; G3/G5/G6/G7
+masih tersebar di DB, eval, dan CLI terpisah, sedangkan G1/G2 hanya ada di
+kepala pilot.
+**Kerja:** tambah `bun run cli mvp [--since=YYYY-MM-DD] [--pilot=<csv>] [--json]`
+yang **read-only** dan mencetak:
+- **G3** — jumlah `application` dalam window + proyeksi 30 hari;
+- **G4** — violations dari `var/eval/latest.json` (atau "no eval artifact");
+- **G5** — rata-rata must-have coverage variant + jumlah sampel; kalau
+  coverage belum tersimpan, hitung ulang dari data variant + `job_keyword`,
+  lalu pertimbangkan menyimpannya saat tailor;
+- **G6** — sumber sehat/total + run gagal/`degraded` terakhir;
+- **G7** — callback rate + answered/rejected/ghosted/pending dari insights;
+- **G1/G2** — dari CSV pilot (JH-075); tanpa CSV, cetak "no pilot data",
+  jangan menebak.
+
+**Acceptance:** `bun run cli mvp` mengeluarkan tabel yang sama dengan definisi
+PRD §2/§7; `--json` stabil untuk CI/arsip; tidak ada write ke DB; ada test unit
+untuk format + test DB untuk query; README/PRD menautkan perintah ini.
+**Kenapa P0:** tanpa ini, "MVP tercapai" cuma opini. Dengan ini, keputusan
+lanjut/berhenti punya bukti.
+
+### JH-075 — Pilot kit 50 lamaran
+**Masalah:** belum ada prosedur yang bisa diikuti untuk menjalankan pilot
+nyata, mencatat waktu per langkah, dan mengubah hasilnya menjadi G1/G2/G7.
+**Kerja:**
+- `docs/10-mvp-pilot.md` — protokol: pilih 50 lowongan, urutan
+  search → shortlist → tailor → prepare → submit manual, apa yang dihitung
+  sebagai "dibuang", cara mencatat outcome, dan kapan pilot dihentikan.
+- `var/pilot/applications.csv` — template: `application_id`, `job_id`,
+  `search_started_at`, `shortlisted_at`, `tailored_at`, `prepared_at`,
+  `submitted_at`, `minutes_total`, `outcome`, `answered_at`, `notes`.
+- Import CSV ke `cli mvp` (validasi kolom + tanggal, baris rusak ditolak
+  dengan pesan jelas), tanpa menulis ke DB.
+- Checklist "pilot siap": auth PII tertutup, Indeed terverifikasi (JH-061),
+  alert webhook terpasang, dan scorecard bisa membaca CSV.
+
+**Acceptance:** satu orang bisa menjalankan pilot hanya dengan runbook; CSV
+template + import lolos test; scorecard mengisi G1 (median menit/lamaran) dan
+G2 (apply ÷ (apply + dismiss)) dari file itu.
+**Kenapa P0:** G1, G2, G3, dan G7 tidak bisa dicapai tanpa data pilot nyata.
+
 ### JH-071..JH-073 — Parked (out of scope v1)
 - **JH-071 Anonimisasi/pseudonymisasi:** tidak ada kebutuhan v1; CV asli justru
   inti produk.
@@ -176,7 +241,7 @@ belum menjadi kartu di board ini.
 
 ---
 
-## 3. MVP verdict (per 2026-10-23)
+## 4. MVP verdict (per 2026-10-23)
 
 Jawaban singkat: **MVP teknis/internal sudah, MVP produk belum.** Semua
 komponen inti ada dan bisa dipakai, tetapi klaim MVP terhadap PRD §2 belum
@@ -192,13 +257,14 @@ terbukti karena belum ada pilot dengan data nyata.
 | G6 | 100% connector hidup / alert < 24 jam | ⚠️ Parsial | Monitoring + alert + health ada; Indeed belum diverifikasi live, sumber Tier-2 rapuh |
 | G7 | Callback rate baseline | ⚠️ Instrumentasi ada, baseline kosong | `outcome_event` + insights siap; database dev sengaja kosong |
 
-**Syarat sebelum menyebutnya MVP produk:**
-1. Pilot nyata minimal ~50 lamaran (PRD §7) untuk mengisi G2, G3, G7.
-2. Ukur G1 pada 5 lamaran pertama di ATS yang didukung.
-3. Verifikasi Indeed live (JH-061) dan pastikan alert G6 benar-benar terkirim.
-4. Tutup gap auth PII (JH-066) sebelum deploy yang bisa diakses publik.
-5. Kumpulkan coverage must-have dari JD nyata untuk menilai G5; kalau di bawah
-   85%, perbaiki selector sebelum menambah fitur baru.
+**Syarat sebelum menyebutnya MVP produk (P0 sprint):**
+1. Tutup gap auth PII (**JH-066**) sebelum deploy yang bisa diakses publik.
+2. Bangun scorecard (**JH-074**) supaya G3/G4/G5/G6/G7 punya angka, bukan opini.
+3. Jalankan pilot minimal ~50 lamaran (**JH-075**) untuk mengisi G1/G2/G3/G7;
+   ukur G1 pada 5 lamaran pertama di ATS yang didukung.
+4. Verifikasi Indeed live (**JH-061**) dan pastikan alert G6 benar-benar terkirim.
+5. Nilai G5 dari scorecard; kalau must-have coverage di bawah 85%, perbaiki
+   selector sebelum menambah fitur baru.
 
 Multi-tenancy (JH-062), viewer CV, shortlist page, dan insights page **tidak
 wajib** untuk MVP personal — itu kenyamanan dan arah SaaS, bukan syarat
@@ -206,7 +272,7 @@ kelayakan pakai.
 
 ---
 
-## 4. Related
+## 5. Related
 
 - Backlog resmi: [`04-roadmap.md`](04-roadmap.md)
 - Peta fidelity + checklist: [`05-video-fidelity.md`](05-video-fidelity.md)

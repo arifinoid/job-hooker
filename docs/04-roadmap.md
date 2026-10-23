@@ -94,8 +94,12 @@ atau manusia) tanpa perlu membaca seluruh percakapan sebelumnya.
 
 Sisa pekerjaan setelah board ini kosong dipisah ke
 [`09-next-iteration.md`](09-next-iteration.md) (JH-056+): viewer CV, halaman
-shortlist/insights, jawaban per-lowongan, auth GET, multi-tenancy, tech debt,
-dan item out-of-scope v1.
+shortlist/insights, jawaban per-lowongan, multi-tenancy, tech debt, dan item
+out-of-scope v1.
+
+**P0 MVP sprint** (mulai dari sini, urut): **JH-066** tutup auth GET PII →
+**JH-074** scorecard `cli mvp` (G3/G4/G5/G6/G7) → **JH-075** pilot kit 50
+lamaran (G1/G2/G7). Detail dan acceptance ada di `09-next-iteration.md` §1.
 
 ---
 

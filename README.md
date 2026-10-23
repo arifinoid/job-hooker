@@ -761,7 +761,9 @@ command above — it includes the route tests that need Postgres.
 
 Backlog per-task, acceptance criteria, dan status terkini: [`docs/04-roadmap.md`](docs/04-roadmap.md).
 Sisa pekerjaan untuk iterasi berikutnya (JH-056+), termasuk item yang sengaja
-ditunda: [`docs/09-next-iteration.md`](docs/09-next-iteration.md).
+ditunda: [`docs/09-next-iteration.md`](docs/09-next-iteration.md). Mulai dari
+**P0 MVP sprint** di sana: JH-066 (auth GET PII), JH-074 (`cli mvp` scorecard),
+dan JH-075 (pilot kit 50 lamaran).
 
 Peta kesesuaian produk terhadap ide asli (YouTube Short referensi) plus checklist
 verifikasi akhir: [`docs/05-video-fidelity.md`](docs/05-video-fidelity.md).
