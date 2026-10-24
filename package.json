@@ -11,9 +11,11 @@
     "eval": "bun run packages/matching/eval/run.ts",
     "smoke:browser": "bun run packages/browser/src/smoke.ts",
     "smoke:api": "bun run scripts/smoke-api.ts",
-    "smoke:web": "bun run scripts/smoke-web.ts"
+    "smoke:web": "bun run scripts/smoke-web.ts",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@types/bun": "^1.1.0",
     "playwright-core": "1.64.1",
     "typescript": "^5.6.0"
