@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head><title>Labeling Methods Test</title></head>
+<body>
+  <form id="app-form">
+    <!-- Label tag -->
+    <div>
+      <label for="name_label">Full Name</label>
+      <input type="text" id="name_label" name="full_name" />
+    </div>
+
+    <!-- Aria label -->
+    <div>
+      <input type="text" id="name_aria" aria-label="First Name" name="first_name" />
+    </div>
+
+    <!-- Placeholder -->
+    <div>
+      <input type="text" id="name_placeholder" placeholder="Last Name" name="last_name" />
+    </div>
+
+    <button type="submit">Submit</button>
+  </form>
+</body>
+</html>
