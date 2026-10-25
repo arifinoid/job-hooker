@@ -5,3 +5,5 @@ node_modules/
 .DS_Store
 # catatan: docs/probes/ HARUS ikut ter-commit (probe reproducible, §13 brainstorm)
 apps/web/dist/
+resume.txt
+test-results/
