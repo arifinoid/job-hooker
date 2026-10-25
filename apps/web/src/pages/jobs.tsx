@@ -115,7 +115,7 @@ ${match.reasons.join('\n')}`
 
   const handleTailor = async (jobId: string) => {
     try {
-      const result = await jobsApi.tailor({ jobId, deterministicOnly: true })
+      const result = await jobsApi.tailor({ jobId })
       if ('queued' in result.data) {
         toast({
           title: t('jobs.toast.tailoringQueued'),
@@ -142,7 +142,7 @@ ${match.reasons.join('\n')}`
   const handleTailorAll = async (jobIds: string[]) => {
     setBulkPending(true)
     try {
-      const result = await jobsApi.tailorBulk({ jobIds, deterministicOnly: true })
+      const result = await jobsApi.tailorBulk({ jobIds })
       const data = result.data
       const variants: Record<string, string> = {}
       for (const item of data.items) {
