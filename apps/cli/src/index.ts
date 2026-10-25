@@ -726,7 +726,7 @@ async function cmdRender(flags: Flags, positional: string[]): Promise<void> {
     for (const fmt of formats) {
       let result: Uint8Array;
       let violations: string[] = [];
-      
+
       if (fmt === "txt") {
         const txt = renderTxt(cv);
         result = new TextEncoder().encode(txt);
@@ -747,7 +747,7 @@ async function cmdRender(flags: Flags, positional: string[]): Promise<void> {
       const filename = `${outDir}/${variant.id}.${fmt}`;
       await Bun.write(filename, result);
       console.log(`✔ ${fmt.toUpperCase()} → ${filename} (${result.length} bytes)`);
-      
+
       if (violations.length > 0) {
         console.log(`  ⚠ Lint violations: ${violations.join(", ")}`);
       }
