@@ -103,10 +103,11 @@ export function createRateLimiter(
   return (key: string): RateLimitResult => {
     const current = now();
 
-    // Proactive cleanup: evict expired buckets on every call so the map
-    // does not grow unbounded between requests. A hard cap of 10_000
-    // catches bursts of unique IPs that expire within the same window.
-    if (buckets.size > 100) {
+    // Proactive cleanup: evict expired buckets once the map grows past the
+    // cap so it cannot grow unbounded. The cap only catches bursts of unique
+    // IPs whose buckets expire within the same window; with the sweep, the
+    // map otherwise only holds live keys.
+    if (buckets.size > 10_000) {
       for (const [bucketKey, bucket] of buckets) {
         if (bucket.resetAt <= current) buckets.delete(bucketKey);
       }

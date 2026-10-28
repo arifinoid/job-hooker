@@ -231,15 +231,12 @@ export async function findUserByEmail(sql: Sql, email = "dev@local"): Promise<st
 }
 
 /** Creates/finds the dev user without login. */
-let cachedDefaultUserId: string | undefined;
 export async function ensureDefaultUser(sql: Sql, email = "dev@local"): Promise<string> {
-  if (cachedDefaultUserId) return cachedDefaultUserId;
   const rows = await sql`
     INSERT INTO app_user (email) VALUES (${email})
     ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
     RETURNING id`;
-  cachedDefaultUserId = rows[0]!.id as string;
-  return cachedDefaultUserId;
+  return rows[0]!.id as string;
 }
 
 function parseStoredJson<T>(value: unknown): T {
