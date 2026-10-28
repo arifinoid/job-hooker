@@ -97,6 +97,15 @@ Sisa pekerjaan setelah board ini kosong dipisah ke
 shortlist/insights, jawaban per-lowongan, multi-tenancy, tech debt, dan item
 out-of-scope v1.
 
+**Multi-user (JH-062 + JH-077..JH-080)** punya dokumen desain sendiri:
+[`11-multi-user.md`](11-multi-user.md). Ringkasnya: skema sudah punya
+`app_user`/`master_cv.user_id`, tetapi `application` masih `UNIQUE (job_id)`
+dan semua route memakai `ensureDefaultUser()` — jadi pengguna kedua akan
+menabrak data pengguna pertama. Urutan kerja: skema (JH-077) → auth (JH-078) →
+isolasi + test lintas-user (JH-079) → kepatuhan per user (JH-080).
+**Pemicu:** kerjakan JH-077 sebelum instance bisa diakses dari luar loopback
+atau sebelum ada orang kedua memakai database yang sama, mana yang lebih dulu.
+
 **P0 MVP sprint** (mulai dari sini, urut): ~~**JH-066** tutup auth GET PII~~
 (✅ 2026-10-23) →
 **JH-074** scorecard `cli mvp` (G3/G4/G5/G6/G7) → **JH-075** pilot kit 50
@@ -106,8 +115,8 @@ lamaran (G1/G2/G7). Detail dan acceptance ada di `09-next-iteration.md` §1.
 
 ## Sudah selesai (baseline, jangan dikerjakan ulang)
 
-- Ingest 14 connector (termasuk LinkedIn guest + Glints, Bayt di-hardening) +
-  dedupe + `connector_run` health.
+- Ingest 15 connector (termasuk LinkedIn guest, Glints, JobStreet, Bayt
+  di-hardening) + dedupe + `connector_run` health.
 - Parse CV PDF/DOCX/JSON → master CV + `cv_fact`.
 - Keyword extraction, coverage/gap report, linter parseability.
 - Tailoring deterministik + LLM opsional + verifier anti-fabrikasi.

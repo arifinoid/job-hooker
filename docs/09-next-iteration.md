@@ -42,7 +42,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-059 | Jawaban form per-lowongan (bukan global) | P2 | `TODO` | JH-032, JH-052 | `05-video-fidelity.md` §3 (8b) |
 | JH-060 | Perluas allowlist autofill (Workday/Indeed/LinkedIn bila perlu) | P2 | `TODO` | JH-031, JH-033 | `05-video-fidelity.md` §6 |
 | JH-061 | Verifikasi Indeed live dengan `CURL_IMPERSONATE_DIR` | P2 | `TODO` | JH-051 | `05-video-fidelity.md` §6 |
-| JH-062 | Multi-tenancy nyata (`user_id` + scoping) | P1 | `PARKED` | keputusan produk | `05-video-fidelity.md` §5, `06-privacy.md` §8 |
+| JH-062 | **Epic:** multi-user (auth + isolasi data) | P1 | `TODO` | JH-074, JH-075 | [`11-multi-user.md`](11-multi-user.md) |
 | JH-063 | Terjemahkan API error code di web | P3 | `TODO` | JH-046 fase 2 | `apps/api/src/presentation/errors.ts` |
 | JH-064 | DOCX text extraction round-trip | P3 | `TODO` | JH-021 | TODO di `packages/renderer/src/renderer-docx.ts:257` |
 | JH-065 | Implementasi `FetchMode "browser"` + selaraskan profil default | P3 | `TODO` | JH-001 | TODO + drift `packages/fetcher/src/index.ts` |
@@ -57,6 +57,10 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-074 | MVP scorecard (`cli mvp`: G3/G4/G5/G6/G7) | **P0** | `TODO` | JH-040, JH-053 | PRD §2, §7 |
 | JH-075 | Pilot kit 50 lamaran (runbook + CSV + import) | **P0** | `TODO` | JH-074 | PRD §7 |
 | JH-076 | Connector JobStreet (SEEK search API: id/my/sg/ph) | P2 | `DONE` | JH-001 | probe 2026-10-28 |
+| JH-077 | Multi-user fase 0: `application.user_id` + `UNIQUE (job_id, user_id)`, `alert_state` per user, backfill | P1 | `TODO` | JH-062 | [`11-multi-user.md`](11-multi-user.md) §6 |
+| JH-078 | Multi-user fase 1: register/login/logout/me, `currentUser()`, CLI `--user` | P1 | `TODO` | JH-077 | [`11-multi-user.md`](11-multi-user.md) §6 |
+| JH-079 | Multi-user fase 2: isolasi + test lintas-user + rate limit per user | P1 | `TODO` | JH-078 | [`11-multi-user.md`](11-multi-user.md) §6 |
+| JH-080 | Multi-user fase 3: export/erase/retention per user (+ envelope encryption opsional) | P2 | `TODO` | JH-079 | [`11-multi-user.md`](11-multi-user.md) §6 |
 
 ---
 
