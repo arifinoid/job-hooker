@@ -1757,6 +1757,12 @@ bun run typecheck
 bun test packages/
 bun test
 
+# Coverage (butuh DATABASE_URL + migrasi; tanpa DB angkanya ~59% karena
+# 144 test integrasi di-skip, dan gate-nya akan gagal)
+API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
+  RUN_DB_TESTS=1 bun run coverage
+bun run coverage:check
+
 # Smoke API
 bun run apps/api/src/index.ts
 curl -s localhost:3000/health
@@ -1820,3 +1826,8 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-22 | JH-055 | Mapping status sumber dipindah ke `apps/web/src/lib/source-status.ts` (halaman Settings cari `'success'`, API kirim `"ok"`); `lastStatus` ditipekan sebagai union di web + API; test penjaga `scripts/source-status.test.ts` | 15 sumber hijau di stack lokal, 0 abu-abu, 0 error console; test gagal kalau core menambah status baru |
 | 2026-10-22 | JH-046 | Fase 1 i18n web: katalog `en.json`/`id.json` (357 key), `catalog.ts` (fallback/interpolasi/plural/storage/formatter), `LocaleProvider` di atas router, switcher di Settings → Language, tour memakai `titleKey`/`bodyKey`; semua halaman memakai `useI18n()`; test penjaga `scripts/i18n.test.ts` (28 test) | typecheck bersih; `bun test` 317 pass / 132 skip; `bun test scripts/` 64 pass; fase 2 (error code API) tetap TODO |
 | 2026-10-23 | JH-046 | Fase 2 error code API: katalog 25 code + `describeApiError` (`apps/api/src/presentation/errors.ts`), semua respons error memakai `apiErrorBody` (bentuk `{ code, error, ... }`), JSON 404 untuk route tak dikenal, `CvVariantNotFoundError` → `404 CV_NOT_FOUND`, web `ApiError` membawa `code`/`status`, guard statis + 23 test HTTP tanpa DB di `errors.test.ts`, CI unit ditambah file itu | typecheck bersih; `bun test apps/api/src/presentation/errors.test.ts` 23 pass; unit suite CI 333 pass / 79 skip / 0 fail; README + tech spec §12.1 diperbarui |
+| 2026-10-28 | JH-076 | Connector JobStreet (SEEK `api/jobsearch/v5`): site id/my/sg/ph, tanpa impersonate; `jobStreetCountryForLocation` + parser murni + 12 test; pipeline menghormati `expectedMinRecords` saat `--limit` kecil | 2 160 posting "software engineer" (ID); `bun test` hijau; probe masuk `docs/probes/probe-sources.sh` |
+| 2026-10-28 | — | PR #63: `GET /api/applications` 500 — filter kepemilikan memakai `cv.user_id` padahal `cv` = `cv_variant`; sekarang lewat `master_cv` (variant atau match), dan `listApplicationsUseCase` meneruskan `userId` | route 200; test scoping: user lain tidak melihat baris owner |
+| 2026-10-28 | — | PR #64: pagination offset → keyset `(updated_at, id)` di Applications + Jobs, cursor opaque base64url, `application_keyset_idx` + `application_status_keyset_idx`, infinite scroll 10/halaman | `EXPLAIN` memakai index; browser: Applications 10→15 kartu, Jobs 10→20; 26 baris `updated_at` identik tidak duplikat |
+| 2026-10-28 | — | PR #66: search & filter Jobs/Applications pindah ke URL (`q`, `seniority`, `remote`, `location`, `status`); ketik = debounce + `replace`, kontrol = `push`; saved defaults ditulis ke URL saat load | Chromium: reload dan back mempertahankan filter; `/jobs` polos → `?q=backend&remote=1&location=Jakarta`; 19 test `scripts/filters.test.ts` |
+| 2026-10-28 | JH-081 | Coverage gate: job CI `integration` menjalankan seluruh suite + `--coverage-reporter=lcov`; `scripts/coverage-gate.ts` menegakkan 75% baris / 80% fungsi (Bun 1.4.2 mengabaikan `--coverage-threshold`); artifact `coverage` di-upload | 500 test / 0 fail; 76.47% baris / 82.75% fungsi; gate terbukti gagal saat `--min-lines=90` |

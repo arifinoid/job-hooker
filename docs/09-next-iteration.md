@@ -15,6 +15,7 @@ This table tracks systematic improvements derived from E2E tests, user feedback,
 | **IMP-001** | E2E Test | Playwright failed to launch in local env (libglib-2.0.so.0 missing) | Local environment lacks browser system dependencies; project relies on Docker for parity. | Ensure E2E tests only run in `mcr.microsoft.com/playwright` container via CI or local Docker. | `VERIFIED` | CI pipeline passes |
 | **IMP-002** | E2E Test | Need for consistent browser state during tests | Tests currently use file:// fixtures but lack a standardized way to mock user PII data. | Implement a `test-user-data.json` fixture for consistent E2E assertions. | `BACKLOG` | `autofill.spec.ts` uses consistent data |
 | **IMP-003** | Review | Local temp files (`resume.txt`, `t`) accidentally committed | `.gitignore` was insufficient for local workspace artifacts. | Update `.gitignore` to cover common temp files and workspace-specific artifacts. | `VERIFIED` | `git status` clean |
+| **IMP-004** | Audit coverage | 144 test di-skip tanpa `RUN_DB_TESTS`, jadi angka coverage lokal (59%) menyesatkan; `loadMvpScorecard` dan test CORS `cv-routes` cuma lulus kalau data pilot / `CORS_ORIGINS` tersedia | Coverage cuma berarti kalau suite integrasi ikut jalan; `apps/cli` bergantung data pilot, test CORS butuh env | Job CI `integration` menjalankan seluruh suite + lcov, ambang ditegakkan `scripts/coverage-gate.ts`; `apps/cli` dikeluarkan dari job | `VERIFIED` | 500 test / 0 fail; gate 76.47% baris / 82.75% fungsi |
 
 ---
 
@@ -61,6 +62,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-078 | Multi-user fase 1: register/login/logout/me, `currentUser()`, CLI `--user` | P1 | `TODO` | JH-077 | [`11-multi-user.md`](11-multi-user.md) §6 |
 | JH-079 | Multi-user fase 2: isolasi + test lintas-user + rate limit per user | P1 | `TODO` | JH-078 | [`11-multi-user.md`](11-multi-user.md) §6 |
 | JH-080 | Multi-user fase 3: export/erase/retention per user (+ envelope encryption opsional) | P2 | `TODO` | JH-079 | [`11-multi-user.md`](11-multi-user.md) §6 |
+| JH-081 | Coverage gate di CI (lcov + `scripts/coverage-gate.ts`, ambang 75% baris / 80% fungsi) | P2 | `DONE` | — | audit coverage 2026-10-28 |
 
 ---
 

@@ -88,23 +88,29 @@ jobs:
       - name: Run migrations
         run: bun run migrate
 
-      - name: DB integration tests
+      # The whole suite in one process, so the coverage report covers the unit
+      # tests and the DB tests together. apps/cli stays out: its scorecard test
+      # reads the pilot data, which only exists on the owner's machine.
+      - name: Tests with coverage
         run: >-
           API_TOKEN=test-token
           CORS_ORIGINS=https://allowed.example
           RUN_DB_TESTS=1
-          bun test packages/db
-          packages/matching/src/shortlist.test.ts
-          packages/matching/src/insights.test.ts
-          packages/pipeline/src/bulk-tailor.test.ts
-          packages/pipeline/src/ingest.test.ts
-          apps/api/src/presentation/cv-routes.test.ts
-          apps/api/src/presentation/settings-routes.test.ts
-          apps/api/src/presentation/bulk-tailor-routes.test.ts
-          packages/apply/src/bulk-apply.test.ts
-          apps/api/src/presentation/apply-routes.test.ts
-          apps/api/src/presentation/insights-routes.test.ts
-          apps/api/src/presentation/privacy-routes.test.ts
+          bun test packages/ scripts/ apps/api/src
+          --coverage --coverage-reporter=lcov --coverage-dir=coverage
+
+      # Bun 1.4.2 accepts --coverage-threshold and ignores it, so the floor is
+      # enforced by scripts/coverage-gate.ts on the lcov report.
+      - name: Coverage gate
+        run: bun run coverage:check
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/lcov.info
+          if-no-files-found: warn
 
       - name: Verify database
         run: bun run cli stats
