@@ -27,7 +27,6 @@ import {
   deleteUserDataUseCase,
   getApplicationUseCase,
   listApplicationsUseCase,
-  countApplicationsUseCase,
   getStaleApplicationsUseCase,
   recordOutcomeUseCase,
   ingestJobsUseCase,
@@ -42,7 +41,12 @@ import {
   parseCvUploadUseCase,
 } from "../application/use-cases";
 import { ensureDefaultUser, getUserSettings, saveUserSettings, sourceHealth } from "@jh/db";
-import { applyAnswersPatch, parseAnswers, parseAnswersPatch } from "@jh/tracking";
+import {
+  applyAnswersPatch,
+  parseAnswers,
+  parseAnswersPatch,
+  decodeApplicationCursor,
+} from "@jh/tracking";
 import { apiErrorBody, describeApiError } from "./errors";
 import { enqueue, queueEnabled, queueStats, queueStatsDetailed, redisConfigured } from "@jh/queue";
 import { llmCacheStats } from "@jh/llm";
@@ -214,11 +218,12 @@ const ingestSchema = z.object({
   dryRun: z.coerce.boolean().optional(),
 });
 
-const trackListSchema = z.object({
+export const trackListSchema = z.object({
   status: z.string().optional().transform((s) => s?.split(",").map((x) => x.trim())),
   search: z.string().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
-  offset: z.coerce.number().int().nonnegative().optional(),
+  // Opaque keyset position, returned as nextCursor by the previous page.
+  cursor: z.string().min(1).max(512).optional(),
 });
 
 const followupSchema = z.object({
@@ -820,19 +825,20 @@ app.get("/api/applications", async (c) => {
   const query = trackListSchema.parse(c.req.query());
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
-  const [apps, total] = await Promise.all([
-    listApplicationsUseCase(sql, userId, {
-      status: query.status,
-      search: query.search,
-      limit: query.limit,
-      offset: query.offset,
-    }),
-    countApplicationsUseCase(sql, userId, {
-      status: query.status,
-      search: query.search,
-    }),
-  ]);
-  return c.json({ data: apps, count: apps.length, total });
+
+  const decoded = query.cursor ? decodeApplicationCursor(query.cursor) : null;
+  if (query.cursor && !decoded) {
+    return c.json(apiErrorBody("INVALID_CURSOR", "Invalid pagination cursor"), 400);
+  }
+  const cursor = decoded ?? undefined;
+
+  const page = await listApplicationsUseCase(sql, userId, {
+    status: query.status,
+    search: query.search,
+    limit: query.limit,
+    cursor,
+  });
+  return c.json({ data: page.items, count: page.items.length, nextCursor: page.nextCursor });
 });
 
 // Follow-up check

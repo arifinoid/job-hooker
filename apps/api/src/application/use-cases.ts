@@ -28,12 +28,12 @@ import {
   createApplication,
   getApplication,
   getApplicationByJob,
-  listApplications,
+  listApplicationsPage,
   getStaleApplications,
   addOutcomeEvent,
   updateApplication,
   countApplicationsByStatus,
-  countApplications,
+  type ApplicationCursor,
 } from "@jh/tracking";
 import {
   findJobForTailoring,
@@ -424,44 +424,44 @@ export async function getApplicationUseCase(
   };
 }
 
-/** List applications with filters */
-/** Total applications matching the filter, so the client can paginate. */
-export async function countApplicationsUseCase(
-  sql: Sql,
-  userId: string,
-  options: { status?: string[]; search?: string } = {}
-): Promise<number> {
-  return countApplications(sql, {
-    status: options.status,
-    userId,
-    search: options.search,
-  });
+/** One page of applications plus the cursor for the next one. */
+export interface ApplicationListPage {
+  items: ApplicationOutput[];
+  nextCursor: string | null;
 }
 
 export async function listApplicationsUseCase(
   sql: Sql,
   userId: string,
-  options: { status?: string[]; search?: string; limit?: number; offset?: number } = {}
-): Promise<ApplicationOutput[]> {
-  const apps = await listApplications(sql, {
+  options: {
+    status?: string[];
+    search?: string;
+    limit?: number;
+    cursor?: ApplicationCursor;
+  } = {}
+): Promise<ApplicationListPage> {
+  const page = await listApplicationsPage(sql, {
     status: options.status,
     userId,
     search: options.search,
     limit: options.limit,
-    offset: options.offset,
+    cursor: options.cursor,
   });
-  return apps.map((a) => ({
-    applicationId: a.applicationId,
-    jobId: a.jobId,
-    jobTitle: a.jobTitle ?? null,
-    jobCompany: a.jobCompany ?? null,
-    jobUrl: a.jobUrl ?? null,
-    status: a.status,
-    appliedAt: a.appliedAt,
-    channel: a.channel,
-    cvVariantId: a.cvVariantId,
-    updatedAt: a.updatedAt,
-  }));
+  return {
+    items: page.items.map((a) => ({
+      applicationId: a.applicationId,
+      jobId: a.jobId,
+      jobTitle: a.jobTitle ?? null,
+      jobCompany: a.jobCompany ?? null,
+      jobUrl: a.jobUrl ?? null,
+      status: a.status,
+      appliedAt: a.appliedAt,
+      channel: a.channel,
+      cvVariantId: a.cvVariantId,
+      updatedAt: a.updatedAt,
+    })),
+    nextCursor: page.nextCursor,
+  };
 }
 
 /**

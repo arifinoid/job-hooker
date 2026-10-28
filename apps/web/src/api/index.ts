@@ -124,8 +124,11 @@ export const jobsApi = {
 }
 
 export const applicationsApi = {
-  list: (params?: { status?: string; search?: string; limit?: number; offset?: number }) =>
-    api.get<{ data: Application[]; count: number }>('/applications', { params }),
+  // Cursor pagination: pass the nextCursor of the previous page back as cursor.
+  list: (params?: { status?: string; search?: string; limit?: number; cursor?: string }) =>
+    api.get<{ data: Application[]; count: number; nextCursor: string | null }>('/applications', {
+      params,
+    }),
 
   getByJob: (jobId: string) =>
     api.get<{ data: Application }>(`/applications/job/${jobId}`),

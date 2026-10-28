@@ -160,8 +160,40 @@ export interface ApplicationFilter {
   search?: string;
 }
 
-/** Builds the WHERE clause shared by listApplications and countApplications. */
-function applicationFilter(filter: ApplicationFilter): {
+/** Position of the last row of a page: the keyset, not an offset. */
+export interface ApplicationCursor {
+  updatedAt: string;
+  id: string;
+}
+
+/** Opaque token so clients cannot depend on the shape (or forge a position). */
+export function encodeApplicationCursor(cursor: ApplicationCursor): string {
+  return Buffer.from(
+    JSON.stringify({ u: cursor.updatedAt, i: cursor.id }),
+    "utf8",
+  ).toString("base64url");
+}
+
+/** Returns null for anything that is not a cursor this module produced. */
+export function decodeApplicationCursor(value: string): ApplicationCursor | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const { u, i } = parsed as { u?: unknown; i?: unknown };
+  if (typeof u !== "string" || typeof i !== "string") return null;
+  if (!u || !i || Number.isNaN(Date.parse(u))) return null;
+  return { updatedAt: u, id: i };
+}
+
+/** Builds the WHERE clause shared by every application query. */
+function applicationFilter(
+  filter: ApplicationFilter,
+  cursor?: ApplicationCursor,
+): {
   whereClause: string;
   params: (string | number | string[])[];
 } {
@@ -201,36 +233,47 @@ function applicationFilter(filter: ApplicationFilter): {
     params.push(`%${filter.search}%`);
   }
 
+  if (cursor) {
+    // Keyset: everything strictly "older" than the last row of the previous page.
+    // The id breaks ties on identical updated_at, so no row is skipped or repeated.
+    const at = `$${conditions.length + 1}`;
+    const id = `$${conditions.length + 2}`;
+    conditions.push(`(a.updated_at, a.id) < (${at}::timestamptz, ${id}::uuid)`);
+    params.push(cursor.updatedAt, cursor.id);
+  }
+
   return {
     whereClause: conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "",
     params,
   };
 }
 
-/** Total rows matching the same filter, for pagination metadata. */
-export async function countApplications(
-  sql: Sql,
-  filter: ApplicationFilter = {},
-): Promise<number> {
-  const { whereClause, params } = applicationFilter(filter);
-  const rows = await sql.unsafe(
-    `SELECT count(*)::int AS n
-     FROM application a
-     JOIN job j ON j.id = a.job_id
-     LEFT JOIN company c ON c.id = j.company_id
-     ${whereClause}`,
-    params,
-  );
-  return Number(rows[0]?.n ?? 0);
+export interface ApplicationPage {
+  items: ApplicationStatus[];
+  /** Cursor for the next page; null when this page is the last one. */
+  nextCursor: string | null;
 }
 
-export async function listApplications(
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+/**
+ * One page of applications, ordered by (updated_at, id) descending.
+ *
+ * Keyset pagination instead of LIMIT/OFFSET: the position is a value in the
+ * data, so inserting or updating an application while the client scrolls
+ * cannot duplicate or skip rows. It also avoids the COUNT(*) the old
+ * offset-based UI needed to know the number of pages.
+ */
+export async function listApplicationsPage(
   sql: Sql,
-  options: ApplicationFilter & { limit?: number; offset?: number } = {},
-): Promise<ApplicationStatus[]> {
-  const { whereClause, params } = applicationFilter(options);
-  const limit = options.limit ?? 50;
-  const offset = options.offset ?? 0;
+  options: ApplicationFilter & { limit?: number; cursor?: ApplicationCursor } = {},
+): Promise<ApplicationPage> {
+  const limit = Math.min(Math.max(options.limit ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
+  const { whereClause, params } = applicationFilter(options, options.cursor);
+
+  // One extra row tells us whether another page exists without a second query.
+  params.push(limit + 1);
 
   const sqlQuery = `
     SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at,
@@ -241,13 +284,28 @@ export async function listApplications(
     JOIN job j ON j.id = a.job_id
     LEFT JOIN company c ON c.id = j.company_id
     ${whereClause}
-    ORDER BY a.updated_at DESC
-    LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    ORDER BY a.updated_at DESC, a.id DESC
+    LIMIT $${params.length}
   `;
-  params.push(limit, offset);
 
   const rows = await sql.unsafe(sqlQuery, params);
-  return rows.map(mapApplication);
+  const items = rows.slice(0, limit).map(mapApplication);
+  const last = items[items.length - 1];
+  const nextCursor =
+    rows.length > limit && last
+      ? encodeApplicationCursor({ updatedAt: last.updatedAt, id: last.applicationId })
+      : null;
+
+  return { items, nextCursor };
+}
+
+/** First page as a plain array, for callers that do not paginate (CLI). */
+export async function listApplications(
+  sql: Sql,
+  options: ApplicationFilter & { limit?: number } = {},
+): Promise<ApplicationStatus[]> {
+  const page = await listApplicationsPage(sql, options);
+  return page.items;
 }
 
 /**
