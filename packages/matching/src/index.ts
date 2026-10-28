@@ -64,8 +64,56 @@ async function resolveQueryEmbedding(
   }
 }
 
-export async function searchJobs(sql: Sql, options: SearchOptions): Promise<SearchResult[]> {
-  const limit = options.limit ?? 20;
+/** Position in a relevance-ordered list: the sort value plus the row id. */
+export interface SearchCursor {
+  score: number;
+  jobId: string;
+}
+
+/** Opaque token so clients cannot depend on the shape of the position. */
+export function encodeSearchCursor(cursor: SearchCursor): string {
+  return Buffer.from(
+    JSON.stringify({ s: cursor.score, i: cursor.jobId }),
+    "utf8",
+  ).toString("base64url");
+}
+
+/** Returns null for anything that is not a cursor this module produced. */
+export function decodeSearchCursor(value: string): SearchCursor | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const { s, i } = parsed as { s?: unknown; i?: unknown };
+  if (typeof s !== "number" || !Number.isFinite(s)) return null;
+  if (typeof i !== "string" || !i) return null;
+  return { score: s, jobId: i };
+}
+
+export interface SearchPage {
+  items: SearchResult[];
+  /** Cursor for the next page; null when this page is the last one. */
+  nextCursor: string | null;
+}
+
+const DEFAULT_SEARCH_LIMIT = 20;
+const MAX_SEARCH_LIMIT = 100;
+
+/**
+ * One page of search results, ordered by relevance.
+ *
+ * Keyset pagination: the position is (relevance, job id), so a page boundary
+ * cannot repeat or skip a row. The relevance expression is computed per query,
+ * which is why it is part of the cursor instead of a stored column.
+ */
+export async function searchJobsPage(
+  sql: Sql,
+  options: SearchOptions & { cursor?: SearchCursor },
+): Promise<SearchPage> {
+  const limit = Math.min(Math.max(options.limit ?? DEFAULT_SEARCH_LIMIT, 1), MAX_SEARCH_LIMIT);
   const query = options.query.trim();
   const conditions: string[] = ["j.is_active"];
   const params: (string | number | boolean | string[])[] = [];
@@ -112,24 +160,35 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
       ? rankExpr
       : "NULL::real";
 
+  // A NULL relevance (browsing with no query and no embeddings) sorts as 0, so
+  // the row comparison used by the cursor stays well-defined.
+  const sortExpr = `COALESCE(${orderExpr}, 0)`;
+  if (options.cursor) {
+    const score = addParam(options.cursor.score);
+    const id = addParam(options.cursor.jobId);
+    conditions.push(`(${sortExpr}, j.id) < (${score}::real, ${id}::uuid)`);
+  }
+
   const whereClause = conditions.join(" AND ");
+  // One extra row tells us whether another page exists.
   const sqlQuery = `
     SELECT j.id, j.title, j.description, j.seniority, j.remote, j.location,
            c.name AS company,
            (SELECT string_agg(DISTINCT source, ',') FROM job_source js WHERE js.job_id = j.id) AS source,
            (SELECT url FROM job_source js WHERE js.job_id = j.id ORDER BY first_seen_at LIMIT 1) AS url,
            ${rankExpr} AS rank,
-           ${similarityExpr} AS similarity
+           ${similarityExpr} AS similarity,
+           ${sortExpr} AS sort_score
     FROM job j
     LEFT JOIN company c ON c.id = j.company_id
     ${embeddingParam ? "LEFT JOIN job_embedding e ON e.job_id = j.id" : ""}
     WHERE ${whereClause}
-    ORDER BY ${orderExpr} DESC, j.first_seen_at DESC NULLS LAST
-    LIMIT ${addParam(limit)}
+    ORDER BY ${sortExpr} DESC, j.id DESC
+    LIMIT ${addParam(limit + 1)}
   `;
 
   const rows = await sql.unsafe(sqlQuery, params);
-  return rows.map((r) => ({
+  const items = rows.slice(0, limit).map((r) => ({
     jobId: r.id as string,
     title: r.title as string,
     company: r.company as string | null,
@@ -142,6 +201,20 @@ export async function searchJobs(sql: Sql, options: SearchOptions): Promise<Sear
     source: r.source as string | null,
     url: r.url as string | null,
   }));
+
+  const last = rows[limit - 1];
+  const nextCursor =
+    rows.length > limit && last
+      ? encodeSearchCursor({ score: Number(last.sort_score), jobId: last.id as string })
+      : null;
+
+  return { items, nextCursor };
+}
+
+/** First page as a plain array, for callers that do not paginate. */
+export async function searchJobs(sql: Sql, options: SearchOptions): Promise<SearchResult[]> {
+  const page = await searchJobsPage(sql, options);
+  return page.items;
 }
 
 export interface MatchInfo {
@@ -193,10 +266,65 @@ export const MAX_CANDIDATE_POOL = 150;
  * Ties fall back to the search rank (higher is better) and then to the title,
  * so repeated calls return the same order.
  */
-export function compareShortlistItems(a: ShortlistItem, b: ShortlistItem): number {
-  if (b.match.score !== a.match.score) return b.match.score - a.match.score;
+/** Everything the shortlist ordering depends on; the cursor stores exactly this. */
+export interface ShortlistSortKey {
+  score: number;
+  rank: number;
+  title: string;
+  jobId: string;
+}
+
+/** Total order: score, then search rank, then title, then id (never ties). */
+export function compareShortlistKeys(a: ShortlistSortKey, b: ShortlistSortKey): number {
+  if (b.score !== a.score) return b.score - a.score;
   if (b.rank !== a.rank) return b.rank - a.rank;
-  return a.title.localeCompare(b.title);
+  const byTitle = a.title.localeCompare(b.title);
+  if (byTitle !== 0) return byTitle;
+  return a.jobId.localeCompare(b.jobId);
+}
+
+export function shortlistSortKey(item: ShortlistItem): ShortlistSortKey {
+  return {
+    score: item.match.score,
+    rank: item.rank,
+    title: item.title,
+    jobId: item.jobId,
+  };
+}
+
+export function compareShortlistItems(a: ShortlistItem, b: ShortlistItem): number {
+  return compareShortlistKeys(shortlistSortKey(a), shortlistSortKey(b));
+}
+
+export interface ShortlistPage {
+  items: ShortlistItem[];
+  /** Cursor for the next page; null when this page is the last one. */
+  nextCursor: string | null;
+}
+
+/** Opaque token so clients cannot depend on the shape of the position. */
+export function encodeShortlistCursor(key: ShortlistSortKey): string {
+  return Buffer.from(
+    JSON.stringify({ s: key.score, r: key.rank, t: key.title, i: key.jobId }),
+    "utf8",
+  ).toString("base64url");
+}
+
+/** Returns null for anything that is not a cursor this module produced. */
+export function decodeShortlistCursor(value: string): ShortlistSortKey | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const { s, r, t, i } = parsed as { s?: unknown; r?: unknown; t?: unknown; i?: unknown };
+  if (typeof s !== "number" || !Number.isFinite(s)) return null;
+  if (typeof r !== "number" || !Number.isFinite(r)) return null;
+  if (typeof t !== "string") return null;
+  if (typeof i !== "string" || !i) return null;
+  return { score: s, rank: r, title: t, jobId: i };
 }
 
 interface MatchJobRow extends MatchJobInput {
@@ -320,6 +448,29 @@ export async function ensureMatchForJob(
   return scored.match;
 }
 
+/** Score every candidate, drop the dismissed ones, and sort by match score. */
+async function scoreShortlistCandidates(
+  sql: Sql,
+  masterId: string,
+  masterData: unknown,
+  results: SearchResult[],
+): Promise<ShortlistItem[]> {
+  const jobs = await loadMatchJobs(sql, results.map((result) => result.jobId));
+  const items: ShortlistItem[] = [];
+  for (const result of results) {
+    const job = jobs.get(result.jobId);
+    if (!job) continue;
+    const scored = await scoreAndSave(sql, masterId, masterData as MasterCv, job);
+    if (scored.match.feedback === "dismissed") continue;
+    items.push({ ...result, coverage: scored.coverage, match: scored.match });
+  }
+  items.sort(compareShortlistItems);
+  return items;
+}
+
+/** Upper bound for one shortlist page. */
+export const MAX_SHORTLIST_PAGE = 50;
+
 export async function shortlistForCv(
   sql: Sql,
   userId: string,
@@ -344,20 +495,52 @@ export async function shortlistForCv(
   });
   if (results.length === 0) return [];
 
-  const jobs = await loadMatchJobs(sql, results.map((result) => result.jobId));
-  const items: ShortlistItem[] = [];
-  for (const result of results) {
-    const job = jobs.get(result.jobId);
-    if (!job) continue;
-    const scored = await scoreAndSave(
-      sql,
-      master.id,
-      master.data as unknown as MasterCv,
-      job,
-    );
-    if (scored.match.feedback === "dismissed") continue;
-    items.push({ ...result, coverage: scored.coverage, match: scored.match });
-  }
-  items.sort(compareShortlistItems);
+  const items = await scoreShortlistCandidates(sql, master.id, master.data, results);
   return items.slice(0, limit);
+}
+
+/**
+ * One page of the shortlist.
+ *
+ * The match score is computed, not stored in the job row, so the cursor carries
+ * the whole sort key (score, rank, title, id). The candidate pool is fixed at
+ * MAX_CANDIDATE_POOL regardless of the page size: a pool that shrank with the
+ * page size would make page 2 a different candidate set than page 1.
+ */
+export async function shortlistPageForCv(
+  sql: Sql,
+  userId: string,
+  options: ShortlistOptions & { cursor?: ShortlistSortKey }
+): Promise<ShortlistPage> {
+  const master = await currentMasterCv(sql, userId);
+  if (!master) throw new Error("No master CV found");
+
+  const limit = Math.min(Math.max(options.limit ?? DEFAULT_SHORTLIST_LIMIT, 1), MAX_SHORTLIST_PAGE);
+  const candidateLimit = options.candidateLimit ?? MAX_CANDIDATE_POOL;
+
+  const results = await searchJobs(sql, {
+    query: options.query,
+    seniority: options.seniority,
+    remote: options.remote,
+    location: options.location,
+    limit: candidateLimit,
+  });
+  if (results.length === 0) return { items: [], nextCursor: null };
+
+  const items = await scoreShortlistCandidates(sql, master.id, master.data, results);
+
+  const cursor = options.cursor;
+  const remaining = cursor
+    ? items.filter((item) => compareShortlistKeys(shortlistSortKey(item), cursor) > 0)
+    : items;
+  const page = remaining.slice(0, limit);
+  const last = page[page.length - 1];
+
+  return {
+    items: page,
+    nextCursor:
+      remaining.length > limit && last
+        ? encodeShortlistCursor(shortlistSortKey(last))
+        : null,
+  };
 }

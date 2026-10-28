@@ -80,11 +80,14 @@ type ApiClient = {
 const api = instance as unknown as ApiClient
 
 export const jobsApi = {
+  // Cursor pagination: pass the nextCursor of the previous page back as cursor.
   search: (params: SearchJobsParams) =>
-    api.get<{ data: Job[]; count: number }>('/jobs/search', { params }),
+    api.get<{ data: Job[]; count: number; nextCursor: string | null }>('/jobs/search', { params }),
 
   shortlist: (params: SearchJobsParams) =>
-    api.get<{ data: ShortlistJob[]; count: number }>('/jobs/shortlist', { params }),
+    api.get<{ data: ShortlistJob[]; count: number; nextCursor: string | null }>('/jobs/shortlist', {
+      params,
+    }),
 
   // Tailoring calls the LLM, which can take over a minute; the default 30s
   // axios timeout would abort the request while the server is still working.
@@ -124,8 +127,11 @@ export const jobsApi = {
 }
 
 export const applicationsApi = {
-  list: (params?: { status?: string; search?: string; limit?: number; offset?: number }) =>
-    api.get<{ data: Application[]; count: number }>('/applications', { params }),
+  // Cursor pagination: pass the nextCursor of the previous page back as cursor.
+  list: (params?: { status?: string; search?: string; limit?: number; cursor?: string }) =>
+    api.get<{ data: Application[]; count: number; nextCursor: string | null }>('/applications', {
+      params,
+    }),
 
   getByJob: (jobId: string) =>
     api.get<{ data: Application }>(`/applications/job/${jobId}`),

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,7 +27,8 @@ export function Jobs() {
   const [seniority, setSeniority] = useState('')
   const [remote, setRemote] = useState(false)
   const [location, setLocation] = useState('')
-  const [limit] = useState(20)
+  // Rows per request; the rest arrive as the user scrolls.
+  const PAGE_SIZE = 10
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
   const [tailorResults, setTailorResults] = useState<Record<string, TailorResponse>>({})
   // Variant id per job, also filled by the bulk run (which returns a report
@@ -81,28 +82,61 @@ ${match.reasons.join('\n')}`
     return () => window.removeEventListener(TOUR_PREPARE_EVENT, onPrepare)
   }, [])
 
-  const { data: jobsData, isLoading, error, refetch } = useQuery({
-    queryKey: ['jobs', 'search', { query: debouncedQuery, seniority, remote, location, limit }],
-    queryFn: async () => {
+  const {
+    data: jobsData,
+    isLoading,
+    error,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['jobs', 'search', { query: debouncedQuery, seniority, remote, location }],
+    queryFn: async ({ pageParam }) => {
       const params = {
         query: debouncedQuery,
         seniority: seniority || undefined,
         remote: remote || undefined,
         location: location || undefined,
-        limit,
+        limit: PAGE_SIZE,
+        cursor: pageParam ?? undefined,
       }
       try {
         return await jobsApi.shortlist(params)
       } catch (err) {
         // Without a master CV, still show search results (without match score).
         if (err instanceof Error && /master cv/i.test(err.message)) {
-          return (await jobsApi.search(params)) as { data: ShortlistJob[]; count: number }
+          return (await jobsApi.search(params)) as {
+            data: ShortlistJob[]
+            count: number
+            nextCursor: string | null
+          }
         }
         throw err
       }
     },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: shouldFetch,
   })
+
+  const jobs = jobsData?.pages.flatMap((page) => page.data) ?? []
+
+  // Infinite scroll: load the next page when the sentinel enters the viewport.
+  // The button inside it stays as the keyboard/fallback path.
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || !hasNextPage) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !isFetchingNextPage) void fetchNextPage()
+      },
+      { rootMargin: '200px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -357,23 +391,23 @@ ${match.reasons.join('\n')}`
         </div>
       )}
 
-      {jobsData && jobsData.data && jobsData.data.length > 0 && (
+      {jobs.length > 0 && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              {t('jobs.resultCount', { count: jobsData.data.length })}
+              {t('jobs.resultCount', { count: jobs.length })}
             </p>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => handleTailorAll(jobsData.data.map((job) => job.jobId))}
+              onClick={() => handleTailorAll(jobs.map((job) => job.jobId))}
               disabled={bulkPending}
             >
               {bulkPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('jobs.tailorAll', { count: jobsData.data.length })}
+              {t('jobs.tailorAll', { count: jobs.length })}
             </Button>
           </div>
-          {jobsData.data.map((job) => {
+          {jobs.map((job) => {
             const isExpanded = expandedJobs[job.jobId]
             const match = job.match ?? tailorResults[job.jobId]?.match
             const tailor = tailorResults[job.jobId]
@@ -611,7 +645,26 @@ ${match.reasons.join('\n')}`
         </div>
       )}
 
-      {!isLoading && jobsData && jobsData.data.length === 0 && (
+      {hasNextPage && (
+        <div ref={sentinelRef} className="flex justify-center py-4">
+          <Button
+            variant="outline"
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
+          >
+            {isFetchingNextPage && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isFetchingNextPage ? t('jobs.loadingMore') : t('jobs.loadMore')}
+          </Button>
+        </div>
+      )}
+
+      {!hasNextPage && jobs.length > 0 && (
+        <p className="py-4 text-center text-sm text-muted-foreground">
+          {t('jobs.endOfList')}
+        </p>
+      )}
+
+      {!isLoading && jobs.length === 0 && shouldFetch && (
         <div className="text-center py-12">
           <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
           <h3 className="mt-4 text-lg font-medium">{t('jobs.noMatchesTitle')}</h3>
@@ -632,7 +685,7 @@ ${match.reasons.join('\n')}`
         </div>
       )}
 
-      {isLoading && !jobsData && (
+      {isLoading && jobs.length === 0 && (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <Card key={i} className="animate-pulse">

@@ -20,6 +20,8 @@ export interface SearchJobsParams {
   seniority?: string
   remote?: boolean
   location?: string
+  /** Opaque keyset position returned as nextCursor by the previous page. */
+  cursor?: string
 }
 
 export type MatchFeedback = 'shortlisted' | 'saved' | 'dismissed' | 'applied'

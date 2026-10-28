@@ -14,9 +14,9 @@ import {
   ensureMatchForJob,
   matchingInsights,
   scoreMatchForJob,
-  searchJobs,
+  searchJobsPage,
   setMatchFeedback,
-  shortlistForCv,
+  shortlistPageForCv,
 } from "@jh/matching";
 import {
   renderPdf,
@@ -28,12 +28,12 @@ import {
   createApplication,
   getApplication,
   getApplicationByJob,
-  listApplications,
+  listApplicationsPage,
   getStaleApplications,
   addOutcomeEvent,
   updateApplication,
   countApplicationsByStatus,
-  countApplications,
+  type ApplicationCursor,
 } from "@jh/tracking";
 import {
   findJobForTailoring,
@@ -63,6 +63,7 @@ import type {
   SearchJobsInput,
   ShortlistJobsInput,
   SearchJobsOutput,
+  JobSearchPageOutput,
   TailorJobInput,
   TailorJobOutput,
   BulkTailorInput,
@@ -93,12 +94,13 @@ import type {
   DeleteUserDataOutput,
 } from "../domain/types";
 
-/** Search jobs via FTS */
+/** Search jobs via FTS, one keyset page at a time. */
 export async function searchJobsUseCase(
   sql: Sql,
   input: SearchJobsInput
-): Promise<SearchJobsOutput[]> {
-  return searchJobs(sql, input);
+): Promise<JobSearchPageOutput> {
+  const page = await searchJobsPage(sql, input);
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 
 /** Save/dismiss match feedback for a job. */
@@ -116,16 +118,17 @@ export async function shortlistJobsUseCase(
   sql: Sql,
   userId: string,
   input: ShortlistJobsInput
-): Promise<SearchJobsOutput[]> {
-  const results = await shortlistForCv(sql, userId, {
+): Promise<JobSearchPageOutput> {
+  const page = await shortlistPageForCv(sql, userId, {
     query: input.query,
     limit: input.limit,
     seniority: input.seniority,
     remote: input.remote,
     location: input.location,
     candidateLimit: input.candidateLimit,
+    cursor: input.cursor,
   });
-  return results.map((r) => ({
+  const items = page.items.map((r) => ({
     jobId: r.jobId,
     title: r.title,
     company: r.company,
@@ -140,6 +143,7 @@ export async function shortlistJobsUseCase(
     coverage: r.coverage,
     match: r.match,
   }));
+  return { items, nextCursor: page.nextCursor };
 }
 
 /** Tailor CV for a specific job */
@@ -424,44 +428,44 @@ export async function getApplicationUseCase(
   };
 }
 
-/** List applications with filters */
-/** Total applications matching the filter, so the client can paginate. */
-export async function countApplicationsUseCase(
-  sql: Sql,
-  userId: string,
-  options: { status?: string[]; search?: string } = {}
-): Promise<number> {
-  return countApplications(sql, {
-    status: options.status,
-    userId,
-    search: options.search,
-  });
+/** One page of applications plus the cursor for the next one. */
+export interface ApplicationListPage {
+  items: ApplicationOutput[];
+  nextCursor: string | null;
 }
 
 export async function listApplicationsUseCase(
   sql: Sql,
   userId: string,
-  options: { status?: string[]; search?: string; limit?: number; offset?: number } = {}
-): Promise<ApplicationOutput[]> {
-  const apps = await listApplications(sql, {
+  options: {
+    status?: string[];
+    search?: string;
+    limit?: number;
+    cursor?: ApplicationCursor;
+  } = {}
+): Promise<ApplicationListPage> {
+  const page = await listApplicationsPage(sql, {
     status: options.status,
     userId,
     search: options.search,
     limit: options.limit,
-    offset: options.offset,
+    cursor: options.cursor,
   });
-  return apps.map((a) => ({
-    applicationId: a.applicationId,
-    jobId: a.jobId,
-    jobTitle: a.jobTitle ?? null,
-    jobCompany: a.jobCompany ?? null,
-    jobUrl: a.jobUrl ?? null,
-    status: a.status,
-    appliedAt: a.appliedAt,
-    channel: a.channel,
-    cvVariantId: a.cvVariantId,
-    updatedAt: a.updatedAt,
-  }));
+  return {
+    items: page.items.map((a) => ({
+      applicationId: a.applicationId,
+      jobId: a.jobId,
+      jobTitle: a.jobTitle ?? null,
+      jobCompany: a.jobCompany ?? null,
+      jobUrl: a.jobUrl ?? null,
+      status: a.status,
+      appliedAt: a.appliedAt,
+      channel: a.channel,
+      cvVariantId: a.cvVariantId,
+      updatedAt: a.updatedAt,
+    })),
+    nextCursor: page.nextCursor,
+  };
 }
 
 /**

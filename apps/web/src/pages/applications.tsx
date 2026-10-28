@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -39,6 +39,9 @@ const STATUS_VALUES = [
 
 const OUTCOME_KINDS = ['replied', 'interview', 'offer', 'rejected', 'ghosted'] as const
 
+/** Rows per request; the rest arrive as the user scrolls. */
+const PAGE_SIZE = 10
+
 export function Applications() {
   const { t, formatDate, formatRelative } = useI18n()
   const queryClient = useQueryClient()
@@ -47,15 +50,37 @@ export function Applications() {
   const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({})
   const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['applications', 'list', { status: statusFilter, search: debouncedSearch }],
-    queryFn: () =>
-      applicationsApi.list({
-        status: statusFilter || undefined,
-        search: debouncedSearch || undefined,
-        limit: 50,
-      }),
-  })
+  const { data, isLoading, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useInfiniteQuery({
+      queryKey: ['applications', 'list', { status: statusFilter, search: debouncedSearch }],
+      queryFn: ({ pageParam }) =>
+        applicationsApi.list({
+          status: statusFilter || undefined,
+          search: debouncedSearch || undefined,
+          limit: PAGE_SIZE,
+          cursor: pageParam ?? undefined,
+        }),
+      initialPageParam: null as string | null,
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+    })
+
+  const apps = data?.pages.flatMap((page) => page.data) ?? []
+
+  // Infinite scroll: load the next page when the sentinel enters the viewport.
+  // The button inside it stays as the keyboard/fallback path.
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || !hasNextPage) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !isFetchingNextPage) void fetchNextPage()
+      },
+      { rootMargin: '200px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
   const createMutation = useMutation({
     mutationFn: (jobId: string) => applicationsApi.create({ jobId, channel: 'url' }),
@@ -156,9 +181,9 @@ export function Applications() {
         </div>
       )}
 
-      {data && data.data && data.data.length > 0 && (
+      {apps.length > 0 && (
         <div className="space-y-4">
-          {data.data.map((app) => {
+          {apps.map((app) => {
             const isExpanded = expandedApps[app.applicationId]
             const statusColor = statusColors[app.status] || 'bg-gray-100 text-gray-800'
             return (
@@ -263,7 +288,7 @@ export function Applications() {
         </div>
       )}
 
-      {!data && !isLoading && (
+      {apps.length === 0 && !isLoading && (
         <div className="text-center py-12">
           <FileText className="mx-auto h-12 w-12 text-muted-foreground/50" />
           <h3 className="mt-4 text-lg font-medium">{t('applications.emptyTitle')}</h3>
@@ -271,7 +296,7 @@ export function Applications() {
         </div>
       )}
 
-      {isLoading && !data && (
+      {isLoading && apps.length === 0 && (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <Card key={i} className="animate-pulse">
@@ -286,6 +311,25 @@ export function Applications() {
             </Card>
           ))}
         </div>
+      )}
+
+      {hasNextPage && (
+        <div ref={sentinelRef} className="flex justify-center py-4">
+          <Button
+            variant="outline"
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
+          >
+            {isFetchingNextPage && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isFetchingNextPage ? t('applications.loadingMore') : t('applications.loadMore')}
+          </Button>
+        </div>
+      )}
+
+      {!hasNextPage && apps.length > 0 && (
+        <p className="py-4 text-center text-sm text-muted-foreground">
+          {t('applications.endOfList')}
+        </p>
       )}
     </div>
   )
