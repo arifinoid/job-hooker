@@ -445,6 +445,7 @@ export async function listApplicationsUseCase(
 ): Promise<ApplicationOutput[]> {
   const apps = await listApplications(sql, {
     status: options.status,
+    userId,
     search: options.search,
     limit: options.limit,
     offset: options.offset,
