@@ -14,9 +14,9 @@ import {
   ensureMatchForJob,
   matchingInsights,
   scoreMatchForJob,
-  searchJobs,
+  searchJobsPage,
   setMatchFeedback,
-  shortlistForCv,
+  shortlistPageForCv,
 } from "@jh/matching";
 import {
   renderPdf,
@@ -63,6 +63,7 @@ import type {
   SearchJobsInput,
   ShortlistJobsInput,
   SearchJobsOutput,
+  JobSearchPageOutput,
   TailorJobInput,
   TailorJobOutput,
   BulkTailorInput,
@@ -93,12 +94,13 @@ import type {
   DeleteUserDataOutput,
 } from "../domain/types";
 
-/** Search jobs via FTS */
+/** Search jobs via FTS, one keyset page at a time. */
 export async function searchJobsUseCase(
   sql: Sql,
   input: SearchJobsInput
-): Promise<SearchJobsOutput[]> {
-  return searchJobs(sql, input);
+): Promise<JobSearchPageOutput> {
+  const page = await searchJobsPage(sql, input);
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 
 /** Save/dismiss match feedback for a job. */
@@ -116,16 +118,17 @@ export async function shortlistJobsUseCase(
   sql: Sql,
   userId: string,
   input: ShortlistJobsInput
-): Promise<SearchJobsOutput[]> {
-  const results = await shortlistForCv(sql, userId, {
+): Promise<JobSearchPageOutput> {
+  const page = await shortlistPageForCv(sql, userId, {
     query: input.query,
     limit: input.limit,
     seniority: input.seniority,
     remote: input.remote,
     location: input.location,
     candidateLimit: input.candidateLimit,
+    cursor: input.cursor,
   });
-  return results.map((r) => ({
+  const items = page.items.map((r) => ({
     jobId: r.jobId,
     title: r.title,
     company: r.company,
@@ -140,6 +143,7 @@ export async function shortlistJobsUseCase(
     coverage: r.coverage,
     match: r.match,
   }));
+  return { items, nextCursor: page.nextCursor };
 }
 
 /** Tailor CV for a specific job */

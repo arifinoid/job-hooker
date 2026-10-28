@@ -5,18 +5,41 @@
 import type { ConnectorStatus, MasterCv } from "@jh/core";
 
 // Job search
+/** Keyset position in a relevance-ordered result list. */
+export interface JobSearchCursor {
+  score: number;
+  jobId: string;
+}
+
+/** Keyset position in the shortlist, which is ordered by match score. */
+export interface ShortlistCursor {
+  score: number;
+  rank: number;
+  title: string;
+  jobId: string;
+}
+
 export interface SearchJobsInput {
   query: string;
   limit?: number;
   seniority?: string[];
   remote?: boolean;
   location?: string;
+  /** Opaque position returned as nextCursor by the previous page. */
+  cursor?: JobSearchCursor;
 }
 
 /** Search input for the shortlist, which ranks by match score. */
-export interface ShortlistJobsInput extends SearchJobsInput {
+export interface ShortlistJobsInput extends Omit<SearchJobsInput, "cursor"> {
   /** How many search candidates to score before picking the best ones. */
   candidateLimit?: number;
+  cursor?: ShortlistCursor;
+}
+
+/** One page of job results plus the cursor for the next one. */
+export interface JobSearchPageOutput {
+  items: SearchJobsOutput[];
+  nextCursor: string | null;
 }
 
 export interface MatchOutput {

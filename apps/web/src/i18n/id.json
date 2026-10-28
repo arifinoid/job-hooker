@@ -55,6 +55,9 @@
     "other": "{count} lowongan, diurutkan berdasarkan skor kecocokan."
   },
   "jobs.tailorAll": "Sesuaikan semua ({count})",
+  "jobs.loadMore": "Muat lowongan lagi",
+  "jobs.loadingMore": "Memuat lowongan lagi...",
+  "jobs.endOfList": "Tidak ada lowongan lain untuk pencarian ini.",
   "jobs.remote": "Remote",
   "jobs.matchBadge": "Kecocokan {score}",
   "jobs.matchAria": "Skor kecocokan {score} dari 100",
