@@ -55,6 +55,9 @@
     "other": "{count} jobs, ordered by match score."
   },
   "jobs.tailorAll": "Tailor all ({count})",
+  "jobs.loadMore": "Load more jobs",
+  "jobs.loadingMore": "Loading more jobs...",
+  "jobs.endOfList": "No more jobs for this search.",
   "jobs.remote": "Remote",
   "jobs.matchBadge": "Match {score}",
   "jobs.matchAria": "Match score {score} out of 100",

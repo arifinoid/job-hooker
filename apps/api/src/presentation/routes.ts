@@ -47,6 +47,7 @@ import {
   parseAnswersPatch,
   decodeApplicationCursor,
 } from "@jh/tracking";
+import { decodeSearchCursor, decodeShortlistCursor } from "@jh/matching";
 import { apiErrorBody, describeApiError } from "./errors";
 import { enqueue, queueEnabled, queueStats, queueStatsDetailed, redisConfigured } from "@jh/queue";
 import { llmCacheStats } from "@jh/llm";
@@ -72,16 +73,18 @@ import {
 } from "./security";
 
 // Validation schemas
-const searchSchema = z.object({
+export const searchSchema = z.object({
   query: z.string().trim().optional().default(""),
   limit: z.coerce.number().int().positive().max(100).optional(),
   seniority: z.string().optional().transform((s) => s?.split(",").map((x) => x.trim())),
   remote: z.coerce.boolean().optional(),
   location: z.string().optional(),
+  // Opaque keyset position, returned as nextCursor by the previous page.
+  cursor: z.string().min(1).max(512).optional(),
 });
 
 /** The shortlist ranks by match score, so it can score a wider candidate pool. */
-const shortlistSchema = searchSchema.extend({
+export const shortlistSchema = searchSchema.extend({
   candidates: z.coerce.number().int().positive().max(300).optional(),
 });
 
@@ -567,8 +570,14 @@ app.get("/metrics", async (c) => {
 app.get("/api/jobs/search", async (c) => {
   const query = searchSchema.parse(c.req.query());
   const sql = getSql();
-  const results = await searchJobsUseCase(sql, query);
-  return c.json({ data: results, count: results.length });
+
+  const cursor = query.cursor ? decodeSearchCursor(query.cursor) : null;
+  if (query.cursor && !cursor) {
+    return c.json(apiErrorBody("INVALID_CURSOR", "Invalid pagination cursor"), 400);
+  }
+
+  const page = await searchJobsUseCase(sql, { ...query, cursor: cursor ?? undefined });
+  return c.json({ data: page.items, count: page.items.length, nextCursor: page.nextCursor });
 });
 
 // Shortlist with coverage, ordered by match score
@@ -576,16 +585,23 @@ app.get("/api/jobs/shortlist", async (c) => {
   const query = shortlistSchema.parse(c.req.query());
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
+
+  const cursor = query.cursor ? decodeShortlistCursor(query.cursor) : null;
+  if (query.cursor && !cursor) {
+    return c.json(apiErrorBody("INVALID_CURSOR", "Invalid pagination cursor"), 400);
+  }
+
   try {
-    const results = await shortlistJobsUseCase(sql, userId, {
+    const page = await shortlistJobsUseCase(sql, userId, {
       query: query.query,
       limit: query.limit,
       seniority: query.seniority,
       remote: query.remote,
       location: query.location,
       candidateLimit: query.candidates,
+      cursor: cursor ?? undefined,
     });
-    return c.json({ data: results, count: results.length });
+    return c.json({ data: page.items, count: page.items.length, nextCursor: page.nextCursor });
   } catch (err) {
     if (err instanceof Error && err.message === "No master CV found") {
       return c.json(apiErrorBody("NO_MASTER_CV", "No master CV found"), 422);
