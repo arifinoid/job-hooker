@@ -792,8 +792,9 @@ yang muncul di situ sudah ada di `main`: spec Playwright ikut terpanggil
 `bun test`, sementara CI memakai daftar path eksplisit. Job CI `integration`
 menjalankan seluruh suite dengan Postgres: **493 pass / 7 skip / 0 fail**.
 
-Coverage diukur di job yang sama (`--coverage-reporter=lcov`): **76.47% baris
-(7257/9490)** dan **82.75% fungsi (758/916)**. Ambangnya 75% / 80%, ditegakkan
+Coverage diukur di job yang sama (`--coverage-reporter=lcov`): **76.85% baris
+(7292/9489)** dan **83.21% fungsi (768/923)** di CI (di lokal ~76.5% / ~82.8%,
+selisih dari beberapa jalur yang bergantung env). Ambangnya 75% / 80%, ditegakkan
 `scripts/coverage-gate.ts` karena Bun 1.4.2 menerima `--coverage-threshold`
 tapi mengabaikannya. Tanpa `RUN_DB_TESTS=1` angkanya jatuh ke ~59% (144 test DB
 di-skip), jadi gate-nya sengaja dipasang di job yang punya Postgres. `apps/cli`
