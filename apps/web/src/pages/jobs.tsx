@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { jobsApi, applicationsApi, settingsApi, applyApi } from '@/api'
 import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
-import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { useJobsFilters } from '@/hooks/use-filters'
 import { TOUR_PREPARE_EVENT, TOUR_SAMPLE_QUERY } from '@/components/tour/tour-steps'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
 import { useI18n } from '@/i18n/provider'
@@ -23,10 +23,10 @@ const SENIORITY_LEVELS = ['junior', 'mid', 'senior', 'lead', 'principal'] as con
 
 export function Jobs() {
   const { t } = useI18n()
-  const [query, setQuery] = useState('')
-  const [seniority, setSeniority] = useState('')
-  const [remote, setRemote] = useState(false)
-  const [location, setLocation] = useState('')
+  // The search and the filters live in the URL, so a refresh, a shared link
+  // and the back button all keep them.
+  const { filters, update, searchInput, setSearchInput, hasFilters, seed } =
+    useJobsFilters(SENIORITY_LEVELS)
   // Rows per request; the rest arrive as the user scrolls.
   const PAGE_SIZE = 10
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
@@ -55,15 +55,24 @@ ${match.reasons.join('\n')}`
   const [defaultsApplied, setDefaultsApplied] = useState(false)
   useEffect(() => {
     if (!settings?.data || defaultsApplied) return
+    // A URL that already carries filters wins: the user asked for those.
+    if (hasFilters) {
+      setDefaultsApplied(true)
+      return
+    }
     const defaults = settings.data.searchDefaults
-    if (defaults.keywords.length > 0) setQuery(defaults.keywords.join(' '))
-    if (defaults.location) setLocation(defaults.location)
-    if (defaults.remote) setRemote(true)
+    seed({
+      query: defaults.keywords.join(' '),
+      seniority: '',
+      remote: defaults.remote,
+      location: defaults.location,
+    })
     setDefaultsApplied(true)
-  }, [settings, defaultsApplied])
+  }, [settings, defaultsApplied, hasFilters, seed])
 
-  const debouncedQuery = useDebouncedValue(query, 400)
-  const shouldFetch = !!debouncedQuery || !!seniority || !!remote || !!location
+  // Read inside the tour handler without resubscribing on every keystroke.
+  const filtersRef = useRef(filters)
+  filtersRef.current = filters
 
   // The onboarding tour asks for a sample search, so the Tailor and Apply
   // buttons the later steps point at are really on the screen. The saved
@@ -74,9 +83,13 @@ ${match.reasons.join('\n')}`
       const detail = (event as CustomEvent<string>).detail
       if (detail !== 'show-jobs') return
       setDefaultsApplied(true)
-      setQuery((current) => current || TOUR_SAMPLE_QUERY)
-      setLocation('')
-      setRemote(false)
+      const current = filtersRef.current
+      seed({
+        ...current,
+        query: current.query || TOUR_SAMPLE_QUERY,
+        location: '',
+        remote: false,
+      })
     }
     window.addEventListener(TOUR_PREPARE_EVENT, onPrepare)
     return () => window.removeEventListener(TOUR_PREPARE_EVENT, onPrepare)
@@ -91,13 +104,13 @@ ${match.reasons.join('\n')}`
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ['jobs', 'search', { query: debouncedQuery, seniority, remote, location }],
+    queryKey: ['jobs', 'search', filters],
     queryFn: async ({ pageParam }) => {
       const params = {
-        query: debouncedQuery,
-        seniority: seniority || undefined,
-        remote: remote || undefined,
-        location: location || undefined,
+        query: filters.query,
+        seniority: filters.seniority || undefined,
+        remote: filters.remote || undefined,
+        location: filters.location || undefined,
         limit: PAGE_SIZE,
         cursor: pageParam ?? undefined,
       }
@@ -117,7 +130,7 @@ ${match.reasons.join('\n')}`
     },
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    enabled: shouldFetch,
+    enabled: hasFilters,
   })
 
   const jobs = jobsData?.pages.flatMap((page) => page.data) ?? []
@@ -327,14 +340,14 @@ ${match.reasons.join('\n')}`
                   id="query"
                   data-tour="jobs-search"
                   placeholder={t('jobs.searchPlaceholder')}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
                   className="pl-10"
                 />
               </div>
             </div>
             <div>
-              <Select value={seniority} onValueChange={setSeniority}>
+              <Select value={filters.seniority} onValueChange={(value) => update({ seniority: value })}>
                 <SelectTrigger>
                   <SelectValue placeholder={t('jobs.seniority')} />
                 </SelectTrigger>
@@ -349,7 +362,7 @@ ${match.reasons.join('\n')}`
               </Select>
             </div>
             <div>
-              <Select value={location} onValueChange={setLocation}>
+              <Select value={filters.location} onValueChange={(value) => update({ location: value })}>
                 <SelectTrigger>
                   <SelectValue placeholder={t('jobs.location')} />
                 </SelectTrigger>
@@ -368,8 +381,8 @@ ${match.reasons.join('\n')}`
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={remote}
-                  onChange={(e) => setRemote(e.target.checked)}
+                  checked={filters.remote}
+                  onChange={(e) => update({ remote: e.target.checked })}
                   className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
                 />
                 <span className="text-sm">{t('jobs.remoteOnly')}</span>
@@ -664,7 +677,7 @@ ${match.reasons.join('\n')}`
         </p>
       )}
 
-      {!isLoading && jobs.length === 0 && shouldFetch && (
+      {!isLoading && jobs.length === 0 && hasFilters && (
         <div className="text-center py-12">
           <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
           <h3 className="mt-4 text-lg font-medium">{t('jobs.noMatchesTitle')}</h3>
@@ -677,7 +690,7 @@ ${match.reasons.join('\n')}`
         </div>
       )}
 
-      {!shouldFetch && !isLoading && (
+      {!hasFilters && !isLoading && (
         <div className="text-center py-12">
           <Briefcase className="mx-auto h-12 w-12 text-muted-foreground/50" />
           <h3 className="mt-4 text-lg font-medium">{t('jobs.startSearchTitle')}</h3>

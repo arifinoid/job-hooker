@@ -10,7 +10,7 @@ import type { OutcomeRequest } from '@/types/api'
 import { cn } from '@/lib/utils'
 import { Loader2, FileText, Plus, Search, Filter, ChevronDown, ChevronUp } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
-import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { useApplicationFilters } from '@/hooks/use-filters'
 import { useI18n } from '@/i18n/provider'
 
 const statusColors: Record<string, string> = {
@@ -45,18 +45,18 @@ const PAGE_SIZE = 10
 export function Applications() {
   const { t, formatDate, formatRelative } = useI18n()
   const queryClient = useQueryClient()
-  const [statusFilter, setStatusFilter] = useState('')
-  const [searchQuery, setSearchQuery] = useState('')
+  // The filters live in the URL, so a refresh, a shared link and the back
+  // button all keep them.
+  const { filters, update, searchInput, setSearchInput } = useApplicationFilters(STATUS_VALUES)
   const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({})
-  const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
   const { data, isLoading, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
-      queryKey: ['applications', 'list', { status: statusFilter, search: debouncedSearch }],
+      queryKey: ['applications', 'list', filters],
       queryFn: ({ pageParam }) =>
         applicationsApi.list({
-          status: statusFilter || undefined,
-          search: debouncedSearch || undefined,
+          status: filters.status || undefined,
+          search: filters.search || undefined,
           limit: PAGE_SIZE,
           cursor: pageParam ?? undefined,
         }),
@@ -144,14 +144,14 @@ export function Applications() {
                 <Input
                   id="search"
                   placeholder={t('applications.searchPlaceholder')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
                   className="pl-10"
                 />
               </div>
             </div>
             <div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={filters.status} onValueChange={(value) => update({ status: value })}>
                 <SelectTrigger>
                   <SelectValue placeholder={t('applications.filterByStatus')} />
                 </SelectTrigger>
