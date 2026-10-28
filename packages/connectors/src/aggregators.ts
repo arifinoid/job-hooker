@@ -28,10 +28,14 @@ export function remotive(): Connector {
         ctx.log(`remotive: HTTP ${res.status}`);
         return;
       }
-      const payload = JSON.parse(res.body) as {
-        jobs?: { id: number; url: string; title: string; company_name?: string;
-                 candidate_required_location?: string; publication_date?: string; description?: string }[];
-      };
+      let payload: { jobs?: { id: number; url: string; title: string; company_name?: string;
+                 candidate_required_location?: string; publication_date?: string; description?: string }[] };
+      try {
+        payload = JSON.parse(res.body);
+      } catch {
+        ctx.log("remotive: malformed JSON response");
+        return;
+      }
       for (const j of payload.jobs ?? []) {
         yield {
           source: "remotive", sourceJobId: String(j.id), url: j.url, title: j.title,
@@ -59,7 +63,13 @@ export function remoteok(): Connector {
         ctx.log(`remoteok: HTTP ${res.status}`);
         return;
       }
-      const items = JSON.parse(res.body) as RemoteOkItem[];
+      let items: RemoteOkItem[];
+      try {
+        items = JSON.parse(res.body);
+      } catch {
+        ctx.log("remoteok: malformed JSON response");
+        return;
+      }
       for (const j of items) {
         // The first element is { legal: "..." } — it has no id/position.
         if (!j.id || !j.position) continue;
@@ -87,10 +97,14 @@ export function himalayas(): Connector {
         ctx.log(`himalayas: HTTP ${res.status}`);
         return;
       }
-      const payload = JSON.parse(res.body) as {
-        jobs?: { title: string; companyName?: string; applicationLink?: string; guid?: string;
-                 locationRestrictions?: string[]; pubDate?: number; description?: string; pubDateISO?: string }[];
-      };
+      let payload: { jobs?: { title: string; companyName?: string; applicationLink?: string; guid?: string;
+                 locationRestrictions?: string[]; pubDate?: number; description?: string; pubDateISO?: string }[] };
+      try {
+        payload = JSON.parse(res.body);
+      } catch {
+        ctx.log("himalayas: malformed JSON response");
+        return;
+      }
       for (const j of payload.jobs ?? []) {
         const url = j.applicationLink ?? j.guid;
         if (!url || !j.title) continue;
@@ -119,11 +133,15 @@ export function jobicy(): Connector {
         ctx.log(`jobicy: HTTP ${res.status}`);
         return;
       }
-      const payload = JSON.parse(res.body) as {
-        jobs?: { id: number; url: string; jobTitle: string; companyName?: string; jobGeo?: string;
+      let payload: { jobs?: { id: number; url: string; jobTitle: string; companyName?: string; jobGeo?: string;
                  jobDescription?: string; pubDate?: string; annualSalaryMin?: number; annualSalaryMax?: number;
-                 salaryCurrency?: string }[];
-      };
+                 salaryCurrency?: string }[] };
+      try {
+        payload = JSON.parse(res.body);
+      } catch {
+        ctx.log("jobicy: malformed JSON response");
+        return;
+      }
       for (const j of payload.jobs ?? []) {
         yield {
           source: "jobicy", sourceJobId: String(j.id), url: j.url, title: j.jobTitle,
@@ -149,10 +167,14 @@ export function arbeitnow(): Connector {
         ctx.log(`arbeitnow: HTTP ${res.status}`);
         return;
       }
-      const payload = JSON.parse(res.body) as {
-        data?: { slug: string; title: string; company_name?: string; location?: string; remote?: boolean;
-                 url?: string; description?: string; created_at?: number }[];
-      };
+      let payload: { data?: { slug: string; title: string; company_name?: string; location?: string; remote?: boolean;
+                 url?: string; description?: string; created_at?: number }[] };
+      try {
+        payload = JSON.parse(res.body);
+      } catch {
+        ctx.log("arbeitnow: malformed JSON response");
+        return;
+      }
       for (const j of payload.data ?? []) {
         if (!j.title || !j.slug) continue;
         yield {

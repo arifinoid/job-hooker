@@ -3,6 +3,7 @@
  * the master CV, job row, and extracted keywords.
  */
 import type { CoverageReport, Keyword, MasterCv } from "@jh/core";
+import { inferSeniority as coreInferSeniority, round2 } from "@jh/core";
 import { buildCoverageReport } from "@jh/cv";
 import type { MatchSubscores } from "@jh/db";
 
@@ -60,14 +61,8 @@ const VALID_SENIORITY = new Set<SeniorityLevel>([
 ]);
 
 export function inferSeniority(text: string | null | undefined): SeniorityLevel | null {
-  const value = text?.toLowerCase() ?? "";
-  if (!value) return null;
-  if (/\b(principal|staff|distinguished|architect)\b/.test(value)) return "principal";
-  if (/\b(head|lead|manager|supervisor|director|vp|vice president)\b/.test(value)) return "lead";
-  if (/\b(senior|sr\.?)\b/.test(value)) return "senior";
-  if (/\b(junior|jr\.?|intern|internship|entry|graduate|trainee)\b/.test(value)) return "junior";
-  if (/\b(mid|intermediate|associate)\b/.test(value)) return "mid";
-  return null;
+  if (!text) return null;
+  return coreInferSeniority(text) ?? null;
 }
 
 function cvSeniority(masterCv: MasterCv): SeniorityLevel | null {
@@ -181,10 +176,6 @@ function scoreRecency(
   if (days <= 60) return { value: 0.6, reason: `Job is ${days} days old.` };
   if (days <= 90) return { value: 0.4, reason: `Job is ${days} days old.` };
   return { value: 0.2, reason: `Job is old (${days} days).` };
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 export function scoreMatch(input: MatchScoreInput): MatchScoreResult {

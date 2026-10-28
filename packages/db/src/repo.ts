@@ -200,10 +200,15 @@ export async function saveMasterCv(
     const masterId = inserted[0]!.id as string;
 
     const facts = options.facts ?? [];
-    for (const fact of facts) {
+    // Pre-encode PII texts in parallel, then insert sequentially.
+    const encodedTexts = await Promise.all(
+      facts.map((f) => encodePiiText(f.text)),
+    );
+    for (let fi = 0; fi < facts.length; fi++) {
+      const fact = facts[fi]!;
       await tx`
         INSERT INTO cv_fact (master_cv_id, kind, text, entities, numbers, provenance)
-        VALUES (${masterId}, ${fact.kind}, ${await encodePiiText(fact.text)},
+        VALUES (${masterId}, ${fact.kind}, ${encodedTexts[fi]!},
                 ${fact.entities}, ${fact.numbers}, ${tx.json(fact.provenance as JsonInput)})`;
     }
     return { id: masterId, version, factsCount: facts.length };
@@ -499,6 +504,10 @@ export async function saveJobEmbeddings(sql: Sql, rows: JobEmbeddingRow[]): Prom
   try {
     await sql.begin(async (tx) => {
       for (const row of rows) {
+        // Guard: a non-finite element (NaN/Infinity) would produce invalid SQL.
+        if (!row.vector.every((n) => Number.isFinite(n))) {
+          throw new Error(`Invalid embedding vector for job ${row.jobId}: non-finite value`);
+        }
         const literal = `[${row.vector.join(",")}]`;
         await tx`
           INSERT INTO job_embedding (job_id, model, vector)

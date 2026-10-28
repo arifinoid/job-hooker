@@ -1,6 +1,7 @@
 /**
  * Presentation layer — HTTP routes with Zod validation.
  */
+import { resolve } from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { getConnInfo } from "hono/bun";
@@ -26,6 +27,7 @@ import {
   deleteUserDataUseCase,
   getApplicationUseCase,
   listApplicationsUseCase,
+  countApplicationsUseCase,
   getStaleApplicationsUseCase,
   recordOutcomeUseCase,
   ingestJobsUseCase,
@@ -228,6 +230,9 @@ const app = new Hono();
 const allowedOrigins = parseCorsOrigins(process.env.CORS_ORIGINS);
 const apiToken = () => process.env.API_TOKEN?.trim() ?? "";
 const authDisabled = () => process.env.AUTH_DISABLED === "1";
+if (allowedOrigins.length === 0 && !authDisabled()) {
+  console.warn("[api] CORS_ORIGINS is empty: the web UI cannot authenticate cross-origin with credentials.");
+}
 const rateLimiter = createRateLimiter({
   max: positiveInt(process.env.RATE_LIMIT_MAX, 120),
   windowMs: positiveInt(process.env.RATE_LIMIT_WINDOW_MS, 60_000),
@@ -369,14 +374,24 @@ app.use("*", async (c, next) => {
 });
 
 // The health of the connectors, read when Prometheus scrapes the metrics.
+// Both gauges share one sourceHealth() query per scrape cycle.
+let cachedHealth: { data: Awaited<ReturnType<typeof sourceHealth>>; at: number } | null = null;
+async function sharedSourceHealth() {
+  const now = Date.now();
+  if (cachedHealth && now - cachedHealth.at < 5000) return cachedHealth.data;
+  const sql = getSql();
+  const data = await sourceHealth(sql);
+  cachedHealth = { data, at: now };
+  return data;
+}
+
 const connectorLastRun = new Gauge({
   name: "jobhooker_connector_last_run_timestamp_seconds",
   help: "The moment of the last run of every connector",
   labelNames: ["source"],
   registers: [registry],
   collect: async function (this: Gauge) {
-    const sql = getSql();
-    for (const health of await sourceHealth(sql)) {
+    for (const health of await sharedSourceHealth()) {
       this.set({ source: health.source }, Date.parse(health.lastRunAt) / 1000);
     }
   },
@@ -388,8 +403,7 @@ const connectorFailures = new Gauge({
   labelNames: ["source"],
   registers: [registry],
   collect: async function (this: Gauge) {
-    const sql = getSql();
-    for (const health of await sourceHealth(sql)) {
+    for (const health of await sharedSourceHealth()) {
       this.set({ source: health.source }, health.failures7d);
     }
   },
@@ -548,12 +562,8 @@ app.get("/metrics", async (c) => {
 app.get("/api/jobs/search", async (c) => {
   const query = searchSchema.parse(c.req.query());
   const sql = getSql();
-  try {
-    const results = await searchJobsUseCase(sql, query);
-    return c.json({ data: results, count: results.length });
-  } finally {
-    // sql is singleton, don't close
-  }
+  const results = await searchJobsUseCase(sql, query);
+  return c.json({ data: results, count: results.length });
 });
 
 // Shortlist with coverage, ordered by match score
@@ -584,22 +594,20 @@ app.get("/api/matching/insights", async (c) => {
   const query = insightsSchema.parse(c.req.query());
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
-  try {
-    const insights = await matchingInsightsUseCase(sql, userId, {
-      since: query.since,
-      minSamples: query.minSamples,
-      topBuckets: query.topBuckets,
-    });
-    return c.json({ data: insights });
-  } finally {
-    // sql is singleton, don't close
-  }
+  const insights = await matchingInsightsUseCase(sql, userId, {
+    since: query.since,
+    minSamples: query.minSamples,
+    topBuckets: query.topBuckets,
+  });
+  return c.json({ data: insights });
 });
 
 // Match feedback: dismiss or save a shortlisted job
 app.post("/api/jobs/:id/feedback", async (c) => {
   const jobId = z.string().uuid().parse(c.req.param("id"));
-  const body = feedbackSchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = feedbackSchema.parse(json);
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
   try {
@@ -618,7 +626,9 @@ app.post("/api/jobs/:id/feedback", async (c) => {
 
 // Tailor CV for job
 app.post("/api/tailor", async (c) => {
-  const body = tailorSchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = tailorSchema.parse(json);
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
 
@@ -632,18 +642,17 @@ app.post("/api/tailor", async (c) => {
     if (job) return c.json({ data: { queued: true, jobId: job.id } }, 202);
   }
 
-  try {
-    const result = await tailorJobUseCase(sql, userId, body);
-    return c.json({ data: result });
-  } finally {
-  }
+  const result = await tailorJobUseCase(sql, userId, body);
+  return c.json({ data: result });
 });
 
 // Bulk tailor: N postings → N cv_variants, with a per-item report.
 // Runs in-process on purpose: the caller wants the per-item report, and a
 // queued job cannot return one. Single tailoring keeps the queue path.
 app.post("/api/tailor/bulk", async (c) => {
-  const body = bulkTailorSchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = bulkTailorSchema.parse(json);
   if (!body.jobIds?.length && !body.top) {
     return c.json(
       apiErrorBody("JOB_IDS_OR_TOP_REQUIRED", "Provide jobIds or top"),
@@ -665,13 +674,12 @@ app.post("/api/tailor/bulk", async (c) => {
 
 // Render cv_variant
 app.post("/api/render", async (c) => {
-  const body = renderSchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = renderSchema.parse(json);
   const sql = getSql();
-  try {
-    const outputs = await renderVariantUseCase(sql, body);
-    return c.json({ data: outputs });
-  } finally {
-  }
+  const outputs = await renderVariantUseCase(sql, body);
+  return c.json({ data: outputs });
 });
 
 // Download a rendered cv_variant directly (PDF/DOCX/TXT)
@@ -688,20 +696,21 @@ app.get("/api/variants/:variantId/render/:format", async (c) => {
 
 // Create application
 app.post("/api/applications", async (c) => {
-  const body = applySchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = applySchema.parse(json);
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
-  try {
-    const app = await createApplicationUseCase(sql, userId, body);
-    return c.json({ data: app }, 201);
-  } finally {
-  }
+  const app = await createApplicationUseCase(sql, userId, body);
+  return c.json({ data: app }, 201);
 });
 
 // Record applications for many postings (JH-052).
 // Nothing is filled and nothing is submitted: this only writes the rows.
 app.post("/api/apply/bulk", async (c) => {
-  const body = bulkApplySchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = bulkApplySchema.parse(json);
   if (!body.jobIds?.length && !body.top) {
     return c.json(
       apiErrorBody("JOB_IDS_OR_TOP_REQUIRED", "Provide jobIds or top"),
@@ -716,7 +725,9 @@ app.post("/api/apply/bulk", async (c) => {
 
 // Fill the ATS form of an application and stop at the review page (JH-052).
 app.post("/api/apply/prepare", async (c) => {
-  const body = prepareSchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = prepareSchema.parse(json);
   if (!body.jobId && !body.applicationId) {
     return c.json(
       apiErrorBody(
@@ -768,6 +779,15 @@ app.get("/api/apply/screenshot/:applicationId", async (c) => {
       404,
     );
   }
+  // Guard against path traversal: the screenshot must live under var/artifacts/.
+  const resolved = resolve(preparation.screenshotPath);
+  const allowedDir = resolve("var/artifacts");
+  if (!resolved.startsWith(allowedDir + "/") && resolved !== allowedDir) {
+    return c.json(
+      apiErrorBody("SCREENSHOT_NOT_FOUND", "Screenshot path is outside the allowed directory"),
+      404,
+    );
+  }
   const file = Bun.file(preparation.screenshotPath);
   if (!(await file.exists())) {
     return c.json(
@@ -782,19 +802,17 @@ app.get("/api/apply/screenshot/:applicationId", async (c) => {
 });
 
 // Get application by job ID
-app.get("/api/applications/job/:jobId", async (c) => {  const jobId = c.req.param("jobId");
+app.get("/api/applications/job/:jobId", async (c) => {
+  const jobId = c.req.param("jobId");
   const sql = getSql();
-  try {
-    const app = await getApplicationUseCase(sql, jobId);
-    if (!app) {
-      return c.json(
-        apiErrorBody("APPLICATION_NOT_FOUND", "Application not found"),
-        404,
-      );
-    }
-    return c.json({ data: app });
-  } finally {
+  const app = await getApplicationUseCase(sql, jobId);
+  if (!app) {
+    return c.json(
+      apiErrorBody("APPLICATION_NOT_FOUND", "Application not found"),
+      404,
+    );
   }
+  return c.json({ data: app });
 });
 
 // List applications
@@ -802,33 +820,35 @@ app.get("/api/applications", async (c) => {
   const query = trackListSchema.parse(c.req.query());
   const sql = getSql();
   const userId = await ensureDefaultUser(sql);
-  try {
-    const apps = await listApplicationsUseCase(sql, userId, {
+  const [apps, total] = await Promise.all([
+    listApplicationsUseCase(sql, userId, {
       status: query.status,
       search: query.search,
       limit: query.limit,
       offset: query.offset,
-    });
-    return c.json({ data: apps, count: apps.length });
-  } finally {
-  }
+    }),
+    countApplicationsUseCase(sql, userId, {
+      status: query.status,
+      search: query.search,
+    }),
+  ]);
+  return c.json({ data: apps, count: apps.length, total });
 });
 
 // Follow-up check
 app.get("/api/applications/followup", async (c) => {
   const query = followupSchema.parse(c.req.query());
   const sql = getSql();
-  try {
-    const apps = await getStaleApplicationsUseCase(sql, query.days);
-    return c.json({ data: apps, count: apps.length });
-  } finally {
-  }
+  const apps = await getStaleApplicationsUseCase(sql, query.days);
+  return c.json({ data: apps, count: apps.length });
 });
 
 // Record outcome
 app.post("/api/applications/:id/outcome", async (c) => {
   const applicationId = z.string().uuid().parse(c.req.param("id"));
-  const body = outcomeSchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = outcomeSchema.parse(json);
   if (body.applicationId && body.applicationId !== applicationId) {
     return c.json(
       apiErrorBody("APPLICATION_ID_MISMATCH", "applicationId mismatch"),
@@ -836,11 +856,8 @@ app.post("/api/applications/:id/outcome", async (c) => {
     );
   }
   const sql = getSql();
-  try {
-    const event = await recordOutcomeUseCase(sql, { ...body, applicationId });
-    return c.json({ data: event });
-  } finally {
-  }
+  const event = await recordOutcomeUseCase(sql, { ...body, applicationId });
+  return c.json({ data: event });
 });
 
 // ============ SETTINGS ============
@@ -991,7 +1008,9 @@ app.delete("/api/privacy/account", async (c) => {
 
 // Ingest jobs
 app.post("/api/ingest", async (c) => {
-  const body = ingestSchema.parse(await c.req.json());
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = ingestSchema.parse(json);
 
   if (queueEnabled()) {
     const job = await enqueue("ingest", body);
@@ -1014,11 +1033,8 @@ app.get("/api/queue/stats", async (c) => {
 // Source health
 app.get("/api/sources/health", async (c) => {
   const sql = getSql();
-  try {
-    const health = await getSourceHealthUseCase(sql);
-    return c.json({ data: health });
-  } finally {
-  }
+  const health = await getSourceHealthUseCase(sql);
+  return c.json({ data: health });
 });
 
 // The alerts of the current state. Sending them is the job of the worker, so
@@ -1048,11 +1064,8 @@ app.get("/api/alerts", async (c) => {
 // Application stats
 app.get("/api/applications/stats", async (c) => {
   const sql = getSql();
-  try {
-    const stats = await getApplicationStatsUseCase(sql);
-    return c.json({ data: stats });
-  } finally {
-  }
+  const stats = await getApplicationStatsUseCase(sql);
+  return c.json({ data: stats });
 });
 
 // Dashboard stats

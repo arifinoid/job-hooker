@@ -81,7 +81,12 @@ export function Settings() {
     },
   })
 
-  const { data: settings, isLoading: settingsLoading } = useQuery({
+  const {
+    data: settings,
+    isLoading: settingsLoading,
+    isError: settingsError,
+    refetch: refetchSettings,
+  } = useQuery({
     queryKey: ['settings'],
     queryFn: settingsApi.get,
   })
@@ -343,6 +348,14 @@ export function Settings() {
         </CardHeader>
         {expandedSections.preferences && (
           <CardContent className="space-y-4">
+            {settingsError && (
+              <div className="flex items-center justify-between rounded-md border border-destructive/50 bg-destructive/5 px-3 py-2">
+                <p className="text-sm text-destructive">{t('settings.error.loadFailed')}</p>
+                <Button variant="outline" size="sm" onClick={() => void refetchSettings()}>
+                  {t('common.retry')}
+                </Button>
+              </div>
+            )}
             {settingsLoading ? (
               <div className="h-20 animate-pulse rounded-lg border" />
             ) : (

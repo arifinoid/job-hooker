@@ -709,7 +709,7 @@ export function extractNumbers(text: string): string[] {
  * Atomic facts = the smallest reusable unit for a tailored CV.
  * Tailoring may only change words, never numbers/entities (FR-TAILOR-3).
  */
-export function extractFacts(masterCv: MasterCv, kind: SourceKind): CvFact[] {
+export function extractFacts(masterCv: MasterCv, _kind: SourceKind): CvFact[] {
   const facts: CvFact[] = [];
   const masterId = "master";
 
@@ -736,6 +736,5 @@ export function extractFacts(masterCv: MasterCv, kind: SourceKind): CvFact[] {
   );
   masterCv.skills.forEach((s, i) => push("skill", s, "skills", i));
   masterCv.certifications.forEach((c, i) => push("cert", c.name, "certifications", i));
-  void kind;
   return facts;
 }

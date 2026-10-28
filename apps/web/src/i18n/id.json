@@ -5,6 +5,11 @@
   "common.cancel": "Batal",
   "common.error": "Kesalahan",
   "common.unknownError": "Kesalahan tidak diketahui",
+  "common.retry": "Coba lagi",
+
+  "common.errorBoundaryTitle": "Terjadi kesalahan",
+  "common.errorBoundaryBody": "Terjadi kesalahan tak terduga. Coba muat ulang halaman.",
+  "common.errorBoundaryReload": "Muat ulang",
 
   "nav.dashboard": "Dasbor",
   "nav.jobs": "Lowongan",
@@ -21,6 +26,7 @@
   "theme.darkMode": "Mode gelap",
 
   "dashboard.title": "Dasbor",
+  "dashboard.error.loadFailed": "Gagal memuat statistik dasbor.",
   "dashboard.searchJobs": "Cari Lowongan",
   "dashboard.quickActions": "Aksi Cepat",
   "dashboard.viewApplications": "Lihat Lamaran",
@@ -183,6 +189,7 @@
   "settings.sources.failures7d": "Kegagalan 7 hari: {count}",
   "settings.sources.empty": "Data sumber tidak tersedia",
   "settings.sources.never": "Belum pernah",
+  "settings.error.loadFailed": "Gagal memuat pengaturan Anda. Perubahan mungkin tidak tersimpan.",
   "settings.prefs.title": "Preferensi",
   "settings.prefs.description": "Filter pencarian default, model LLM, dan webhook peringatan",
   "settings.prefs.defaultKeywords": "Kata kunci default (pisahkan dengan koma)",

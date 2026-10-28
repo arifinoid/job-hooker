@@ -7,7 +7,7 @@
  *
  * The LLM API key never lives here; it stays in the environment.
  */
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import type { LlmSettings, SearchDefaults, UserSettings } from "@jh/core";
 
 type JsonInput = Parameters<Sql["json"]>[0];
@@ -40,7 +40,7 @@ function parseJson<T>(value: unknown, fallback: T): T {
 }
 
 /** Reads the settings of one user; missing rows fall back to the defaults. */
-export async function getUserSettings(sql: Sql, userId: string): Promise<UserSettings> {
+export async function getUserSettings(sql: Sql | TransactionSql, userId: string): Promise<UserSettings> {
   const rows = await sql`
     SELECT user_id, search_defaults, llm, answers, llm_enabled, alert_webhook, updated_at
     FROM user_settings WHERE user_id = ${userId} LIMIT 1`;
@@ -84,53 +84,56 @@ export async function saveUserSettings(
   userId: string,
   input: SaveUserSettingsInput
 ): Promise<UserSettings> {
-  const current = await getUserSettings(sql, userId);
+  return sql.begin(async (tx) => {
+    const current = await getUserSettings(tx, userId);
 
-  const searchDefaults: SearchDefaults = {
-    keywords: input.searchDefaults?.keywords ?? current.searchDefaults.keywords,
-    location: input.searchDefaults?.location ?? current.searchDefaults.location,
-    remote: input.searchDefaults?.remote ?? current.searchDefaults.remote,
-  };
-  const llm: LlmSettings = {
-    provider: input.llm?.provider ?? current.llm.provider,
-    model: input.llm?.model ?? current.llm.model,
-  };
+    const searchDefaults: SearchDefaults = {
+      keywords: input.searchDefaults?.keywords ?? current.searchDefaults.keywords,
+      location: input.searchDefaults?.location ?? current.searchDefaults.location,
+      remote: input.searchDefaults?.remote ?? current.searchDefaults.remote,
+    };
+    const llm: LlmSettings = {
+      provider: input.llm?.provider ?? current.llm.provider,
+      model: input.llm?.model ?? current.llm.model,
+    };
 
-  const webhook =
-    input.alertWebhook === undefined ? undefined : input.alertWebhook === null ? null : input.alertWebhook;
+    const webhook =
+      input.alertWebhook === undefined ? undefined : input.alertWebhook === null ? null : input.alertWebhook;
 
-  const answers = input.answers ?? current.answers;
-  const llmEnabled = input.llmEnabled ?? current.llmEnabled;
+    const answers = input.answers ?? current.answers;
+    const llmEnabled = input.llmEnabled ?? current.llmEnabled;
 
-  const rows = await sql`
-    INSERT INTO user_settings (user_id, search_defaults, llm, answers, llm_enabled)
-    VALUES (
-      ${userId},
-      ${sql.json(searchDefaults as unknown as JsonInput)},
-      ${sql.json(llm as unknown as JsonInput)},
-      ${sql.json(answers as unknown as JsonInput)},
-      ${llmEnabled}
-    )
-    ON CONFLICT (user_id) DO UPDATE SET
-      search_defaults = EXCLUDED.search_defaults,
-      llm = EXCLUDED.llm,
-      answers = EXCLUDED.answers,
-      llm_enabled = EXCLUDED.llm_enabled,
-      updated_at = now()
-    RETURNING user_id, search_defaults, llm, answers, llm_enabled, alert_webhook, updated_at`;
+    const rows = await tx`
+      INSERT INTO user_settings (user_id, search_defaults, llm, answers, llm_enabled)
+      VALUES (
+        ${userId},
+        ${tx.json(searchDefaults as unknown as JsonInput)},
+        ${tx.json(llm as unknown as JsonInput)},
+        ${tx.json(answers as unknown as JsonInput)},
+        ${llmEnabled}
+      )
+      ON CONFLICT (user_id) DO UPDATE SET
+        search_defaults = EXCLUDED.search_defaults,
+        llm = EXCLUDED.llm,
+        answers = EXCLUDED.answers,
+        llm_enabled = EXCLUDED.llm_enabled,
+        updated_at = now()
+      RETURNING user_id, search_defaults, llm, answers, llm_enabled, alert_webhook, updated_at`;
 
-  // The webhook is written in a separate statement so that `null` can clear it.
-  if (webhook !== undefined) {
-    await sql`UPDATE user_settings SET alert_webhook = ${webhook}, updated_at = now() WHERE user_id = ${userId}`;
-  }
+    // The webhook is written in the same transaction so that `null` can clear it
+    // and a failure rolls back the entire settings update.
+    if (webhook !== undefined) {
+      await tx`UPDATE user_settings SET alert_webhook = ${webhook}, updated_at = now() WHERE user_id = ${userId}`;
+    }
 
-  const row = rows[0] as Row;
-  return {
-    searchDefaults,
-    llm,
-    answers,
-    llmEnabled,
-    hasAlertWebhook: webhook === null ? false : webhook ? true : Boolean(row.alert_webhook),
-    updatedAt: row.updated_at.toISOString(),
-  };
+    const row = rows[0] as Row;
+    return {
+      searchDefaults,
+      llm,
+      answers,
+      llmEnabled,
+      hasAlertWebhook: webhook === null ? false : webhook ? true : Boolean(row.alert_webhook),
+      updatedAt: row.updated_at.toISOString(),
+    };
+  });
 }

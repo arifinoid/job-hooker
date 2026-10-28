@@ -132,3 +132,8 @@ export function normalizeJob(input: RawJob): NormalizedJob {
     seniority: input.seniority ?? inferSeniority(input.title),
   };
 }
+
+/** Round to two decimals; used by scores and rates so they stay stable in JSON. */
+export function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}

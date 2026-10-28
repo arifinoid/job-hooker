@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { Layout } from '@/components/layout'
+import { ErrorBoundary } from '@/components/error-boundary'
 import { Dashboard } from '@/pages/dashboard'
 import { Jobs } from '@/pages/jobs'
 import { Applications } from '@/pages/applications'
@@ -10,18 +11,20 @@ import { Privacy } from '@/pages/privacy'
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Layout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="jobs" element={<Jobs />} />
-        <Route path="applications" element={<Applications />} />
-        <Route path="cv" element={<Cv />} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="privacy" element={<Privacy />} />
-        <Route path="apply/review/:applicationId" element={<ApplyReview />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Route>
-    </Routes>
+    <ErrorBoundary>
+      <Routes>
+        <Route path="/" element={<Layout />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="jobs" element={<Jobs />} />
+          <Route path="applications" element={<Applications />} />
+          <Route path="cv" element={<Cv />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="privacy" element={<Privacy />} />
+          <Route path="apply/review/:applicationId" element={<ApplyReview />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Route>
+      </Routes>
+    </ErrorBoundary>
   )
 }

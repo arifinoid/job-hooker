@@ -107,7 +107,7 @@ export async function getApplyPreparation(
   return rows.length > 0 ? mapPreparation(rows[0]!) : null;
 }
 
-function mapPreparation(row: any): ApplyPreparation {
+function mapPreparation(row: Record<string, unknown>): ApplyPreparation {
   return {
     applicationId: row.application_id as string,
     preparedAt: (row.prepared_at as Date).toISOString(),
