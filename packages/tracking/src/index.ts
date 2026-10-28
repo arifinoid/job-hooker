@@ -174,8 +174,24 @@ function applicationFilter(filter: ApplicationFilter): {
   }
 
   if (filter.userId) {
-    // Join through cv_variant -> master_cv -> app_user
-    conditions.push(`cv.user_id = $${conditions.length + 1}`);
+    // `application` has no user_id yet (JH-077). Ownership is derived from the
+    // CV that produced the row: the tailored variant, or the match it came from.
+    // Rows with neither predate ownership tracking and cannot belong to another
+    // user, so they stay visible until JH-077 adds the column.
+    const placeholder = `$${conditions.length + 1}`;
+    conditions.push(`(
+      EXISTS (
+        SELECT 1 FROM cv_variant vcv
+        JOIN master_cv vmc ON vmc.id = vcv.master_cv_id
+        WHERE vcv.id = a.cv_variant_id AND vmc.user_id = ${placeholder}
+      )
+      OR EXISTS (
+        SELECT 1 FROM match am
+        JOIN master_cv amc ON amc.id = am.master_cv_id
+        WHERE am.id = a.match_id AND amc.user_id = ${placeholder}
+      )
+      OR (a.cv_variant_id IS NULL AND a.match_id IS NULL)
+    )`);
     params.push(filter.userId);
   }
 
@@ -202,7 +218,6 @@ export async function countApplications(
      FROM application a
      JOIN job j ON j.id = a.job_id
      LEFT JOIN company c ON c.id = j.company_id
-     LEFT JOIN cv_variant cv ON cv.id = a.cv_variant_id
      ${whereClause}`,
     params,
   );
@@ -225,7 +240,6 @@ export async function listApplications(
     FROM application a
     JOIN job j ON j.id = a.job_id
     LEFT JOIN company c ON c.id = j.company_id
-    LEFT JOIN cv_variant cv ON cv.id = a.cv_variant_id
     ${whereClause}
     ORDER BY a.updated_at DESC
     LIMIT $${params.length + 1} OFFSET $${params.length + 2}
