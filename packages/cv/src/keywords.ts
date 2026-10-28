@@ -5,7 +5,7 @@
  * Principle: the engine does NOT invent skills. It only tells you what the job
  * posting mentions and what has NO supporting evidence in the master CV (gap report FR-ATS-2).
  */
-import type { CoverageBucket, CoverageItem, CoverageReport, Keyword, LintFinding, MasterCv } from "@jh/core";
+import { round2, type CoverageBucket, type CoverageItem, type CoverageReport, type Keyword, type LintFinding, type MasterCv } from "@jh/core";
 import { match } from "ts-pattern";
 
 /** English+Indonesian stopwords that never make useful ATS keywords. */
@@ -194,10 +194,6 @@ export function buildCoverageReport(
 
 function truncate(text: string, max = 120): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }
 
 export type BucketOf = (item: CoverageItem) => CoverageBucket;

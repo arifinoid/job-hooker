@@ -26,12 +26,14 @@ import {
 import { llmConfigForProvider, llmUseAllowed } from "@jh/llm";
 import {
   createApplication,
+  getApplication,
   getApplicationByJob,
   listApplications,
   getStaleApplications,
   addOutcomeEvent,
   updateApplication,
   countApplicationsByStatus,
+  countApplications,
 } from "@jh/tracking";
 import {
   findJobForTailoring,
@@ -363,8 +365,6 @@ export async function createApplicationUseCase(
   userId: string,
   input: CreateApplicationInput
 ): Promise<ApplicationOutput> {
-  const { createApplication, getApplication } = await import("@jh/tracking");
-
   // Matching is optional: an application can still be recorded without a master CV.
   let matchId: string | undefined;
   try {
@@ -408,7 +408,6 @@ export async function getApplicationUseCase(
   sql: Sql,
   jobId: string
 ): Promise<ApplicationOutput | null> {
-  const { getApplicationByJob } = await import("@jh/tracking");
   const app = await getApplicationByJob(sql, jobId);
   if (!app) return null;
   return {
@@ -426,12 +425,24 @@ export async function getApplicationUseCase(
 }
 
 /** List applications with filters */
+/** Total applications matching the filter, so the client can paginate. */
+export async function countApplicationsUseCase(
+  sql: Sql,
+  userId: string,
+  options: { status?: string[]; search?: string } = {}
+): Promise<number> {
+  return countApplications(sql, {
+    status: options.status,
+    userId,
+    search: options.search,
+  });
+}
+
 export async function listApplicationsUseCase(
   sql: Sql,
   userId: string,
   options: { status?: string[]; search?: string; limit?: number; offset?: number } = {}
 ): Promise<ApplicationOutput[]> {
-  const { listApplications } = await import("@jh/tracking");
   const apps = await listApplications(sql, {
     status: options.status,
     search: options.search,
@@ -573,7 +584,6 @@ export async function getStaleApplicationsUseCase(
   sql: Sql,
   days = 7
 ): Promise<ApplicationOutput[]> {
-  const { getStaleApplications } = await import("@jh/tracking");
   const apps = await getStaleApplications(sql, days);
   return apps.map((a) => ({
     applicationId: a.applicationId,
@@ -594,7 +604,6 @@ export async function recordOutcomeUseCase(
   sql: Sql,
   input: OutcomeInput
 ): Promise<{ id: string; kind: string; at: string }> {
-  const { addOutcomeEvent, updateApplication } = await import("@jh/tracking");
   const event = await addOutcomeEvent(sql, input);
   if (input.kind !== "ghosted") {
     await updateApplication(sql, input.applicationId, { status: input.kind });
@@ -639,7 +648,6 @@ export async function getSourceHealthUseCase(
 export async function getApplicationStatsUseCase(
   sql: Sql
 ): Promise<Record<string, number>> {
-  const { countApplicationsByStatus } = await import("@jh/tracking");
   return countApplicationsByStatus(sql);
 }
 

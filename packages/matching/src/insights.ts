@@ -11,6 +11,7 @@
  * Changing a weight is an explicit edit, and the insights only tell you
  * whether that edit is worth making.
  */
+import { round2 } from "@jh/core";
 import type { Sql } from "@jh/db";
 import { listApplicationOutcomes, listJobKeywords } from "@jh/db";
 import { MATCH_WEIGHTS } from "./score.ts";
@@ -161,10 +162,6 @@ const SCORE_BANDS: { label: string; min: number; max: number }[] = [
   { label: "60-79", min: 60, max: 79 },
   { label: "80-100", min: 80, max: 100 },
 ];
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
 
 function average(values: number[]): number | null {
   if (values.length === 0) return null;

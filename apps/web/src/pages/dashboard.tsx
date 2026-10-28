@@ -9,7 +9,12 @@ import { useI18n } from '@/i18n/provider'
 
 export function Dashboard() {
   const { t } = useI18n()
-  const { data: statsData, isLoading: statsLoading } = useQuery({
+  const {
+    data: statsData,
+    isLoading: statsLoading,
+    isError: statsError,
+    refetch: refetchStats,
+  } = useQuery({
     queryKey: ['dashboard', 'stats'],
     queryFn: statsApi.dashboard,
   })
@@ -49,6 +54,22 @@ export function Dashboard() {
       href: '/settings',
     },
   ]
+
+  if (statsError) {
+    return (
+      <Card className="border-destructive/50">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">{t('common.error')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">{t('dashboard.error.loadFailed')}</p>
+          <Button variant="outline" size="sm" onClick={() => void refetchStats()}>
+            {t('common.retry')}
+          </Button>
+        </CardContent>
+      </Card>
+    )
+  }
 
   if (statsLoading) {
     return (

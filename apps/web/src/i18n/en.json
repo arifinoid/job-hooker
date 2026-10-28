@@ -5,6 +5,11 @@
   "common.cancel": "Cancel",
   "common.error": "Error",
   "common.unknownError": "Unknown error",
+  "common.retry": "Retry",
+
+  "common.errorBoundaryTitle": "Something went wrong",
+  "common.errorBoundaryBody": "An unexpected error occurred. Try reloading the page.",
+  "common.errorBoundaryReload": "Reload",
 
   "nav.dashboard": "Dashboard",
   "nav.jobs": "Jobs",
@@ -21,6 +26,7 @@
   "theme.darkMode": "Dark mode",
 
   "dashboard.title": "Dashboard",
+  "dashboard.error.loadFailed": "Could not load the dashboard stats.",
   "dashboard.searchJobs": "Search Jobs",
   "dashboard.quickActions": "Quick Actions",
   "dashboard.viewApplications": "View Applications",
@@ -183,6 +189,7 @@
   "settings.sources.failures7d": "Failures 7d: {count}",
   "settings.sources.empty": "No source data available",
   "settings.sources.never": "Never",
+  "settings.error.loadFailed": "Could not load your settings. Changes may not save correctly.",
   "settings.prefs.title": "Preferences",
   "settings.prefs.description": "Default search filters, LLM model, and alert webhook",
   "settings.prefs.defaultKeywords": "Default keywords (comma-separated)",

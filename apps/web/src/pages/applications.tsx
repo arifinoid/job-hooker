@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { applicationsApi } from '@/api'
+import type { OutcomeRequest } from '@/types/api'
 import { cn } from '@/lib/utils'
 import { Loader2, FileText, Plus, Search, Filter, ChevronDown, ChevronUp } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
@@ -72,8 +73,13 @@ export function Applications() {
   })
 
   const outcomeMutation = useMutation({
-    mutationFn: ({ applicationId, kind }: { applicationId: string; kind: string }) =>
-      applicationsApi.outcome(applicationId, { kind: kind as any }),
+    mutationFn: ({
+      applicationId,
+      kind,
+    }: {
+      applicationId: string
+      kind: OutcomeRequest['kind']
+    }) => applicationsApi.outcome(applicationId, { kind }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['applications'] })
       toast({ title: t('applications.toast.updated'), description: t('applications.toast.outcomeRecorded') })

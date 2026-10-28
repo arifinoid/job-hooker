@@ -152,8 +152,7 @@ export async function tailorCv(
   const keptBullets = keepUntouchedBullets(masterCv, rebuilt.data);
 
   // Facts that are genuinely missing are reported as-is — never filled in by the LLM (FR-ATS-2).
-  const gaps = coverage.items.filter((i) => i.bucket === "missing").map((i) => i.term);
-  void gaps;
+  // The missing terms reach the LLM through buildPrompt(), not through a local variable.
 
   if (options.deterministicOnly) {
     const data = withKeptBullets(rebuilt.data, keptBullets);

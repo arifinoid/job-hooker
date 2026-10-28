@@ -45,7 +45,13 @@ export function hnHiring(): Connector {
         ctx.log(`hn-hiring: thread search HTTP ${searchRes.status}`);
         return;
       }
-      const storiesBody = JSON.parse(searchRes.body) as AlgoliaResponse; // boundary: Algolia story search
+      let storiesBody: AlgoliaResponse;
+      try {
+        storiesBody = JSON.parse(searchRes.body);
+      } catch {
+        ctx.log("hn-hiring: malformed JSON in thread search response");
+        return;
+      }
       const stories = storiesBody.hits ?? [];
       const thread = stories.find((s) => s.title?.includes("Who is hiring") && s.title.includes(currentThreadQueryDate()));
       const threadId = thread?.objectID ?? stories[0]?.objectID;
@@ -61,7 +67,13 @@ export function hnHiring(): Connector {
         ctx.log(`hn-hiring: comments HTTP ${res.status}`);
         return;
       }
-      const commentsBody = JSON.parse(res.body) as AlgoliaResponse; // boundary: Algolia comment search
+      let commentsBody: AlgoliaResponse;
+      try {
+        commentsBody = JSON.parse(res.body);
+      } catch {
+        ctx.log("hn-hiring: malformed JSON in comments response");
+        return;
+      }
       const hits = commentsBody.hits ?? [];
       for (const hit of hits) {
         const text = htmlToText(hit.comment_text ?? "");

@@ -153,40 +153,67 @@ export async function getApplicationByJob(
   return rows.length > 0 ? mapApplication(rows[0]!) : null;
 }
 
-/**
- * List applications with filters.
- */
-export async function listApplications(
-  sql: Sql,
-  options: {
-    status?: string[];
-    userId?: string;
-    search?: string;
-    limit?: number;
-    offset?: number;
-  } = {},
-): Promise<ApplicationStatus[]> {
+/** The filters shared by the list and the count query. */
+export interface ApplicationFilter {
+  status?: string[];
+  userId?: string;
+  search?: string;
+}
+
+/** Builds the WHERE clause shared by listApplications and countApplications. */
+function applicationFilter(filter: ApplicationFilter): {
+  whereClause: string;
+  params: (string | number | string[])[];
+} {
   const conditions: string[] = [];
   const params: (string | number | string[])[] = [];
 
-  if (options.status?.length) {
+  if (filter.status?.length) {
     conditions.push(`a.status = ANY($${conditions.length + 1})`);
-    params.push(options.status);
+    params.push(filter.status);
   }
 
-  if (options.userId) {
+  if (filter.userId) {
     // Join through cv_variant -> master_cv -> app_user
     conditions.push(`cv.user_id = $${conditions.length + 1}`);
-    params.push(options.userId);
+    params.push(filter.userId);
   }
 
-  if (options.search) {
+  if (filter.search) {
     const placeholder = `$${conditions.length + 1}`;
     conditions.push(`(j.title ILIKE ${placeholder} OR c.name ILIKE ${placeholder})`);
-    params.push(`%${options.search}%`);
+    params.push(`%${filter.search}%`);
   }
 
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  return {
+    whereClause: conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "",
+    params,
+  };
+}
+
+/** Total rows matching the same filter, for pagination metadata. */
+export async function countApplications(
+  sql: Sql,
+  filter: ApplicationFilter = {},
+): Promise<number> {
+  const { whereClause, params } = applicationFilter(filter);
+  const rows = await sql.unsafe(
+    `SELECT count(*)::int AS n
+     FROM application a
+     JOIN job j ON j.id = a.job_id
+     LEFT JOIN company c ON c.id = j.company_id
+     LEFT JOIN cv_variant cv ON cv.id = a.cv_variant_id
+     ${whereClause}`,
+    params,
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+export async function listApplications(
+  sql: Sql,
+  options: ApplicationFilter & { limit?: number; offset?: number } = {},
+): Promise<ApplicationStatus[]> {
+  const { whereClause, params } = applicationFilter(options);
   const limit = options.limit ?? 50;
   const offset = options.offset ?? 0;
 
@@ -279,7 +306,7 @@ export async function countApplicationsByStatus(
   return Object.fromEntries(rows.map((r) => [r.status as string, Number(r.n)]));
 }
 
-function mapApplication(r: any): ApplicationStatus {
+function mapApplication(r: Record<string, unknown>): ApplicationStatus {
   return {
     applicationId: r.id as string,
     jobId: r.job_id as string,

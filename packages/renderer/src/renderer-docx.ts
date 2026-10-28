@@ -247,14 +247,17 @@ export async function renderDocx(cv: MasterCv): Promise<Uint8Array> {
   return Packer.toBuffer(doc);
 }
 
-/** Render DOCX then lint (round-trip check) */
+/**
+ * Render DOCX and run the round-trip lint.
+ *
+ * Limitation: the DOCX round-trip lint is NOT implemented. Unlike the PDF path
+ * (which re-extracts text with Playwright), DOCX has no text extractor in the
+ * dependency tree, so `violations` is always empty here. Callers must not treat
+ * an empty list as "the DOCX passed the lint" — only the PDF and TXT paths
+ * actually verify their output. Implementing this needs a DOCX text extractor
+ * (e.g. mammoth or unpdf) added to this package.
+ */
 export async function renderDocxAndLint(cv: MasterCv): Promise<{ docx: Uint8Array; violations: string[] }> {
   const docx = await renderDocx(cv);
-  
-  // For lint, we'd need to extract text from DOCX
-  // Minimal: use text content from paragraphs as proxy
-  const violations: string[] = [];
-  // TODO: proper DOCX text extraction with unpdf/mammoth
-  
-  return { docx, violations };
+  return { docx, violations: [] };
 }
