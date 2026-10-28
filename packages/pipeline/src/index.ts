@@ -78,8 +78,15 @@ async function runOneConnector(
   let error: string | undefined;
   let degraded = false;
 
+  const query: JobQuery = { limit: 100, fanout: true, ...options.query };
+  // A caller asking for fewer records than the reasonable minimum is a choice,
+  // not a broken source: `--limit 3` must not turn into "degraded".
+  const minimum = Math.max(
+    1,
+    Math.min(connector.meta.expectedMinRecords, query.limit ?? connector.meta.expectedMinRecords),
+  );
+
   try {
-    const query: JobQuery = { limit: 100, fanout: true, ...options.query };
     for await (const raw of connector.fetchJobs(ctx, query)) {
       records++;
       const normalized = normalizeJob(raw);
@@ -94,10 +101,10 @@ async function runOneConnector(
     }
 
     // §6.3 rule: "0 records" is not success. Throw so it is recorded as degraded.
-    if (records < connector.meta.expectedMinRecords) {
+    if (records < minimum) {
       throw new DegradedSourceError(
         connector.id,
-        `only ${records} records (reasonable minimum ${connector.meta.expectedMinRecords}) — the source may be broken or have changed structure`,
+        `only ${records} records (reasonable minimum ${minimum}) — the source may be broken or have changed structure`,
       );
     }
   } catch (err) {
@@ -111,7 +118,7 @@ async function runOneConnector(
 
   const status = degraded
     ? "degraded"
-    : classifyConnectorStatus(records, connector.meta.expectedMinRecords, error);
+    : classifyConnectorStatus(records, minimum, error);
   const summary: ConnectorRunSummary = {
     source: connector.id,
     status,

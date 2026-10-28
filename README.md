@@ -194,20 +194,29 @@ bun run cli ingest --keyword="backend engineer" --location="Jakarta" --limit 50
 bun run cli ingest --source=linkedin,bayt --keyword="engineer" --location="Riyadh" --limit 20
 bun run cli ingest --source=glints --keyword="developer" --location="Jakarta" --limit 20
 bun run cli ingest --source=indeed --keyword="backend engineer" --location="Jakarta" --limit 20
+bun run cli ingest --source=jobstreet --keyword="backend engineer" --location="Kuala Lumpur" --limit 20
 ```
 
 Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
-`weworkremotely`, `hn-hiring`, `linkedin`, `glints`, plus `bayt` and `indeed`
-when `CURL_IMPERSONATE_DIR` is available.
+`weworkremotely`, `hn-hiring`, `linkedin`, `glints`, `jobstreet`, plus `bayt`
+and `indeed` when `CURL_IMPERSONATE_DIR` is available.
 
 > `bayt` and `indeed` are Tier-2: they only work through TLS impersonation
 > (`curl-impersonate`), because Cloudflare blocks on the TLS fingerprint — a
 > plain HTTP request always gets a 403. Without `CURL_IMPERSONATE_DIR` they are
 > not registered at all.
 >
-> Naukri and JobStreet are not enabled yet: their public endpoints still
-> return captcha/Cloudflare challenges, so a connector would only report
-> degraded runs.
+> `jobstreet` needs no impersonation: the HTML pages are Cloudflare-gated, but
+> the search API behind them (`/{site}/api/jobsearch/v5/search`) answers plain
+> HTTP with JSON. It is an internal SEEK endpoint, not a documented API — if it
+> disappears the connector reports `degraded` instead of failing silently.
+> Sites: `id`, `my`, `sg`, `ph` (`JOBSTREET_COUNTRIES`, default `id`); the site
+> is derived from `--location` when possible. Postings arrive without a
+> description, only the listing data and the job URL.
+>
+> Naukri (Naukrigulf) is still not enabled: the listing page is a JavaScript
+> shell with no data in the HTML (verified 2026-10-28, even for Googlebot), so it
+> needs a real browser render.
 
 ### Job Search (FTS + optional embeddings)
 ```bash

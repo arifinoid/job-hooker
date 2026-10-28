@@ -58,6 +58,15 @@ describe("runIngest status", () => {
     expect(report.summaries[0]!.records).toBe(1);
   });
 
+  it("does not call a small --limit degraded", async () => {
+    const report = await runIngest(
+      undefined,
+      [fakeConnector({ id: "small-limit", jobs: [sampleJob], expectedMinRecords: 5 })],
+      { dryRun: true, query: { limit: 1 } },
+    );
+    expect(report.summaries[0]!.status).toBe("ok");
+  });
+
   it("records a source that errors as failed", async () => {
     const report = await runIngest(
       undefined,
