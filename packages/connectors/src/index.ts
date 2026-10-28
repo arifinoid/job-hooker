@@ -14,6 +14,7 @@ import { indeed } from "./indeed.ts";
 import { hnHiring } from "./hn-hiring.ts";
 import { linkedin } from "./linkedin.ts";
 import { glints } from "./glints.ts";
+import { jobstreet } from "./jobstreet.ts";
 
 export interface RegistryOptions {
   greenhouseTokens?: string[];
@@ -23,6 +24,8 @@ export interface RegistryOptions {
   baytCountries?: string[];
   /** Country codes for Indeed (e.g. "id", "sg"). Empty = derive from the location. */
   indeedCountries?: string[];
+  /** Country codes for JobStreet ("id", "my", "sg", "ph"). Default: ["id"]. */
+  jobstreetCountries?: string[];
   /** When false, Tier-2 connectors (which need impersonation) are not registered. */
   enableImpersonate?: boolean;
 }
@@ -35,6 +38,9 @@ export function buildRegistry(options: RegistryOptions = {}): Connector[] {
     remotive(), remoteok(), arbeitnow(), himalayas(), jobicy(), weworkremotely(), hnHiring(),
     linkedin(), glints(),
   );
+
+  // JobStreet defaults to the Indonesian site; JOBSTREET_COUNTRIES widens it.
+  list.push(jobstreet(options.jobstreetCountries?.length ? options.jobstreetCountries : ["id"]));
 
   // --- Token-based sources: only when a token is available ---
   if (options.greenhouseTokens?.length) list.push(greenhouse(options.greenhouseTokens));
@@ -60,6 +66,7 @@ export function registryFromEnv(): Connector[] {
     smartrecruitersIds: split(process.env.SMARTRECRUITERS_IDS),
     baytCountries: split(process.env.BAYT_COUNTRIES),
     indeedCountries: split(process.env.INDEED_COUNTRIES),
+    jobstreetCountries: split(process.env.JOBSTREET_COUNTRIES),
   });
 }
 
@@ -75,4 +82,10 @@ export {
 } from "./indeed.ts";
 export { parseLinkedInJobs, extractLinkedInDescription } from "./linkedin.ts";
 export { parseGlintsJobs } from "./glints.ts";
+export {
+  parseJobStreetSearch,
+  jobStreetCountryForLocation,
+  jobStreetSearchUrl,
+  JOBSTREET_SITES,
+} from "./jobstreet.ts";
 export { parseRssItems } from "./aggregators.ts";

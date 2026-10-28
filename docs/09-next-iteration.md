@@ -56,6 +56,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-073 | Workflow DSR otomatis (tiket, SLA, verifikasi identitas) | — | `PARKED` | mode SaaS | `06-privacy.md` §8 |
 | JH-074 | MVP scorecard (`cli mvp`: G3/G4/G5/G6/G7) | **P0** | `TODO` | JH-040, JH-053 | PRD §2, §7 |
 | JH-075 | Pilot kit 50 lamaran (runbook + CSV + import) | **P0** | `TODO` | JH-074 | PRD §7 |
+| JH-076 | Connector JobStreet (SEEK search API: id/my/sg/ph) | P2 | `DONE` | JH-001 | probe 2026-10-28 |
 
 ---
 

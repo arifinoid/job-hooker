@@ -44,6 +44,14 @@ probe "jobicy"    "https://jobicy.com/api/v2/remote-jobs?count=5"
 probe "hn-whoishiring" "https://hn.algolia.com/api/v1/search_by_date?query=%22Ask%20HN%3A%20Who%20is%20hiring%22&tags=story&hitsPerPage=1"
 
 echo
+echo "=== Tier 1: JobStreet (SEEK JSON API, plain HTTP) ==="
+# The HTML pages are Cloudflare-gated, but the search API behind them is not.
+probe "jobstreet id (api, plain)" "https://id.jobstreet.com/api/jobsearch/v5/search?siteKey=ID-Main&sourcesystem=houston&keywords=software%20engineer&page=1&pageSize=5"
+probe "jobstreet my (api, plain)" "https://my.jobstreet.com/api/jobsearch/v5/search?siteKey=MY-Main&sourcesystem=houston&keywords=engineer&page=1&pageSize=5"
+probe "jobstreet sg (api, plain)" "https://sg.jobstreet.com/api/jobsearch/v5/search?siteKey=SG-Main&sourcesystem=houston&keywords=engineer&page=1&pageSize=5"
+probe "jobstreet ph (api, plain)" "https://ph.jobstreet.com/api/jobsearch/v5/search?siteKey=PH-Main&sourcesystem=houston&keywords=engineer&page=1&pageSize=5"
+
+echo
 echo "=== Tier 2: requires TLS impersonation (Cloudflare) ==="
 probe "bayt (plain curl -> expect FAIL)" "https://www.bayt.com/en/uae/jobs/?text=software+engineer"
 probe "bayt (chrome124 -> expect OK)"    "https://www.bayt.com/en/uae/jobs/?text=software+engineer" "$CURL_IMP"
