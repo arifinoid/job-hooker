@@ -25,7 +25,7 @@ export function Jobs() {
   const { t } = useI18n()
   // The search and the filters live in the URL, so a refresh, a shared link
   // and the back button all keep them.
-  const { filters, update, searchInput, setSearchInput, hasFilters, seed } =
+  const { filters, update, searchInput, setSearchInput, hasFilters } =
     useJobsFilters(SENIORITY_LEVELS)
   // Rows per request; the rest arrive as the user scrolls.
   const PAGE_SIZE = 10
@@ -61,14 +61,20 @@ ${match.reasons.join('\n')}`
       return
     }
     const defaults = settings.data.searchDefaults
-    seed({
-      query: defaults.keywords.join(' '),
-      seniority: '',
-      remote: defaults.remote,
-      location: defaults.location,
-    })
+    // Written to the URL like any other filter, so the address bar always
+    // says what is on the screen. replace: opening a page is not a step the
+    // back button should return to.
+    update(
+      {
+        query: defaults.keywords.join(' '),
+        seniority: '',
+        remote: defaults.remote,
+        location: defaults.location,
+      },
+      { replace: true }
+    )
     setDefaultsApplied(true)
-  }, [settings, defaultsApplied, hasFilters, seed])
+  }, [settings, defaultsApplied, hasFilters, update])
 
   // Read inside the tour handler without resubscribing on every keystroke.
   const filtersRef = useRef(filters)
@@ -84,12 +90,15 @@ ${match.reasons.join('\n')}`
       if (detail !== 'show-jobs') return
       setDefaultsApplied(true)
       const current = filtersRef.current
-      seed({
-        ...current,
-        query: current.query || TOUR_SAMPLE_QUERY,
-        location: '',
-        remote: false,
-      })
+      update(
+        {
+          ...current,
+          query: current.query || TOUR_SAMPLE_QUERY,
+          location: '',
+          remote: false,
+        },
+        { replace: true }
+      )
     }
     window.addEventListener(TOUR_PREPARE_EVENT, onPrepare)
     return () => window.removeEventListener(TOUR_PREPARE_EVENT, onPrepare)

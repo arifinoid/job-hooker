@@ -15,7 +15,7 @@ import {
 const SEARCH_DEBOUNCE_MS = 400
 
 export interface FilterState<T> {
-  /** What the page should search with: the URL, or the seeded defaults. */
+  /** What the page should search with: always what the URL says. */
   filters: T
   /** Writes the patch to the URL. Text typing uses replace, controls push. */
   update: (patch: Partial<T>, options?: { replace?: boolean }) => void
@@ -27,15 +27,13 @@ export interface FilterState<T> {
 export interface JobsFilterState extends FilterState<JobsFilters> {
   /** True when a search would return something narrower than everything. */
   hasFilters: boolean
-  /** Applies saved defaults without writing them to the URL. */
-  seed: (filters: JobsFilters) => void
 }
 
 /**
  * Keeps the text box responsive while the value passed in stays the truth.
  *
  * Typing updates local state immediately, then the caller after the debounce.
- * A change from outside (back button, a shared link, the seeded defaults) wins
+ * A change from outside (back button, a shared link, the saved defaults) wins
  * over the box. `pending` is what keeps the two directions apart: it is set
  * only by a keystroke, so a value that came from outside is never written
  * back to where it came from.
@@ -73,24 +71,15 @@ function useDebouncedText(
 
 export function useJobsFilters(allowedSeniority: readonly string[] = []): JobsFilterState {
   const [params, setParams] = useSearchParams()
-  const urlFilters = readJobsFilters(params, allowedSeniority)
-  // The saved defaults seed the first search, so opening the page still does
-  // something useful without putting anything in the address bar. The first
-  // interaction hands the URL over: from then on it is the only source.
-  const [seed, setSeed] = useState<JobsFilters | null>(null)
-  const filters = seed ?? urlFilters
+  const filters = readJobsFilters(params, allowedSeniority)
 
   const update = useCallback(
     (patch: Partial<JobsFilters>, options?: { replace?: boolean }) => {
-      // The first edit carries the seeded values into the URL, otherwise
-      // changing one filter would silently drop the others.
-      const next = seed ? { ...seed, ...patch } : patch
-      setSeed(null)
-      setParams((current) => patchJobsFilters(current, next), {
+      setParams((current) => patchJobsFilters(current, patch), {
         replace: options?.replace ?? false,
       })
     },
-    [setParams, seed]
+    [setParams]
   )
 
   const [searchInput, setSearchInput] = useDebouncedText(filters.query, (value) =>
@@ -103,7 +92,6 @@ export function useJobsFilters(allowedSeniority: readonly string[] = []): JobsFi
     searchInput,
     setSearchInput,
     hasFilters: hasJobsFilters(filters),
-    seed: setSeed,
   }
 }
 
