@@ -8,3 +8,4 @@ apps/web/dist/
 resume.txt
 test-results/
 playwright-report/
+coverage/

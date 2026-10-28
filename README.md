@@ -776,15 +776,29 @@ bun run eval
 # DB integration tests (butuh DATABASE_URL + migrasi)
 API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
   RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
+
+# Coverage, persis seperti job CI (butuh DATABASE_URL + migrasi)
+API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
+  RUN_DB_TESTS=1 bun run coverage
+bun run coverage:check
 ```
 
 Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current (2026-10-23): **349 pass / 132 skip** without a database; the CI unit
-step runs **342 pass / 79 skip**. With the DB integration suite, use the
-command above — it includes the route tests that need Postgres.
+Current (2026-10-28): **400 pass / 144 skip** tanpa database. Dua kegagalan
+yang muncul di situ sudah ada di `main`: spec Playwright ikut terpanggil
+`bun test`, sementara CI memakai daftar path eksplisit. Job CI `integration`
+menjalankan seluruh suite dengan Postgres: **493 pass / 7 skip / 0 fail**.
+
+Coverage diukur di job yang sama (`--coverage-reporter=lcov`): **76.85% baris
+(7292/9489)** dan **83.21% fungsi (768/923)** di CI (di lokal ~76.5% / ~82.8%,
+selisih dari beberapa jalur yang bergantung env). Ambangnya 75% / 80%, ditegakkan
+`scripts/coverage-gate.ts` karena Bun 1.4.2 menerima `--coverage-threshold`
+tapi mengabaikannya. Tanpa `RUN_DB_TESTS=1` angkanya jatuh ke ~59% (144 test DB
+di-skip), jadi gate-nya sengaja dipasang di job yang punya Postgres. `apps/cli`
+tidak ikut: test scorecard-nya membaca data pilot yang hanya ada di mesin owner.
 
 ---
 
