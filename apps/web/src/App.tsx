@@ -8,6 +8,7 @@ import { Cv } from '@/pages/cv'
 import { Settings } from '@/pages/settings'
 import { ApplyReview } from '@/pages/apply-review'
 import { Privacy } from '@/pages/privacy'
+import { Insights } from '@/pages/insights'
 
 export function App() {
   return (
@@ -18,6 +19,7 @@ export function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="jobs" element={<Jobs />} />
           <Route path="applications" element={<Applications />} />
+          <Route path="insights" element={<Insights />} />
           <Route path="cv" element={<Cv />} />
           <Route path="settings" element={<Settings />} />
           <Route path="privacy" element={<Privacy />} />

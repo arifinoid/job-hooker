@@ -41,7 +41,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 |---|---|---|---|---|---|
 | JH-056 | Viewer tailored CV di web (isi + diff) | P2 | `TODO` | JH-050 | `05-video-fidelity.md` §6 |
 | JH-057 | Halaman shortlist khusus (bukan `/jobs`) | P2 | `TODO` | JH-049 | `05-video-fidelity.md` §6 |
-| JH-058 | Halaman web Matching Insights | P2 | `TODO` | JH-053 | `05-video-fidelity.md` §6 |
+| JH-058 | Halaman web Matching Insights | P2 | `DONE` | JH-053 | `05-video-fidelity.md` §6 |
 | JH-059 | Jawaban form per-lowongan (bukan global) | P2 | `TODO` | JH-032, JH-052 | `05-video-fidelity.md` §3 (8b) |
 | JH-060 | Perluas allowlist autofill (Workday/Indeed/LinkedIn bila perlu) | P2 | `TODO` | JH-031, JH-033 | `05-video-fidelity.md` §6 |
 | JH-061 | Verifikasi Indeed live dengan `CURL_IMPERSONATE_DIR` | P2 | `TODO` | JH-051 | `05-video-fidelity.md` §6 |

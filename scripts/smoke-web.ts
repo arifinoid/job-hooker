@@ -33,6 +33,7 @@ const PAGES: PageSpec[] = [
   { path: "/", name: "dashboard", shot: true },
   { path: "/jobs", name: "jobs", shot: true },
   { path: "/applications", name: "applications", shot: false },
+  { path: "/insights", name: "insights", shot: true },
   { path: "/settings", name: "settings", shot: true },
   { path: "/privacy", name: "privacy", shot: true },
   { path: "/cv", name: "cv", shot: false },
