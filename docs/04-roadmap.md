@@ -1757,10 +1757,8 @@ bun run typecheck
 bun test packages/
 bun test
 
-# Coverage (butuh DATABASE_URL + migrasi; tanpa DB angkanya ~59% karena
-# 144 test integrasi di-skip, dan gate-nya akan gagal)
-API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
-  RUN_DB_TESTS=1 bun run coverage
+# Coverage (database sekali pakai: create -> migrate -> suite -> drop)
+bun run coverage
 bun run coverage:check
 
 # Smoke API
@@ -1831,3 +1829,4 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-28 | — | PR #64: pagination offset → keyset `(updated_at, id)` di Applications + Jobs, cursor opaque base64url, `application_keyset_idx` + `application_status_keyset_idx`, infinite scroll 10/halaman | `EXPLAIN` memakai index; browser: Applications 10→15 kartu, Jobs 10→20; 26 baris `updated_at` identik tidak duplikat |
 | 2026-10-28 | — | PR #66: search & filter Jobs/Applications pindah ke URL (`q`, `seniority`, `remote`, `location`, `status`); ketik = debounce + `replace`, kontrol = `push`; saved defaults ditulis ke URL saat load | Chromium: reload dan back mempertahankan filter; `/jobs` polos → `?q=backend&remote=1&location=Jakarta`; 19 test `scripts/filters.test.ts` |
 | 2026-10-28 | JH-081 | Coverage gate: job CI `integration` menjalankan seluruh suite + `--coverage-reporter=lcov`; `scripts/coverage-gate.ts` menegakkan 75% baris / 80% fungsi (Bun 1.4.2 mengabaikan `--coverage-threshold`); artifact `coverage` di-upload | CI hijau 3/3: 493 pass / 7 skip / 0 fail; gate 76.85% baris / 83.21% fungsi; gate terbukti gagal saat `--min-lines=90` |
+| 2026-10-29 | JH-082 | `bun run coverage` provisioning sendiri: `scripts/coverage.ts` bikin `<db>_cov`, migrate, jalan seluruh suite (`RUN_DB_TESTS=1`), lalu drop; job CI `integration` memakai perintah yang sama | 507 pass / 7 skip / 0 fail (skip cuma browser); 75.95% baris / 82.47% fungsi; DB dev tidak pernah ditulis |
