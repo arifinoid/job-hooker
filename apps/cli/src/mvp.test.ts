@@ -274,9 +274,13 @@ dbDescribe("loadMvpScorecard", () => {
     const jobId = rows[0]!.id as string;
     jobIds.push(jobId);
     for (const term of keywords) {
+      // weight 2, not 1: extractKeywords only labels a keyword "must" when it is
+      // in the title (3) or appears 3+ times (2), and buildCoverageReport scores
+      // must-haves as weight >= 2. A "must" at weight 1 is a state production
+      // never produces, and G5 would read it as zero coverage.
       await sql`
         INSERT INTO job_keyword (job_id, term, term_norm, weight, kind, method)
-        VALUES (${jobId}, ${term}, ${term.toLowerCase()}, 1, 'must', 'test')`;
+        VALUES (${jobId}, ${term}, ${term.toLowerCase()}, 2, 'must', 'test')`;
     }
     return jobId;
   }
