@@ -63,6 +63,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-079 | Multi-user fase 2: isolasi + test lintas-user + rate limit per user | P1 | `TODO` | JH-078 | [`11-multi-user.md`](11-multi-user.md) §6 |
 | JH-080 | Multi-user fase 3: export/erase/retention per user (+ envelope encryption opsional) | P2 | `TODO` | JH-079 | [`11-multi-user.md`](11-multi-user.md) §6 |
 | JH-081 | Coverage gate di CI (lcov + `scripts/coverage-gate.ts`, ambang 75% baris / 80% fungsi) | P2 | `DONE` | — | audit coverage 2026-10-28 |
+| JH-082 | `bun run coverage` tanpa skip: `scripts/coverage.ts` bikin database sekali pakai, migrate, jalan seluruh suite, lalu drop; dipakai juga oleh job CI `integration` | P2 | `DONE` | — | JH-081 (144 test DB di-skip di lokal) |
 
 ---
 

@@ -7,7 +7,7 @@
     "cli": "bun run apps/cli/src/index.ts",
     "migrate": "bun run packages/db/src/migrate.ts",
     "test": "bun test",
-    "coverage": "bun test packages/ scripts/ apps/api/src --coverage --coverage-reporter=lcov --coverage-dir=coverage",
+    "coverage": "bun run scripts/coverage.ts",
     "coverage:check": "bun run scripts/coverage-gate.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "eval": "bun run packages/matching/eval/run.ts",

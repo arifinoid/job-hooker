@@ -88,16 +88,14 @@ jobs:
       - name: Run migrations
         run: bun run migrate
 
-      # The whole suite in one process, so the coverage report covers the unit
-      # tests and the DB tests together. apps/cli stays out: its scorecard test
-      # reads the pilot data, which only exists on the owner's machine.
+      # The same command developers run locally: scripts/coverage.ts creates a
+      # throwaway database, migrates it, runs the whole suite against it and
+      # drops it. That way CI and the laptop cannot drift, and the DB tests
+      # never touch the database the other steps use. apps/cli stays out: its
+      # scorecard test reads the pilot data, which only exists on the owner's
+      # machine.
       - name: Tests with coverage
-        run: >-
-          API_TOKEN=test-token
-          CORS_ORIGINS=https://allowed.example
-          RUN_DB_TESTS=1
-          bun test packages/ scripts/ apps/api/src
-          --coverage --coverage-reporter=lcov --coverage-dir=coverage
+        run: bun run coverage
 
       # Bun 1.4.2 accepts --coverage-threshold and ignores it, so the floor is
       # enforced by scripts/coverage-gate.ts on the lcov report.

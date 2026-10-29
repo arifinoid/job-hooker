@@ -777,9 +777,11 @@ bun run eval
 API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
   RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
 
-# Coverage, persis seperti job CI (butuh DATABASE_URL + migrasi)
-API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
-  RUN_DB_TESTS=1 bun run coverage
+# Coverage: database sekali pakai (create -> migrate -> suite -> drop).
+# Butuh DATABASE_URL yang boleh CREATE DATABASE; stack compose sudah cukup.
+bun run coverage
+
+# Ambang 75% baris / 80% fungsi
 bun run coverage:check
 ```
 
@@ -787,18 +789,26 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current (2026-10-28): **400 pass / 144 skip** tanpa database. Dua kegagalan
-yang muncul di situ sudah ada di `main`: spec Playwright ikut terpanggil
-`bun test`, sementara CI memakai daftar path eksplisit. Job CI `integration`
-menjalankan seluruh suite dengan Postgres: **493 pass / 7 skip / 0 fail**.
+Current (2026-10-29): `bun test` tanpa database **424 pass / 144 skip**. Dua
+kegagalan yang muncul di situ sudah ada di `main`: spec Playwright ikut
+terpanggil `bun test`, sementara CI memakai daftar path eksplisit.
 
-Coverage diukur di job yang sama (`--coverage-reporter=lcov`): **76.85% baris
-(7292/9489)** dan **83.21% fungsi (768/923)** di CI (di lokal ~76.5% / ~82.8%,
-selisih dari beberapa jalur yang bergantung env). Ambangnya 75% / 80%, ditegakkan
-`scripts/coverage-gate.ts` karena Bun 1.4.2 menerima `--coverage-threshold`
-tapi mengabaikannya. Tanpa `RUN_DB_TESTS=1` angkanya jatuh ke ~59% (144 test DB
-di-skip), jadi gate-nya sengaja dipasang di job yang punya Postgres. `apps/cli`
-tidak ikut: test scorecard-nya membaca data pilot yang hanya ada di mesin owner.
+`bun run coverage` membuat database sekali pakai, jadi seluruh suite jalan:
+**507 pass / 7 skip / 0 fail**. Tujuh skip itu test browser (`packages/autofill`,
+`packages/apply`) yang butuh Chromium lengkap dengan system libraries; CI
+menjalankannya di job `browser-smoke`, dan lokal bisa dipaksa dengan
+`RUN_BROWSER_TESTS=1 CHROME_PATH=<chromium> bun run coverage`.
+
+Kenapa database sekali pakai: `retention.test.ts` dan `privacy.test.ts`
+menghapus row, jadi mengarahkan `RUN_DB_TESTS=1` ke database dev akan
+menghapus data. Script-nya hanya memakai database dev sebagai koneksi
+maintenance untuk CREATE/DROP.
+
+Coverage: **76.32% baris (7326/9599)** dan **82.92% fungsi (772/931)** di CI
+(di lokal ~75.9% / ~82.5%, selisih dari beberapa jalur yang bergantung env).
+Ambang 75% / 80% ditegakkan `scripts/coverage-gate.ts` karena Bun 1.4.2
+menerima `--coverage-threshold` tapi mengabaikannya. `apps/cli` tidak ikut: test
+scorecard-nya membaca data pilot yang hanya ada di mesin owner.
 
 ---
 
