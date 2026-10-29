@@ -804,9 +804,10 @@ menghapus row, jadi mengarahkan `RUN_DB_TESTS=1` ke database dev akan
 menghapus data. Script-nya hanya memakai database dev sebagai koneksi
 maintenance untuk CREATE/DROP.
 
-Coverage: **75.95% baris (7291/9600)** dan **82.47% fungsi (762/924)**. Ambang
-75% / 80% ditegakkan `scripts/coverage-gate.ts` karena Bun 1.4.2 menerima
-`--coverage-threshold` tapi mengabaikannya. `apps/cli` tidak ikut: test
+Coverage: **76.32% baris (7326/9599)** dan **82.92% fungsi (772/931)** di CI
+(di lokal ~75.9% / ~82.5%, selisih dari beberapa jalur yang bergantung env).
+Ambang 75% / 80% ditegakkan `scripts/coverage-gate.ts` karena Bun 1.4.2
+menerima `--coverage-threshold` tapi mengabaikannya. `apps/cli` tidak ikut: test
 scorecard-nya membaca data pilot yang hanya ada di mesin owner.
 
 ---
