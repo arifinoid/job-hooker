@@ -339,6 +339,10 @@ bun run cli match insights [--since=2026-10-01] [--min-samples=10] [--json]
 curl "localhost:3000/api/matching/insights?since=2026-10-01&minSamples=10"
 ```
 
+The same numbers are on the **Insights** page (`/insights`): the totals, the
+weight proposal, and one table per dimension, with a range filter (all time,
+30, 90 or 365 days) that lives in the URL.
+
 The **callback rate** counts the applications that got an answer: a reply, an
 interview or an offer. An application that is still waiting is *not* counted
 as a refusal — it would make the rate look worse with every application that

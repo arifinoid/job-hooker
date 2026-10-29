@@ -55,6 +55,7 @@ const NAMESPACES = [
   "dashboard.",
   "jobs.",
   "applications.",
+  "insights.",
   "cv.",
   "settings.",
   "privacy.",
@@ -66,6 +67,7 @@ const NAMESPACES = [
 const DYNAMIC_FAMILIES: { prefix: string; file: string; constName: string }[] = [
   { prefix: "jobs.seniority.", file: "pages/jobs.tsx", constName: "SENIORITY_LEVELS" },
   { prefix: "applications.status.", file: "pages/applications.tsx", constName: "STATUS_VALUES" },
+  { prefix: "insights.since.", file: "pages/insights.tsx", constName: "SINCE_OPTIONS" },
 ];
 
 /** Every source file of the web app. */

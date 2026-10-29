@@ -428,3 +428,53 @@ export interface DeleteUserDataResult {
   tables: Record<string, number>
   accountDeleted: boolean
 }
+
+// Matching insights (JH-058): the callback rate behind the shortlist.
+export interface InsightsBucket {
+  key: string
+  applications: number
+  responded: number
+  rejected: number
+  ghosted: number
+  pending: number
+  terminal: number
+  /** Share of the answered applications that were not a rejection; null when none answered. */
+  responseRate: number | null
+  avgScore: number | null
+  avgScoreResponded: number | null
+}
+
+export interface InsightsWeights {
+  current: { skill: number; seniority: number; location: number; recency: number }
+  proposed: { skill: number; seniority: number; location: number; recency: number } | null
+  /** Always false: the insights never change the scoring weights. */
+  applied: false
+  samples: number
+  minSamples: number
+  rationale: string[]
+  note: string
+}
+
+export interface MatchingInsights {
+  generatedAt: string
+  since: string | null
+  totals: {
+    applications: number
+    responded: number
+    rejected: number
+    ghosted: number
+    pending: number
+    terminal: number
+    callbackRate: number | null
+    avgScore: number | null
+    avgScoreResponded: number | null
+    avgScoreRejected: number | null
+  }
+  bySkill: InsightsBucket[]
+  bySeniority: InsightsBucket[]
+  byLocation: InsightsBucket[]
+  byScoreBand: InsightsBucket[]
+  byChannel: InsightsBucket[]
+  weights: InsightsWeights
+  notes: string[]
+}

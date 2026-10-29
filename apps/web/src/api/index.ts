@@ -22,6 +22,7 @@ import type {
   QueuedJob,
   SourceHealth,
   DashboardStats,
+  MatchingInsights,
   MasterCvSummary,
   CvUploadResult,
   MasterCvDetail,
@@ -200,6 +201,13 @@ export const cvApi = {
 export const statsApi = {
   dashboard: () =>
     api.get<{ data: DashboardStats }>('/stats'),
+}
+
+export const insightsApi = {
+  // What the applications say about the matching. `since` is an ISO date;
+  // without it the server counts every application it has.
+  get: (params: { since?: string } = {}) =>
+    api.get<{ data: MatchingInsights }>('/matching/insights', { params }),
 }
 
 export const sourcesApi = {
