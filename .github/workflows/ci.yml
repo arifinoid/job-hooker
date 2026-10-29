@@ -26,7 +26,7 @@ jobs:
         run: bun run typecheck
 
       - name: Run unit tests
-        run: bun run test
+        run: bun run test:unit
 
       - name: Match eval regression
         run: bun run eval

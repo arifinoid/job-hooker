@@ -758,8 +758,12 @@ multilingual — that is data, not UI.
 ## Testing
 
 ```bash
-# All tests (apps/, packages/, scripts/ — spec Playwright tidak ikut)
+# Seluruh suite, termasuk 137 test DB, di database sekali pakai.
+# Butuh DATABASE_URL yang boleh CREATE DATABASE; stack compose sudah cukup.
 bun run test
+
+# Loop cepat: path sama, tanpa database. Test DB tampil sebagai skip.
+bun run test:unit
 
 # Specific package
 bun test packages/tailor
@@ -773,12 +777,8 @@ bun run typecheck
 # Match quality eval (offline, no DB/LLM)
 bun run eval
 
-# DB integration tests (butuh DATABASE_URL + migrasi)
-API_TOKEN=test-token CORS_ORIGINS=https://allowed.example \
-  RUN_DB_TESTS=1 bun test packages/db apps/api/src/presentation/cv-routes.test.ts
-
-# Coverage: database sekali pakai (create -> migrate -> suite -> drop).
-# Butuh DATABASE_URL yang boleh CREATE DATABASE; stack compose sudah cukup.
+# Coverage: database sekali pakai (create -> migrate -> suite -> drop),
+# path sama dengan `bun run test`.
 bun run coverage
 
 # Ambang 75% baris / 80% fungsi
@@ -793,31 +793,34 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current (2026-10-29): `bun run test` tanpa database **433 pass / 144 skip /
-0 fail**. Script-nya memanggil `bun test apps packages scripts`, bukan `bun
+Current (2026-10-29): `bun run test` **528 pass / 7 skip / 0 fail** (535
+test). `bun run test:unit` **435 pass / 144 skip / 0 fail** — selisih 137 test
+itu yang butuh database.
+
+Kenapa database sekali pakai: 137 test DB hanya jalan kalau `RUN_DB_TESTS=1`,
+dan mengarahkannya ke database dev akan menghapus data — `retention.test.ts` dan
+`privacy.test.ts` menghapus row sebagai bagian dari assertion. Jadi
+`scripts/test.ts` membuat `<db>_cov`, migrate, menjalankan suite, lalu drop.
+Database dev hanya dipakai sebagai koneksi maintenance untuk CREATE/DROP.
+`scripts/scratch-db.ts` memegang logika itu dan dipakai bersama oleh
+`bun run test` dan `bun run coverage`.
+
+Tujuh skip yang tersisa itu test browser (`packages/autofill`, `packages/apply`)
+yang butuh Chromium lengkap dengan system libraries. Itu sebabnya mereka punya
+perintah sendiri: `bun run test:browser` memakai Chromium lokal kalau benar-benar
+bisa launch, dan kalau tidak menjalankan suite yang sama di image compose `api`
+(base-nya image Playwright) dengan working tree di-mount ke `/app`. CI
+menjalankannya di job `browser-smoke`.
+
+Path `bun test` selalu eksplisit (`apps packages scripts`), tidak pernah `bun
 test` polos: tanpa argumen, Bun ikut mengumpulkan `tests/e2e/specs/*.spec.ts`
 dan gagal dengan "Playwright Test did not expect test.describe() to be called
-here". Spec itu punya jalannya sendiri, `bun run test:e2e`. CI memakai perintah
-yang sama, jadi angka lokal dan CI tidak lagi berbeda cakupannya.
+here". Spec itu punya jalannya sendiri, `bun run test:e2e`.
 
-`bun run coverage` membuat database sekali pakai, jadi seluruh suite jalan:
-**516 pass / 7 skip / 0 fail**. Tujuh skip itu test browser (`packages/autofill`,
-`packages/apply`) yang butuh Chromium lengkap dengan system libraries. Itu
-sebabnya mereka punya perintah sendiri: `bun run test:browser` memakai Chromium
-lokal kalau benar-benar bisa launch, dan kalau tidak menjalankan suite yang sama
-di image compose `api` (base-nya image Playwright) dengan working tree
-di-mount ke `/app`. CI menjalankannya di job `browser-smoke`.
-
-Kenapa database sekali pakai: `retention.test.ts` dan `privacy.test.ts`
-menghapus row, jadi mengarahkan `RUN_DB_TESTS=1` ke database dev akan
-menghapus data. Script-nya hanya memakai database dev sebagai koneksi
-maintenance untuk CREATE/DROP.
-
-Coverage: **76.02% baris (7350/9669)** dan **82.60% fungsi (774/937)** di CI
-(di lokal ~75.6% / ~82.1%, selisih dari beberapa jalur yang bergantung env).
-Ambang 75% / 80% ditegakkan `scripts/coverage-gate.ts` karena Bun 1.4.2
-menerima `--coverage-threshold` tapi mengabaikannya. `apps/cli` tidak ikut: test
-scorecard-nya membaca data pilot yang hanya ada di mesin owner.
+Coverage: **76.83% baris (7871/10245)** dan **82.53% fungsi (808/979)** lokal,
+dengan cakupan yang sama seperti `bun run test` (termasuk `apps/cli` dan
+`apps/web`). Ambang 75% / 80% ditegakkan `scripts/coverage-gate.ts` karena Bun
+1.4.2 menerima `--coverage-threshold` tapi mengabaikannya.
 
 ---
 

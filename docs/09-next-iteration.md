@@ -67,7 +67,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-081 | Coverage gate di CI (lcov + `scripts/coverage-gate.ts`, ambang 75% baris / 80% fungsi) | P2 | `DONE` | — | audit coverage 2026-10-28 |
 | JH-082 | `bun run coverage` tanpa skip: `scripts/coverage.ts` bikin database sekali pakai, migrate, jalan seluruh suite, lalu drop; dipakai juga oleh job CI `integration` | P2 | `DONE` | — | JH-081 (144 test DB di-skip di lokal) |
 | JH-083 | `bun run test:browser`: jalanin 3 test browser dengan Chromium lokal kalau bisa launch, kalau tidak lewat image compose `api` (base Playwright) dengan working tree di-mount; dipakai job CI `browser-smoke` | P2 | `DONE` | — | JH-082 (7 skip sisa) |
-| JH-084 | Scope `bun run test` ke `apps packages scripts` (spec Playwright tidak ikut terpanggil) + job CI `build-test` memakai perintah yang sama | P3 | `DONE` | — | audit 2026-10-29 (505 vs 577 test) |
+| JH-084 | `bun run test` menjalankan seluruh suite di database sekali pakai (`scripts/test.ts` + `scripts/scratch-db.ts`), `bun run test:unit` untuk loop tanpa DB; path eksplisit supaya spec Playwright tidak terpanggil | P3 | `DONE` | — | audit 2026-10-29 (144 test DB selalu skip) |
 
 ---
 
