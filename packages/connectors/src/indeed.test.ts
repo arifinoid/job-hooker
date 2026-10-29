@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DegradedSourceError } from "@jh/fetcher";
 import type { FetchRequest } from "@jh/fetcher";
 import type { ConnectorContext } from "./types.ts";
 import {
@@ -9,7 +8,6 @@ import {
   indeedHostForLocation,
   indeedJobId,
   indeedSearchUrl,
-  isIndeedChallengePage,
   parseIndeedDate,
   parseIndeedJobs,
   resolveIndeedHosts,
@@ -17,10 +15,6 @@ import {
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const fixture = readFileSync(join(FIXTURES, "indeed-search.html"), "utf8");
-/** The layout served live on 2026-10-29 — see the file header for the probe. */
-const liveFixture = readFileSync(join(FIXTURES, "indeed-search-live.html"), "utf8");
-/** What Indeed serves instead of results when it rejects the fingerprint. */
-const challengeFixture = readFileSync(join(FIXTURES, "indeed-challenge.html"), "utf8");
 const NOW = new Date("2026-10-22T08:00:00.000Z");
 
 describe("indeedHostForLocation", () => {
@@ -141,65 +135,6 @@ describe("parseIndeedJobs", () => {
   });
 });
 
-describe("parseIndeedJobs — layout served live on 2026-10-29", () => {
-  const jobs = parseIndeedJobs(liveFixture, { host: "id.indeed.com", now: NOW });
-
-  // JH-061: the live card nests the title link inside the title block
-  // (h3.jobTitle > a.jcs-JobTitle). Treating the inner anchor as a second title
-  // ended the card block 30 bytes in, so company, location and snippet were
-  // lost on every card — 321 stored rows ended up with none of them.
-  test("reads one posting per card", () => {
-    expect(jobs.map((job) => job.title)).toEqual([
-      "Junior Software Engineer (Backend) - Core",
-      "Backend Engineer",
-      "Data Analyst",
-    ]);
-    expect(jobs.map((job) => job.sourceJobId)).toEqual([
-      "65c061f4e599b430",
-      "06190381cb8e9444",
-      "8cffbaeef5e18e85",
-    ]);
-  });
-
-  test("reads company and location from their data-testid", () => {
-    expect(jobs[0]).toMatchObject({
-      company: "PT Fliptech Lentera Inspirasi Pertiwi",
-      location: "Jakarta",
-    });
-    expect(jobs[1]).toMatchObject({ company: "Globex", location: "Jakarta Raya" });
-  });
-
-  test("reads the snippet from belowJobSnippet", () => {
-    expect(jobs[0]!.description).toContain("build and maintain backend services");
-    expect(jobs[2]!.description).toContain("keep the reporting pipeline honest");
-  });
-
-  test("leaves the fields a card does not have empty", () => {
-    // Card 2 has no snippet, card 3 has no company. Neither may inherit the
-    // neighbour's values: the block of a card ends where the next card starts.
-    expect(jobs[1]!.description).toBeUndefined();
-    expect(jobs[2]!.company).toBeUndefined();
-  });
-
-  test("keeps the older cardOutline layout working", () => {
-    // Same parser, two layouts: the fixture above must not fix one by breaking
-    // the other.
-    expect(parseIndeedJobs(fixture, { host: "id.indeed.com", now: NOW })).toHaveLength(3);
-  });
-});
-
-describe("isIndeedChallengePage", () => {
-  test("recognises the page Indeed serves instead of results", () => {
-    expect(isIndeedChallengePage(challengeFixture)).toBe(true);
-  });
-
-  test("does not flag a real results page", () => {
-    expect(isIndeedChallengePage(fixture)).toBe(false);
-    expect(isIndeedChallengePage(liveFixture)).toBe(false);
-    expect(isIndeedChallengePage("<html><body>Just a moment...</body></html>")).toBe(false);
-  });
-});
-
 describe("indeed connector", () => {
   function fakeContext(body: string, status = 200) {
     const requests: FetchRequest[] = [];
@@ -231,9 +166,7 @@ describe("indeed connector", () => {
     expect(jobs).toHaveLength(3);
     expect(requests).toHaveLength(1);
     expect(requests[0]!.mode).toBe("impersonate");
-    // The profile measured to pass on 2026-10-29; chrome124 is not even in the
-    // shipped curl-impersonate build.
-    expect(requests[0]!.profile).toBe("ff117");
+    expect(requests[0]!.profile).toBe("chrome124");
     expect(requests[0]!.url).toBe("https://id.indeed.com/jobs?q=backend+engineer&l=Jakarta");
   });
 
@@ -254,7 +187,7 @@ describe("indeed connector", () => {
     const ctx: ConnectorContext = {
       fetch: async (req) => {
         requests.push(req);
-        if (req.profile === "ff117") throw new Error("HTTP 403 (Cloudflare)");
+        if (req.profile === "chrome124") throw new Error("HTTP 403 (Cloudflare)");
         return { status: 200, url: req.url, body: fixture, mode: "impersonate", elapsedMs: 1 };
       },
       log: () => {},
@@ -267,44 +200,6 @@ describe("indeed connector", () => {
     }
 
     expect(jobs).toHaveLength(3);
-    expect(requests.map((req) => req.profile)).toEqual(["ff117", "safari15_5"]);
-  });
-
-  test("reports a challenge page served with HTTP 200 as blocked, not as a structure change", async () => {
-    const { ctx, logs } = fakeContext(challengeFixture);
-    const connector = indeed();
-
-    // The interstitial arrives with a 200 often enough that "0 cards" would be
-    // read as "the parser broke". It has to surface as the fingerprint instead.
-    await expect(collect(connector, ctx)).rejects.toThrow(DegradedSourceError);
-    await expect(collect(connector, ctx)).rejects.toThrow(/Cloudflare security check/);
-    expect(logs.some((line) => line.includes("fingerprint was rejected"))).toBe(true);
-    expect(logs.some((line) => line.includes("0 cards"))).toBe(false);
-  });
-
-  test("reports a run where every profile is rejected as blocked", async () => {
-    const logs: string[] = [];
-    const ctx: ConnectorContext = {
-      fetch: async () => {
-        throw new Error("HTTP 403 (Cloudflare)");
-      },
-      log: (message) => {
-        logs.push(message);
-      },
-      config: {},
-    };
-    const connector = indeed();
-
-    await expect(collect(connector, ctx)).rejects.toThrow(
-      /blocked by the Cloudflare security check on all 1 request\(s\)/,
-    );
-    expect(logs.some((line) => line.includes("every impersonate profile failed"))).toBe(true);
+    expect(requests.map((req) => req.profile)).toEqual(["chrome124", "safari15_5"]);
   });
 });
-
-/** Drains a connector's generator so a throw inside it reaches the assertion. */
-async function collect(connector: ReturnType<typeof indeed>, ctx: ConnectorContext) {
-  const jobs = [];
-  for await (const job of connector.fetchJobs(ctx, { keywords: ["engineer"] })) jobs.push(job);
-  return jobs;
-}

@@ -687,7 +687,7 @@ runbook (deploy, migrations, health, token rotation, rollback) is in
 | LinkedIn | Public guest API/HTML | None | Guest search + per-job description fetch |
 | Glints | Next.js HTML | None | Parses `__NEXT_DATA__`; Indonesia/SEA |
 | Bayt | HTML (impersonate) | None | `BAYT_COUNTRIES`, `safari15_5` profile, location→country mapping |
-| Indeed | HTML (impersonate) | None | `INDEED_COUNTRIES`, `ff117` profile with fingerprint rotation, location→country host mapping |
+| Indeed | HTML (impersonate) | None | `INDEED_COUNTRIES`, `chrome124` profile with fingerprint rotation, location→country host mapping |
 | RemoteOK | Aggregator | None | Public RSS |
 | Remotive | Aggregator | None | Public API |
 | Arbeitnow | Aggregator | None | Public API |

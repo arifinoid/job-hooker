@@ -44,7 +44,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-058 | Halaman web Matching Insights | P2 | `DONE` | JH-053 | `05-video-fidelity.md` §6 |
 | JH-059 | Jawaban form per-lowongan (bukan global) | P2 | `TODO` | JH-032, JH-052 | `05-video-fidelity.md` §3 (8b) |
 | JH-060 | Perluas allowlist autofill (Workday/Indeed/LinkedIn bila perlu) | P2 | `TODO` | JH-031, JH-033 | `05-video-fidelity.md` §6 |
-| JH-061 | Verifikasi Indeed live dengan `CURL_IMPERSONATE_DIR` | P2 | `DONE` | JH-051 | `05-video-fidelity.md` §6 |
+| JH-061 | Verifikasi Indeed live dengan `CURL_IMPERSONATE_DIR` | P2 | `TODO` | JH-051 | `05-video-fidelity.md` §6 |
 | JH-062 | **Epic:** multi-user (auth + isolasi data) | P1 | `TODO` | JH-074, JH-075 | [`11-multi-user.md`](11-multi-user.md) |
 | JH-063 | Terjemahkan API error code di web | P3 | `TODO` | JH-046 fase 2 | `apps/api/src/presentation/errors.ts` |
 | JH-064 | DOCX text extraction round-trip | P3 | `TODO` | JH-021 | TODO di `packages/renderer/src/renderer-docx.ts:257` |

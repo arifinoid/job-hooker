@@ -28,22 +28,15 @@
  * `jk=` job id and the `jobTitle` element — and reads the surrounding fields
  * from the block between two job titles.
  *
- * LIVE VERIFICATION (2026-10-29, curl-impersonate 0.6.1, id.indeed.com):
- *  - chrome116 → HTTP 403 "Security Check - Indeed.com", safari15_5 → 403,
- *    ff117 → HTTP 200. `chrome124` is not in the shipped build at all.
- *  - The live card nests an `a.jcs-JobTitle` inside the `h3.jobTitle`. The
- *    title element must therefore be the OUTER one, or the card block ends at
- *    the inner anchor — see `findTitleElements`.
- *  - Company, location and snippet are only exposed as `data-testid`
- *    (`company-name`, `text-location`, `belowJobSnippet`); the class-based
- *    selectors of the older layout no longer match.
- *
- * The health check is still the safety net: a markup change yields 0 records,
- * which is recorded as `degraded` — never as a silent success (§6.3).
+ * CAUTION: a live Indeed page could not be captured while writing this
+ * connector — plain curl is blocked in the dev environment and
+ * curl-impersonate cannot be installed there. The parser is written against
+ * the markup above and covered by fixture tests. The health check is the
+ * safety net: a markup change yields 0 records, which is recorded as
+ * `degraded` — never as a silent success (§6.3).
  */
 import type { JobQuery, RawJob } from "@jh/core";
 import { htmlToText, inferSeniority, mapCareerLevel } from "@jh/core";
-import { DegradedSourceError } from "@jh/fetcher";
 import type { FetchResponse, ImpersonateProfile } from "@jh/fetcher";
 import type { Connector, ConnectorContext, ConnectorMeta } from "./types.ts";
 import { clampLimit } from "./types.ts";
@@ -53,16 +46,12 @@ const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
 
 /**
- * Fingerprints to try, in order. Rotating is the documented mitigation for
- * "the fingerprint changed" (§6.4).
- *
- * Order is measured, not guessed (2026-10-29, curl-impersonate 0.6.1):
- * `ff117` → HTTP 200, `safari15_5` → 403, `chrome116` → 403. `chrome124` was
- * in the chain before and always failed with "binary not found" — that build
- * ships up to chrome116, so it is gone. The two rejected profiles stay behind
- * `ff117` in case Indeed changes its mind about them again.
+ * Fingerprints to try, in order. `chrome124` is the profile the 2026-10-07
+ * probe used for Indeed (HTTP 200); `safari15_5` is the profile verified for
+ * Cloudflare-protected boards in general. Rotating is the documented
+ * mitigation for "the fingerprint changed" (§6.4).
  */
-const PROFILE_CHAIN: readonly ImpersonateProfile[] = ["ff117", "safari15_5", "chrome116"];
+const PROFILE_CHAIN: readonly ImpersonateProfile[] = ["chrome124", "safari15_5"];
 
 /** Country code → Indeed country host. */
 export const INDEED_COUNTRY_HOSTS: Record<string, string> = {
@@ -313,46 +302,18 @@ function findJobLinks(html: string): JobLink[] {
   return links;
 }
 
-/**
- * The title elements of the postings, in document order.
- *
- * Indeed nests the title link inside the title block (h3.jobTitle >
- * a.jcs-JobTitle > span), so both selectors match the same card. Keeping both
- * cuts the card in half: the "next title" starts inside the current card, the
- * block between them holds nothing but the h3 open tag, and the company,
- * location and snippet are lost (JH-061, verified live 2026-10-29). Only the
- * outermost element of a nesting is a title — which also collapses an element
- * that carries both tokens, since it starts at the same offset as itself.
- */
+/** The title elements of the postings, in document order. */
 function findTitleElements(html: string): ElementMatch[] {
-  const candidates = [...findAllByClass(html, "jobTitle"), ...findAllByClass(html, "jcs-JobTitle")]
+  const titles = [...findAllByClass(html, "jobTitle"), ...findAllByClass(html, "jcs-JobTitle")];
+  // The same element can carry both tokens — keep it once.
+  const seen = new Set<number>();
+  return titles
+    .filter((element) => {
+      if (seen.has(element.start)) return false;
+      seen.add(element.start);
+      return true;
+    })
     .sort((a, b) => a.start - b.start);
-  const titles: ElementMatch[] = [];
-  for (const candidate of candidates) {
-    const previous = titles[titles.length - 1];
-    if (previous && candidate.start < previous.contentEnd) continue;
-    titles.push(candidate);
-  }
-  return titles;
-}
-
-/**
- * True when Indeed answered with its Cloudflare interstitial instead of
- * results. The page captured live on 2026-10-29 is titled "Security Check -
- * Indeed.com" and carries an INDEED_CLOUDFLARE_STATIC_PAGE payload; a generic
- * Cloudflare challenge is accepted too.
- *
- * Worth its own check because the interstitial can also arrive with HTTP 200,
- * which would otherwise be reported as "0 cards — the HTML structure may have
- * changed": the wrong diagnosis sends the next person to the parser instead of
- * to the fingerprint (§6.3).
- */
-export function isIndeedChallengePage(html: string): boolean {
-  return (
-    /<title>[^<]*Security Check/i.test(html) ||
-    /INDEED_CLOUDFLARE_STATIC_PAGE/.test(html) ||
-    /cf-browser-verification|cf_chl_opt/.test(html)
-  );
 }
 
 /** Text of a title element, without the tags. */
@@ -585,8 +546,6 @@ export function parseIndeedJobs(html: string, options: ParseIndeedOptions = {}):
       textByClass(block, "description") ??
       textByClass(block, "jobDescription") ??
       textByClass(block, "job-snippet") ??
-      // The live layout (2026-10-29) only exposes the snippet this way.
-      textByTestId(block, "belowJobSnippet") ??
       undefined;
     const level = textByClass(block, "level") ?? undefined;
 
@@ -713,35 +672,19 @@ export function indeed(options: IndeedOptions = {}): Connector {
       const keywords = query.keywords?.length ? query.keywords : [""];
       const hosts = resolveIndeedHosts(options.countries, query.location);
       let emitted = 0;
-      // A request that ended in a challenge. If EVERY request did, the source
-      // is blocked and the run has to say so — see the throw at the end.
-      let attempts = 0;
-      let blocked = 0;
 
       for (const host of hosts) {
         for (const keyword of keywords) {
           if (emitted >= limit) return;
           const url = indeedSearchUrl({ host, keyword, location: query.location });
 
-          attempts++;
           const res = await fetchWithProfileRotation(ctx, url);
           if (!res) {
-            blocked++;
-            ctx.log(
-              `indeed/${host}/${keyword || "*"}: every impersonate profile failed (${PROFILE_CHAIN.join(", ")})`,
-            );
+            ctx.log(`indeed/${host}/${keyword || "*"}: every impersonate profile failed`);
             continue;
           }
           if (res.status !== 200) {
-            if (isIndeedChallengePage(res.body)) blocked++;
             ctx.log(`indeed/${host}/${keyword || "*"}: HTTP ${res.status}`, { status: res.status });
-            continue;
-          }
-          if (isIndeedChallengePage(res.body)) {
-            blocked++;
-            ctx.log(
-              `indeed/${host}/${keyword || "*"}: Cloudflare security check instead of results — the fingerprint was rejected`,
-            );
             continue;
           }
 
@@ -763,18 +706,6 @@ export function indeed(options: IndeedOptions = {}): Connector {
           // Respect the source rate limit between requests.
           await Bun.sleep(Math.round(1000 / META.rateLimit.rps));
         }
-      }
-
-      // Every request hit the challenge: throw with the real cause. Without
-      // this the pipeline reports "0 records — the source may be broken or
-      // have changed structure", which blames the parser and sends the next
-      // person to the wrong file (§6.3).
-      if (emitted === 0 && attempts > 0 && blocked === attempts) {
-        throw new DegradedSourceError(
-          "indeed",
-          `blocked by the Cloudflare security check on all ${attempts} request(s) — ` +
-            "the TLS fingerprint was rejected, not the HTML structure",
-        );
       }
     },
   };
