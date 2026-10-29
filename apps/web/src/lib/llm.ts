@@ -30,9 +30,11 @@ export const LLM_PROVIDERS: LlmProvider[] = [
 /**
  * Model ids worth trying, per provider.
  *
- * NVIDIA is the one this project runs on, so its list is the real catalog.
- * OpenRouter is left out on purpose: its model ids change weekly and a stale
- * suggestion is worse than none.
+ * NVIDIA and OpenRouter were read from their live catalogs: NVIDIA from
+ * `GET /v1/models` on the configured key, OpenRouter from its public model list
+ * filtered to the entries that cost nothing. Both are still only a starting
+ * point — the field accepts any id, so a model added later is one keystroke
+ * away instead of a code change.
  */
 export const LLM_MODELS: Record<string, string[]> = {
   nvidia: [
@@ -45,6 +47,14 @@ export const LLM_MODELS: Record<string, string[]> = {
     'nvidia/nemotron-4-340b-instruct',
     'mistralai/mistral-large-2-instruct',
     'openai/gpt-oss-20b',
+  ],
+  openrouter: [
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'nvidia/nemotron-3.5-lightning:free',
+    'google/gemma-4-31b-it:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'thinkingmachines/inkling:free',
+    'openrouter/free',
   ],
   openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
   ollama: ['llama3.1', 'qwen2.5', 'mistral'],
@@ -65,4 +75,19 @@ export function modelsForProvider(provider: string): string[] {
 export function isKnownProvider(provider: string): boolean {
   const key = provider.trim().toLowerCase()
   return LLM_PROVIDERS.some((option) => option.value === key)
+}
+
+/**
+ * The options of the model dropdown.
+ *
+ * The stored model is kept as an extra option when the catalog does not list
+ * it: a model typed before this became a dropdown, or one the provider added
+ * after this file was written, must stay selected instead of silently turning
+ * into an empty control that the next save would overwrite.
+ */
+export function modelOptions(provider: string, current: string): string[] {
+  const models = modelsForProvider(provider)
+  const value = current.trim()
+  if (value === '' || models.includes(value)) return models
+  return [...models, value]
 }

@@ -12,7 +12,7 @@ import type { ApplicationAnswers } from '@/types/api'
 import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { POPULAR_LOCATIONS, locationOptions } from '@/lib/locations'
-import { LLM_PROVIDERS, isKnownProvider, modelsForProvider } from '@/lib/llm'
+import { LLM_PROVIDERS, isKnownProvider, modelOptions } from '@/lib/llm'
 import { useTour } from '@/components/tour/tour-provider'
 import { useI18n } from '@/i18n/provider'
 import { sourceDotClass, sourceTextClass } from '@/lib/source-status'
@@ -429,18 +429,22 @@ export function Settings() {
                   </div>
                   <div>
                     <Label htmlFor="llm-model">{t('settings.prefs.llmModel')}</Label>
-                    <Input
-                      id="llm-model"
-                      list="llm-models"
-                      placeholder={t('settings.prefs.llmModelPlaceholder')}
-                      value={llmModel}
-                      onChange={(e) => setLlmModel(e.target.value)}
-                    />
-                    <datalist id="llm-models">
-                      {modelsForProvider(llmProvider).map((model) => (
-                        <option key={model} value={model} />
-                      ))}
-                    </datalist>
+                    <Select value={llmModel} onValueChange={setLlmModel}>
+                      <SelectTrigger id="llm-model">
+                        <SelectValue placeholder={t('settings.prefs.llmModelDefault')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {/* An empty model means "whatever LLM_MODEL the
+                            environment set", which is what the backend falls
+                            back to. */}
+                        <SelectItem value="">{t('settings.prefs.llmModelDefault')}</SelectItem>
+                        {modelOptions(llmProvider, llmModel).map((model) => (
+                          <SelectItem key={model} value={model}>
+                            {model}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t('settings.prefs.llmKeyHint')}
                     </p>

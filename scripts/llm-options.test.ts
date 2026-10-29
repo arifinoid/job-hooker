@@ -12,6 +12,7 @@ import {
   LLM_MODELS,
   LLM_PROVIDERS,
   isKnownProvider,
+  modelOptions,
   modelsForProvider,
 } from "../apps/web/src/lib/llm.ts";
 
@@ -57,10 +58,43 @@ describe("modelsForProvider", () => {
 
   it("returns nothing for a provider it does not know", () => {
     expect(modelsForProvider("nvidai")).toEqual([]);
-    expect(modelsForProvider("openrouter")).toEqual([]);
+  });
+
+  it("only offers the free OpenRouter models", () => {
+    const models = modelsForProvider("openrouter");
+    expect(models.length).toBeGreaterThan(0);
+    // "openrouter/free" is the router's own id for "any free model".
+    for (const model of models) expect(model).toContain("free");
   });
 
   it("never suggests the model that 404s on the free tier", () => {
     expect(modelsForProvider("nvidia")).not.toContain("nemotron-3-super-120b-a12b");
+  });
+});
+
+describe("modelOptions", () => {
+  it("offers the catalog when nothing is stored", () => {
+    expect(modelOptions("nvidia", "")).toEqual(modelsForProvider("nvidia"));
+  });
+
+  it("keeps the catalog unchanged for a model it already lists", () => {
+    const stored = "nvidia/nemotron-3-ultra-550b-a55b";
+    expect(modelOptions("nvidia", stored)).toEqual(modelsForProvider("nvidia"));
+  });
+
+  it("adds a stored model that is not in the catalog", () => {
+    const options = modelOptions("nvidia", "acme/custom-model");
+    expect(options).toHaveLength(modelsForProvider("nvidia").length + 1);
+    expect(options.at(-1)).toBe("acme/custom-model");
+  });
+
+  it("trims the stored model before comparing it", () => {
+    const stored = "  nvidia/nemotron-3-ultra-550b-a55b  ";
+    expect(modelOptions("nvidia", stored)).toEqual(modelsForProvider("nvidia"));
+  });
+
+  it("still shows a stored model for a provider with no catalog", () => {
+    expect(modelOptions("nvidai", "acme/custom-model")).toEqual(["acme/custom-model"]);
+    expect(modelOptions("nvidai", "")).toEqual([]);
   });
 });
