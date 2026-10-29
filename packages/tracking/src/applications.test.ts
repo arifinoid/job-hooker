@@ -14,6 +14,13 @@ describe("application cursor", () => {
     expect(decodeApplicationCursor(encodeApplicationCursor(cursor))).toEqual(cursor);
   });
 
+  it("keeps microsecond precision", () => {
+    // The column is timestamptz; a cursor rounded to milliseconds would land
+    // between rows that share a millisecond.
+    const cursor = { updatedAt: "2026-01-01T00:00:00.000001+00:00", id: crypto.randomUUID() };
+    expect(decodeApplicationCursor(encodeApplicationCursor(cursor))).toEqual(cursor);
+  });
+
   it("rejects anything it did not produce", () => {
     expect(decodeApplicationCursor("not-a-cursor")).toBeNull();
     expect(decodeApplicationCursor(Buffer.from("{}").toString("base64url"))).toBeNull();
@@ -150,5 +157,115 @@ dbDescribe("applications", () => {
     const page = await listApplicationsPage(sql, { userId: owner, limit: 100 });
     expect(page.items.length).toBe(pagedRows);
     expect(page.nextCursor).toBeNull();
+  });
+});
+
+
+/**
+ * The cursor has to carry the timestamp at the precision the column stores.
+ *
+ * `updated_at` is `timestamptz`, so it keeps microseconds, while a JS `Date`
+ * keeps only milliseconds. A cursor built from `toISOString()` therefore lands
+ * between two rows that share a millisecond, and the keyset repeats or skips
+ * them. Two shapes break it, so both get a deterministic fixture:
+ *
+ * - rows one microsecond apart, all inside the same millisecond;
+ * - rows with an identical `updated_at`, where only the id breaks the tie.
+ *
+ * The older "when updated_at ties" test relies on `now()` colliding by luck.
+ */
+dbDescribe("applications at the edge of the cursor", () => {
+  const runId = crypto.randomUUID().slice(0, 8);
+  const ROWS = 25;
+  const createdJobs: string[] = [];
+  const owners: string[] = [];
+  let sql: Sql;
+  /** 25 rows one microsecond apart: all inside the same millisecond. */
+  let microOwner: string;
+  /** 25 rows with the same updated_at: only the id breaks the tie. */
+  let tieOwner: string;
+
+  async function seed(suffix: string, stamp: (i: number) => string): Promise<string> {
+    const owner = await ensureDefaultUser(sql, `${suffix}-${runId}@local`);
+    owners.push(owner);
+    const cv = await sql`
+      INSERT INTO master_cv (user_id, source_kind, data)
+      VALUES (${owner}, 'json_resume', ${sql.json({ contact: { name: `CV ${suffix} ${runId}` } })})
+      RETURNING id`;
+    const cvId = cv[0]!.id as string;
+
+    for (let i = 0; i < ROWS; i++) {
+      const title = `${suffix} role ${i} ${runId}`;
+      const jobRows = await sql`
+        INSERT INTO job (title, title_norm, description, description_hash, dedupe_key)
+        VALUES (${title}, ${title.toLowerCase()}, ${`${title} description`},
+                ${`hash-${title}-${runId}`}, ${`${title}-${runId}`})
+        RETURNING id`;
+      const jobId = jobRows[0]!.id as string;
+      createdJobs.push(jobId);
+      const matchRows = await sql`
+        INSERT INTO match (job_id, master_cv_id, score) VALUES (${jobId}, ${cvId}, 0.5)
+        RETURNING id`;
+      // `::text::timestamptz`, not `::timestamptz`: the driver would parse the
+      // parameter through a Date and the fixture would lose its microseconds.
+      await sql`
+        INSERT INTO application (job_id, match_id, updated_at)
+        VALUES (${jobId}, ${matchRows[0]!.id}, ${stamp(i)}::text::timestamptz)`;
+    }
+    return owner;
+  }
+
+  async function pageThrough(userId: string): Promise<{ seen: string[]; pages: number }> {
+    const seen: string[] = [];
+    let cursor: ApplicationCursor | undefined;
+    let pages = 0;
+
+    for (;;) {
+      const page = await listApplicationsPage(sql, { userId, limit: 10, cursor });
+      pages++;
+      seen.push(...page.items.map((app) => app.applicationId));
+      if (!page.nextCursor) break;
+      const decoded = decodeApplicationCursor(page.nextCursor);
+      if (!decoded) throw new Error("the server returned an undecodable cursor");
+      cursor = decoded;
+      if (pages > 10) throw new Error("pagination did not terminate");
+    }
+
+    return { seen, pages };
+  }
+
+  beforeAll(async () => {
+    sql = await connectDb();
+    microOwner = await seed("micro", (i) =>
+      `2026-01-01T00:00:00.${String(i).padStart(6, "0")}+00:00`);
+    tieOwner = await seed("tie", () => "2026-01-02T00:00:00.000000+00:00");
+  });
+
+  afterAll(async () => {
+    if (!sql) return;
+    await sql`DELETE FROM job WHERE id = ANY(${createdJobs}::uuid[])`;
+    await sql`DELETE FROM app_user WHERE id = ANY(${owners}::uuid[])`;
+    await sql.end({ timeout: 5 });
+  });
+
+  it("keeps the microseconds in the cursor", async () => {
+    const page = await listApplicationsPage(sql, { userId: microOwner, limit: 10 });
+    expect(page.nextCursor).not.toBeNull();
+    const decoded = decodeApplicationCursor(page.nextCursor!);
+    expect(decoded?.updatedAt).toMatch(/\.\d{6}/);
+  });
+
+  it("pages rows that differ only in microseconds exactly once", async () => {
+    const { seen, pages } = await pageThrough(microOwner);
+    expect(seen).toHaveLength(ROWS);
+    expect(new Set(seen).size).toBe(ROWS);
+    expect(pages).toBe(3);
+  });
+
+  it("pages rows with an identical updated_at exactly once", async () => {
+    const { seen, pages } = await pageThrough(tieOwner);
+    expect(seen).toHaveLength(ROWS);
+    expect(new Set(seen).size).toBe(ROWS);
+    expect(pages).toBe(3);
   });
 });

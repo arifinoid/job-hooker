@@ -162,6 +162,14 @@ export interface ApplicationFilter {
 
 /** Position of the last row of a page: the keyset, not an offset. */
 export interface ApplicationCursor {
+  /**
+   * The last row's `updated_at` with the precision the column stores.
+   *
+   * `updated_at` is `timestamptz`, so it keeps microseconds, while a JS `Date`
+   * only keeps milliseconds. A cursor built from `toISOString()` therefore
+   * lands *between* two rows that share a millisecond, and the keyset then
+   * repeats or skips them.
+   */
   updatedAt: string;
   id: string;
 }
@@ -238,7 +246,11 @@ function applicationFilter(
     // The id breaks ties on identical updated_at, so no row is skipped or repeated.
     const at = `$${conditions.length + 1}`;
     const id = `$${conditions.length + 2}`;
-    conditions.push(`(a.updated_at, a.id) < (${at}::timestamptz, ${id}::uuid)`);
+    // `::text` first, then the cast: the driver decides how to send a parameter
+    // from the type the query asks for, and its timestamptz serializer goes
+    // through a JS Date, which drops the microseconds. Asking for text keeps
+    // the cursor string intact and lets Postgres parse it.
+    conditions.push(`(a.updated_at, a.id) < (${at}::text::timestamptz, ${id}::uuid)`);
     params.push(cursor.updatedAt, cursor.id);
   }
 
@@ -278,6 +290,9 @@ export async function listApplicationsPage(
   const sqlQuery = `
     SELECT a.id, a.job_id, a.match_id, a.cv_variant_id, a.status, a.applied_at,
            a.channel, a.answers, a.notes, a.updated_at,
+           -- Microseconds on purpose: the cursor is built from this, not from
+           -- a.updated_at, which the driver hands back as a millisecond Date.
+           to_json(a.updated_at)#>>'{}' AS updated_at_key,
            j.title AS job_title, c.name AS job_company,
            (SELECT url FROM job_source js WHERE js.job_id = a.job_id ORDER BY first_seen_at LIMIT 1) AS job_url
     FROM application a
@@ -290,10 +305,13 @@ export async function listApplicationsPage(
 
   const rows = await sql.unsafe(sqlQuery, params);
   const items = rows.slice(0, limit).map(mapApplication);
-  const last = items[items.length - 1];
+  const lastRow = rows[limit - 1];
   const nextCursor =
-    rows.length > limit && last
-      ? encodeApplicationCursor({ updatedAt: last.updatedAt, id: last.applicationId })
+    rows.length > limit && lastRow
+      ? encodeApplicationCursor({
+          updatedAt: lastRow.updated_at_key as string,
+          id: lastRow.id as string,
+        })
       : null;
 
   return { items, nextCursor };
