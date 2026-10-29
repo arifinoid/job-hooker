@@ -6,7 +6,8 @@
  * code baked into the image instead of the code being edited.
  */
 import { describe, expect, it } from "bun:test";
-import { TEST_PATHS, chooseRunner, dockerArgs } from "./browser-tests.ts";
+import { TEST_PATHS } from "./browser-suite.ts";
+import { chooseRunner, dockerArgs } from "./browser-tests.ts";
 
 describe("chooseRunner", () => {
   it("uses a local Chromium when it starts", () => {
@@ -38,14 +39,9 @@ describe("dockerArgs", () => {
     expect(args[index + 1]).toBe("/repo:/app");
   });
 
-  it("turns the browser tests on", () => {
-    const index = args.indexOf("-e");
-    expect(args[index + 1]).toBe("RUN_BROWSER_TESTS=1");
-  });
-
-  it("runs bun test on the browser packages", () => {
-    const index = args.indexOf("test");
-    expect(args.slice(index + 1, index + 1 + TEST_PATHS.length)).toEqual([...TEST_PATHS]);
+  it("runs the suite script inside the image, not a copy of its paths", () => {
+    const index = args.indexOf("bun");
+    expect(args.slice(index, index + 3)).toEqual(["bun", "run", "scripts/browser-suite.ts"]);
   });
 
   it("passes extra arguments through", () => {

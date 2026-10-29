@@ -67,6 +67,8 @@ export interface ScratchRun {
   flags?: readonly string[];
   /** Args the caller passes on to `bun test`. */
   extra?: readonly string[];
+  /** Extra env for the suite, e.g. RUN_BROWSER_TESTS=1. */
+  env?: Record<string, string>;
   /** Leave the database behind instead of dropping it. */
   keep?: boolean;
 }
@@ -127,7 +129,7 @@ export async function runOnScratchDb(spec: ScratchRun): Promise<number> {
     }
     return run(
       ["test", ...spec.paths, ...(spec.flags ?? []), ...(spec.extra ?? [])],
-      testEnv(process.env, scratchUrl),
+      { ...testEnv(process.env, scratchUrl), ...(spec.env ?? {}) },
     );
   } finally {
     if (spec.keep) {
