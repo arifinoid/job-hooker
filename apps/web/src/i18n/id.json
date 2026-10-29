@@ -46,6 +46,7 @@
   "jobs.seniority.lead": "Lead",
   "jobs.seniority.principal": "Principal",
   "jobs.location": "Lokasi",
+  "jobs.locationPlaceholder": "Kota apa saja — Jakarta, Riyadh, Dubai…",
   "jobs.all": "Semua",
   "jobs.remoteOnly": "Hanya remote",
   "jobs.search": "Cari",

@@ -27,6 +27,9 @@ export interface FilterState<T> {
 export interface JobsFilterState extends FilterState<JobsFilters> {
   /** True when a search would return something narrower than everything. */
   hasFilters: boolean
+  /** Value bound to the location box (lags the URL while the user types). */
+  locationInput: string
+  setLocationInput: (value: string) => void
 }
 
 /**
@@ -86,11 +89,19 @@ export function useJobsFilters(allowedSeniority: readonly string[] = []): JobsFi
     update({ query: value }, { replace: true })
   )
 
+  // Free text, like the default location in Settings. A closed list here would
+  // drop any value the settings form allows, so the two fields would disagree.
+  const [locationInput, setLocationInput] = useDebouncedText(filters.location, (value) =>
+    update({ location: value }, { replace: true })
+  )
+
   return {
     filters,
     update,
     searchInput,
     setSearchInput,
+    locationInput,
+    setLocationInput,
     hasFilters: hasJobsFilters(filters),
   }
 }

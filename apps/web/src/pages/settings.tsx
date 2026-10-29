@@ -12,6 +12,7 @@ import type { ApplicationAnswers } from '@/types/api'
 import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { POPULAR_LOCATIONS } from '@/lib/locations'
+import { LLM_PROVIDERS, isKnownProvider, modelsForProvider } from '@/lib/llm'
 import { useTour } from '@/components/tour/tour-provider'
 import { useI18n } from '@/i18n/provider'
 import { sourceDotClass, sourceTextClass } from '@/lib/source-status'
@@ -397,21 +398,39 @@ export function Settings() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="llm-provider">{t('settings.prefs.llmProvider')}</Label>
-                    <Input
-                      id="llm-provider"
-                      placeholder={t('settings.prefs.llmProviderPlaceholder')}
-                      value={llmProvider}
-                      onChange={(e) => setLlmProvider(e.target.value)}
-                    />
+                    <Select value={llmProvider} onValueChange={setLlmProvider}>
+                      <SelectTrigger id="llm-provider">
+                        <SelectValue placeholder={t('settings.prefs.llmProviderPlaceholder')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {LLM_PROVIDERS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                        {/* A provider saved before this became a dropdown (or
+                            one added to the backend first) must stay visible,
+                            otherwise saving the form would overwrite it. */}
+                        {llmProvider !== '' && !isKnownProvider(llmProvider) && (
+                          <SelectItem value={llmProvider}>{llmProvider}</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div>
                     <Label htmlFor="llm-model">{t('settings.prefs.llmModel')}</Label>
                     <Input
                       id="llm-model"
+                      list="llm-models"
                       placeholder={t('settings.prefs.llmModelPlaceholder')}
                       value={llmModel}
                       onChange={(e) => setLlmModel(e.target.value)}
                     />
+                    <datalist id="llm-models">
+                      {modelsForProvider(llmProvider).map((model) => (
+                        <option key={model} value={model} />
+                      ))}
+                    </datalist>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t('settings.prefs.llmKeyHint')}
                     </p>

@@ -137,8 +137,10 @@ INDEED_COUNTRIES=
 
 # LLM (for tailoring/rerank - optional, fallback deterministic)
 # NVIDIA NIM free endpoint — Nemotron 3 Super
-# The provider is chosen per user in the Settings page; only the key and the
-# endpoint come from the environment.
+# The provider is chosen per user in the Settings page (dropdown: nvidia,
+# openrouter, openai, ollama) and the model is a combobox with suggestions per
+# provider, still free text. Only the key and the endpoint come from the
+# environment.
 LLM_API_KEY=
 LLM_BASE_URL=https://integrate.api.nvidia.com/v1
 LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b

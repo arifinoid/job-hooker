@@ -46,6 +46,7 @@
   "jobs.seniority.lead": "Lead",
   "jobs.seniority.principal": "Principal",
   "jobs.location": "Location",
+  "jobs.locationPlaceholder": "Any city — Jakarta, Riyadh, Dubai…",
   "jobs.all": "All",
   "jobs.remoteOnly": "Remote only",
   "jobs.search": "Search",

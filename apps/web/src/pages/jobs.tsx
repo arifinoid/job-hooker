@@ -25,8 +25,15 @@ export function Jobs() {
   const { t } = useI18n()
   // The search and the filters live in the URL, so a refresh, a shared link
   // and the back button all keep them.
-  const { filters, update, searchInput, setSearchInput, hasFilters } =
-    useJobsFilters(SENIORITY_LEVELS)
+  const {
+    filters,
+    update,
+    searchInput,
+    setSearchInput,
+    locationInput,
+    setLocationInput,
+    hasFilters,
+  } = useJobsFilters(SENIORITY_LEVELS)
   // Rows per request; the rest arrive as the user scrolls.
   const PAGE_SIZE = 10
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
@@ -371,20 +378,24 @@ ${match.reasons.join('\n')}`
               </Select>
             </div>
             <div>
-              <Select value={filters.location} onValueChange={(value) => update({ location: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t('jobs.location')} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">{t('jobs.all')}</SelectItem>
-                  <SelectItem value="Remote">{t('jobs.remote')}</SelectItem>
-                  {POPULAR_LOCATIONS.map((loc) => (
-                    <SelectItem key={loc.value} value={loc.value}>
-                      {loc.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* Free text, like the default location in Settings: a closed
+                  list here would silently drop a saved value it does not
+                  contain. The datalist is a shortcut, not a restriction. */}
+              <label htmlFor="location" className="sr-only">{t('jobs.location')}</label>
+              <Input
+                id="location"
+                list="popular-locations"
+                placeholder={t('jobs.locationPlaceholder')}
+                value={locationInput}
+                onChange={(e) => setLocationInput(e.target.value)}
+              />
+              <datalist id="popular-locations">
+                {POPULAR_LOCATIONS.map((loc) => (
+                  <option key={loc.value} value={loc.value}>
+                    {loc.label}
+                  </option>
+                ))}
+              </datalist>
             </div>
             <div className="flex items-end gap-2">
               <label className="flex items-center gap-2 cursor-pointer">
