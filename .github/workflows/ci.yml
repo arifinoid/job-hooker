@@ -131,6 +131,26 @@ jobs:
     name: Browser smoke (Chromium)
     runs-on: ubuntu-latest
     needs: build-test
+
+    # The browser packages also hold DB tests (packages/apply), so the run
+    # provisions its scratch database here instead of skipping them.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jobhooker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/jobhooker
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4

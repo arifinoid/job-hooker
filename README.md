@@ -784,8 +784,9 @@ bun run coverage
 # Ambang 75% baris / 80% fungsi
 bun run coverage:check
 
-# Browser tests (butuh Chromium). Pakai Chromium lokal kalau bisa launch;
-# kalau tidak, lewat image compose `api` yang sudah punya Chromium + libs.
+# Browser tests: paket autofill + apply, di database sekali pakai.
+# Pakai Chromium lokal kalau bisa launch; kalau tidak, lewat image compose
+# `api` yang sudah punya Chromium + libs. Tidak ada yang di-skip.
 bun run test:browser
 ```
 
@@ -793,9 +794,9 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current (2026-10-29): `bun run test` **528 pass / 7 skip / 0 fail** (535
-test). `bun run test:unit` **435 pass / 144 skip / 0 fail** — selisih 137 test
-itu yang butuh database.
+Current (2026-10-29): `bun run test` **527 pass / 7 skip / 0 fail** (534
+test). `bun run test:unit` **434 pass / 144 skip / 0 fail** (578 test) — selisih
+137 test itu yang butuh database.
 
 Kenapa database sekali pakai: 137 test DB hanya jalan kalau `RUN_DB_TESTS=1`,
 dan mengarahkannya ke database dev akan menghapus data — `retention.test.ts` dan
@@ -805,12 +806,18 @@ Database dev hanya dipakai sebagai koneksi maintenance untuk CREATE/DROP.
 `scripts/scratch-db.ts` memegang logika itu dan dipakai bersama oleh
 `bun run test` dan `bun run coverage`.
 
-Tujuh skip yang tersisa itu test browser (`packages/autofill`, `packages/apply`)
-yang butuh Chromium lengkap dengan system libraries. Itu sebabnya mereka punya
-perintah sendiri: `bun run test:browser` memakai Chromium lokal kalau benar-benar
-bisa launch, dan kalau tidak menjalankan suite yang sama di image compose `api`
-(base-nya image Playwright) dengan working tree di-mount ke `/app`. CI
-menjalankannya di job `browser-smoke`.
+Tujuh skip yang tersisa di `bun run test` itu test browser
+(`packages/autofill`, `packages/apply`) yang butuh Chromium lengkap dengan system
+libraries. Itu sebabnya mereka punya perintah sendiri: `bun run test:browser`
+memakai Chromium lokal kalau benar-benar bisa launch, dan kalau tidak
+menjalankan suite yang sama di image compose `api` (base-nya image Playwright)
+dengan working tree di-mount ke `/app`. CI menjalankannya di job
+`browser-smoke`.
+
+`bun run test:browser` tidak menyisakan skip: `scripts/browser-suite.ts` membuka
+gate DB juga, jadi `applyMany` di `packages/apply` ikut jalan di database sekali
+pakai. Hasilnya **37 pass / 0 skip / 0 fail**, sedangkan `bun run test` di host
+tanpa Chromium menampilkan 527 pass / 7 skip.
 
 Path `bun test` selalu eksplisit (`apps packages scripts`), tidak pernah `bun
 test` polos: tanpa argumen, Bun ikut mengumpulkan `tests/e2e/specs/*.spec.ts`

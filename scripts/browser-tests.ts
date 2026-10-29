@@ -12,11 +12,13 @@
  * The working tree is bind-mounted over /app in the docker path, so the run
  * uses the code being edited, not whatever the image was built from.
  *
+ * The suite itself lives in scripts/browser-suite.ts: it opens the database
+ * gate too, so `packages/apply` runs in full instead of skipping the DB tests.
+ *
  *   bun run test:browser
  */
 import { launchChromium } from "@jh/browser";
-
-export const TEST_PATHS = ["packages/autofill", "packages/apply"] as const;
+import { runBrowserSuite } from "./browser-suite.ts";
 
 export type Runner = "local" | "docker";
 
@@ -32,7 +34,7 @@ export function chooseRunner({ chromium, docker }: Availability): Runner | null 
   return null;
 }
 
-/** The compose invocation that runs the tests against the working tree. */
+/** The compose invocation that runs the suite against the working tree. */
 export function dockerArgs(cwd: string, extra: string[] = []): string[] {
   return [
     "compose",
@@ -41,12 +43,10 @@ export function dockerArgs(cwd: string, extra: string[] = []): string[] {
     "--no-deps",
     "-v",
     cwd + ":/app",
-    "-e",
-    "RUN_BROWSER_TESTS=1",
     "api",
     "bun",
-    "test",
-    ...TEST_PATHS,
+    "run",
+    "scripts/browser-suite.ts",
     ...extra,
   ];
 }
@@ -81,18 +81,9 @@ async function main(): Promise<void> {
   const chromium = await localChromiumWorks();
   const runner = chooseRunner({ chromium, docker: Bun.which("docker") !== null });
 
-  if (!process.env.RUN_DB_TESTS) {
-    console.log("browser tests: the DB-backed tests stay skipped here; bun run coverage covers them.");
-  }
-
   if (runner === "local") {
     console.log("browser tests: local Chromium");
-    process.exit(
-      run([process.execPath, "test", ...TEST_PATHS, ...extra], {
-        ...process.env,
-        RUN_BROWSER_TESTS: "1",
-      }),
-    );
+    process.exit(await runBrowserSuite(extra));
   }
 
   if (runner === "docker") {
