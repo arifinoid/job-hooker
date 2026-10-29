@@ -783,6 +783,10 @@ bun run coverage
 
 # Ambang 75% baris / 80% fungsi
 bun run coverage:check
+
+# Browser tests (butuh Chromium). Pakai Chromium lokal kalau bisa launch;
+# kalau tidak, lewat image compose `api` yang sudah punya Chromium + libs.
+bun run test:browser
 ```
 
 Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
@@ -795,9 +799,11 @@ terpanggil `bun test`, sementara CI memakai daftar path eksplisit.
 
 `bun run coverage` membuat database sekali pakai, jadi seluruh suite jalan:
 **507 pass / 7 skip / 0 fail**. Tujuh skip itu test browser (`packages/autofill`,
-`packages/apply`) yang butuh Chromium lengkap dengan system libraries; CI
-menjalankannya di job `browser-smoke`, dan lokal bisa dipaksa dengan
-`RUN_BROWSER_TESTS=1 CHROME_PATH=<chromium> bun run coverage`.
+`packages/apply`) yang butuh Chromium lengkap dengan system libraries. Itu
+sebabnya mereka punya perintah sendiri: `bun run test:browser` memakai Chromium
+lokal kalau benar-benar bisa launch, dan kalau tidak menjalankan suite yang sama
+di image compose `api` (base-nya image Playwright) dengan working tree
+di-mount ke `/app`. CI menjalankannya di job `browser-smoke`.
 
 Kenapa database sekali pakai: `retention.test.ts` dan `privacy.test.ts`
 menghapus row, jadi mengarahkan `RUN_DB_TESTS=1` ke database dev akan

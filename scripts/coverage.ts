@@ -136,7 +136,7 @@ async function main(): Promise<void> {
       } else if (process.env.RUN_BROWSER_TESTS !== "1") {
         console.log(
           "coverage: browser tests skipped (no Chromium here).\n" +
-            "  to include them: RUN_BROWSER_TESTS=1 CHROME_PATH=<chromium> bun run coverage",
+            "  to run them: bun run test:browser",
         );
       }
     }

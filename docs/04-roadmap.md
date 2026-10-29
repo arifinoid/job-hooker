@@ -1761,6 +1761,9 @@ bun test
 bun run coverage
 bun run coverage:check
 
+# Browser tests (Chromium lokal, atau image compose api)
+bun run test:browser
+
 # Smoke API
 bun run apps/api/src/index.ts
 curl -s localhost:3000/health

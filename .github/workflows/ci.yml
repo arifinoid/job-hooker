@@ -149,8 +149,10 @@ jobs:
       - name: Browser smoke test
         run: bun run smoke:browser --screenshot ./var/artifacts/browser-smoke.png
 
+      # Same command as the laptop: it finds the Chromium this job just
+      # installed and runs the suite in place.
       - name: Autofill safety tests
-        run: RUN_BROWSER_TESTS=1 bun test packages/autofill packages/apply
+        run: bun run test:browser
 
       - name: Upload screenshot
         if: always()

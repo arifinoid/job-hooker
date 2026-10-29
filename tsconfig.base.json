@@ -22,6 +22,8 @@
       "@jh/fetcher": ["packages/fetcher/src/index.ts"],
       "@jh/db": ["packages/db/src/index.ts"],
       "@jh/connectors": ["packages/connectors/src/index.ts"],
+      "@jh/browser": ["packages/browser/src/index.ts"],
+      "@jh/browser/*": ["packages/browser/src/*"],
       "@jh/renderer": ["packages/renderer/src/index.ts"],
       "@jh/renderer/*": ["packages/renderer/src/*"],
       "@jh/matching": ["packages/matching/src/index.ts"],
