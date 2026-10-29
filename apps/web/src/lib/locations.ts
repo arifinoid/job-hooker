@@ -31,3 +31,19 @@ export const POPULAR_LOCATIONS: PopularLocation[] = [
   { value: 'Mumbai', label: 'Mumbai, India' },
   { value: 'Hyderabad', label: 'Hyderabad, India' },
 ]
+
+/**
+ * The options of a closed location dropdown.
+ *
+ * Both the default location in Settings and the location filter on /jobs use
+ * this list, so the two screens cannot disagree about which cities exist. A
+ * value that is already stored (from an older free-text field, or typed into a
+ * shared URL) is kept as an extra option: dropping it would leave the control
+ * blank while the setting still holds the value.
+ */
+export function locationOptions(current: string): PopularLocation[] {
+  const value = current.trim()
+  if (value === '') return POPULAR_LOCATIONS
+  if (POPULAR_LOCATIONS.some((location) => location.value === value)) return POPULAR_LOCATIONS
+  return [...POPULAR_LOCATIONS, { value, label: value }]
+}

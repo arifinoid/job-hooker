@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import type { ApplicationAnswers } from '@/types/api'
 import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
-import { POPULAR_LOCATIONS } from '@/lib/locations'
+import { POPULAR_LOCATIONS, locationOptions } from '@/lib/locations'
 import { LLM_PROVIDERS, isKnownProvider, modelsForProvider } from '@/lib/llm'
 import { useTour } from '@/components/tour/tour-provider'
 import { useI18n } from '@/i18n/provider'
@@ -373,13 +373,23 @@ export function Settings() {
                   </div>
                   <div>
                     <Label htmlFor="default-location">{t('settings.prefs.defaultLocation')}</Label>
-                    <Input
-                      id="default-location"
-                      list="popular-locations"
-                      placeholder={t('settings.prefs.defaultLocationPlaceholder')}
-                      value={defaultLocation}
-                      onChange={(e) => setDefaultLocation(e.target.value)}
-                    />
+                    {/* The same closed list as the filter on /jobs. Keeping a
+                        value that is not in the list as an extra option means
+                        an older free-text default survives instead of being
+                        shown as an empty control. */}
+                    <Select value={defaultLocation} onValueChange={setDefaultLocation}>
+                      <SelectTrigger id="default-location">
+                        <SelectValue placeholder={t('settings.prefs.defaultLocationAny')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">{t('settings.prefs.defaultLocationAny')}</SelectItem>
+                        {locationOptions(defaultLocation).map((loc) => (
+                          <SelectItem key={loc.value} value={loc.value}>
+                            {loc.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="flex items-center gap-2 sm:col-span-2">
                     <input

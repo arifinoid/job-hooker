@@ -10,7 +10,7 @@ import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, Exte
 import { toast } from '@/hooks/use-toast'
 import { useJobsFilters } from '@/hooks/use-filters'
 import { TOUR_PREPARE_EVENT, TOUR_SAMPLE_QUERY } from '@/components/tour/tour-steps'
-import { POPULAR_LOCATIONS } from '@/lib/locations'
+import { locationOptions } from '@/lib/locations'
 import { useI18n } from '@/i18n/provider'
 import type { MatchInfo, ShortlistJob, TailorResponse } from '@/types/api'
 
@@ -25,15 +25,8 @@ export function Jobs() {
   const { t } = useI18n()
   // The search and the filters live in the URL, so a refresh, a shared link
   // and the back button all keep them.
-  const {
-    filters,
-    update,
-    searchInput,
-    setSearchInput,
-    locationInput,
-    setLocationInput,
-    hasFilters,
-  } = useJobsFilters(SENIORITY_LEVELS)
+  const { filters, update, searchInput, setSearchInput, hasFilters } =
+    useJobsFilters(SENIORITY_LEVELS)
   // Rows per request; the rest arrive as the user scrolls.
   const PAGE_SIZE = 10
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({})
@@ -378,24 +371,23 @@ ${match.reasons.join('\n')}`
               </Select>
             </div>
             <div>
-              {/* Free text, like the default location in Settings: a closed
-                  list here would silently drop a saved value it does not
-                  contain. The datalist is a shortcut, not a restriction. */}
-              <label htmlFor="location" className="sr-only">{t('jobs.location')}</label>
-              <Input
-                id="location"
-                list="popular-locations"
-                placeholder={t('jobs.locationPlaceholder')}
-                value={locationInput}
-                onChange={(e) => setLocationInput(e.target.value)}
-              />
-              <datalist id="popular-locations">
-                {POPULAR_LOCATIONS.map((loc) => (
-                  <option key={loc.value} value={loc.value}>
-                    {loc.label}
-                  </option>
-                ))}
-              </datalist>
+              {/* Same closed list as the default location in Settings, so the
+                  two screens cannot disagree. A value that is not in the list
+                  (an older free-text default, a shared URL) is kept as an
+                  extra option instead of showing a blank control. */}
+              <Select value={filters.location} onValueChange={(value) => update({ location: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t('jobs.location')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">{t('jobs.all')}</SelectItem>
+                  {locationOptions(filters.location).map((loc) => (
+                    <SelectItem key={loc.value} value={loc.value}>
+                      {loc.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex items-end gap-2">
               <label className="flex items-center gap-2 cursor-pointer">
