@@ -16,6 +16,14 @@ import { closeSql, getSql } from "../infrastructure/db";
 
 const dbDescribe = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
 
+/**
+ * A variant carries the CV, so the route is a PII read and needs a token.
+ * `scripts/scratch-db.ts` guarantees API_TOKEN is set for the suite (it
+ * falls back to "test-token"); reading it here keeps the test working
+ * whether the developer runs it with AUTH_DISABLED=1 or not.
+ */
+const auth = { Authorization: "Bearer " + (process.env.API_TOKEN ?? "test-token") };
+
 /** The smallest CV the viewer has to render. */
 const tailoredCv = {
   contact: { name: "Variant Route", email: "variant@example.com", links: [] },
@@ -108,7 +116,7 @@ dbDescribe("Variant API routes", () => {
   });
 
   it("returns the stored CV with its diff and its violations", async () => {
-    const res = await app.request('/api/variants/' + variantId);
+    const res = await app.request('/api/variants/' + variantId, { headers: auth });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {
@@ -133,7 +141,7 @@ dbDescribe("Variant API routes", () => {
   });
 
   it("names the posting the variant was written for", async () => {
-    const res = await app.request('/api/variants/' + variantId);
+    const res = await app.request('/api/variants/' + variantId, { headers: auth });
     const body = (await res.json()) as {
       data: { jobId: string | null; jobTitle: string | null; jobCompany: string | null };
     };
@@ -142,7 +150,7 @@ dbDescribe("Variant API routes", () => {
     expect(body.data.jobCompany).toBe('Variant Co');
   });
   it("fills in an empty diff instead of leaving the fields undefined", async () => {
-    const res = await app.request('/api/variants/' + bareVariantId);
+    const res = await app.request('/api/variants/' + bareVariantId, { headers: auth });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {
@@ -157,14 +165,14 @@ dbDescribe("Variant API routes", () => {
   });
 
   it("reports a missing variant as CV_NOT_FOUND", async () => {
-    const res = await app.request('/api/variants/' + crypto.randomUUID());
+    const res = await app.request('/api/variants/' + crypto.randomUUID(), { headers: auth });
     expect(res.status).toBe(404);
     const body = (await res.json()) as { code: string };
     expect(body.code).toBe('CV_NOT_FOUND');
   });
 
   it("rejects an id that is not a uuid", async () => {
-    const res = await app.request('/api/variants/not-a-uuid');
+    const res = await app.request('/api/variants/not-a-uuid', { headers: auth });
     expect(res.status).toBe(400);
   });
 });
