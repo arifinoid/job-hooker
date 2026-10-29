@@ -19,17 +19,19 @@ This table tracks systematic improvements derived from E2E tests, user feedback,
 
 ---
 
-## 2. P0 MVP Sprint (Product-Driven)
+## 2. P0 MVP Sprint (Product-Driven) — SELESAI
 
-Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang bisa dibuktikan". Urutan kerja: **JH-066 $\rightarrow$ JH-074 $\rightarrow$ JH-075**.
+Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang bisa dibuktikan". Urutan kerja: **JH-066 $\rightarrow$ JH-074 $\rightarrow$ JH-075**. Ketiganya sudah `DONE`.
 
-| ID | Fokus | Output | Gate |
-|---|---|---|---|
-| **JH-066** | Keamanan PII | GET yang memuat CV tidak terbuka saat `AUTH_DISABLED=1` + token kosong | Test HTTP menolak akses PII tanpa auth/localhost |
-| **JH-074** | Scorecard MVP | `bun run cli mvp` membaca DB + eval dan mencetak G3/G4/G5/G6/G7 | Angka yang sama dengan PRD §2, read-only |
-| **JH-075** | Pilot kit | Runbook 50 lamaran + template CSV timing/outcome + import | Satu pilot run bisa dimulai hanya dengan runbook |
+| ID | Fokus | Output | Gate | Status |
+|---|---|---|---|---|
+| **JH-066** | Keamanan PII | GET yang memuat CV tidak terbuka saat `AUTH_DISABLED=1` + token kosong | Test HTTP menolak akses PII tanpa auth/localhost | `DONE` |
+| **JH-074** | Scorecard MVP | `bun run cli mvp` membaca DB + eval + CSV pilot dan mencetak G1–G7 | Angka yang sama dengan PRD §2, read-only | `DONE` |
+| **JH-075** | Pilot kit | Runbook 50 lamaran + template CSV timing/outcome + import `--pilot` | Satu pilot run bisa dimulai hanya dengan runbook | `DONE` |
 
-**Definisi selesai sprint:** auth PII tertutup, `cli mvp` mengeluarkan angka, dan pilot 50 lamaran punya prosedur yang bisa diikuti.
+**Definisi selesai sprint:** auth PII tertutup, `cli mvp` mengeluarkan angka, dan pilot 50 lamaran punya prosedur yang bisa diikuti. Ketiganya sudah terpenuhi.
+
+**Sisa kerja sprint ini bukan lagi kode:** jalankan pilot 50 lamaran menurut [`10-mvp-pilot.md`](10-mvp-pilot.md). Angka G1/G2/G7 baru keluar setelah `var/pilot/applications.csv` terisi; scorecard sengaja tidak menebak.
 
 ---
 
@@ -55,8 +57,8 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-071 | Anonimisasi / pseudonymisasi data | — | `PARKED` | keputusan produk | `06-privacy.md` §8 |
 | JH-072 | Data residency per wilayah | — | `PARKED` | mode SaaS | `06-privacy.md` §8 |
 | JH-073 | Workflow DSR otomatis (tiket, SLA, verifikasi identitas) | — | `PARKED` | mode SaaS | `06-privacy.md` §8 |
-| JH-074 | MVP scorecard (`cli mvp`: G3/G4/G5/G6/G7) | **P0** | `TODO` | JH-040, JH-053 | PRD §2, §7 |
-| JH-075 | Pilot kit 50 lamaran (runbook + CSV + import) | **P0** | `TODO` | JH-074 | PRD §7 |
+| JH-074 | MVP scorecard (`cli mvp`: G1–G7) | **P0** | `DONE` | JH-040, JH-053 | PRD §2, §7 |
+| JH-075 | Pilot kit 50 lamaran (runbook + CSV template + `--pilot` import) | **P0** | `DONE` | JH-074 | PRD §7 |
 | JH-076 | Connector JobStreet (SEEK search API: id/my/sg/ph) | P2 | `DONE` | JH-001 | probe 2026-10-28 |
 | JH-077 | Multi-user fase 0: `application.user_id` + `UNIQUE (job_id, user_id)`, `alert_state` per user, backfill | P1 | `TODO` | JH-062 | [`11-multi-user.md`](11-multi-user.md) §6 |
 | JH-078 | Multi-user fase 1: register/login/logout/me, `currentUser()`, CLI `--user` | P1 | `TODO` | JH-077 | [`11-multi-user.md`](11-multi-user.md) §6 |
@@ -65,20 +67,30 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-081 | Coverage gate di CI (lcov + `scripts/coverage-gate.ts`, ambang 75% baris / 80% fungsi) | P2 | `DONE` | — | audit coverage 2026-10-28 |
 | JH-082 | `bun run coverage` tanpa skip: `scripts/coverage.ts` bikin database sekali pakai, migrate, jalan seluruh suite, lalu drop; dipakai juga oleh job CI `integration` | P2 | `DONE` | — | JH-081 (144 test DB di-skip di lokal) |
 | JH-083 | `bun run test:browser`: jalanin 3 test browser dengan Chromium lokal kalau bisa launch, kalau tidak lewat image compose `api` (base Playwright) dengan working tree di-mount; dipakai job CI `browser-smoke` | P2 | `DONE` | — | JH-082 (7 skip sisa) |
+| JH-084 | Scope `bun run test` ke `apps packages scripts` (spec Playwright tidak ikut terpanggil) + job CI `build-test` memakai perintah yang sama | P3 | `DONE` | — | audit 2026-10-29 (505 vs 577 test) |
 
 ---
 
-## 4. MVP Verdict (per 2026-10-23)
+## 4. MVP Verdict (per 2026-10-29)
+
+Angka di bawah ini keluaran `bun run cli mvp` pada window 30 hari
+(2026-09-29 $\rightarrow$ 2026-10-29) terhadap database dev. Kolom status
+memakai label yang sama dengan scorecard. Tanpa `--pilot`, G1/G2 tetap
+`NO DATA` — scorecard tidak menebak.
 
 | Goal | Target v1 | Status | Bukti / alasan |
 |---|---|---|---|
-| G1 | < 5 menit per lamaran | ⚠️ Belum terukur | Alur search $\rightarrow$ shortlist $\rightarrow$ tailor $\rightarrow$ apply-prepare ada; submit tetap manual dan host autofill terbatas. |
-| G2 | > 60% shortlist di-apply | ⚠️ Belum ada data | Butbut pilot; insights sudah siap menghitung |
-| G3 | $\ge$ 100 lamaran/bulan | ⚠️ Belum dijalankan | Bulk runner mendukung 100 baris, tetapi belum ada run nyata |
-| G4 | 0 pelanggaran verifier | ✅ Di kode + eval | Verifier binding + eval 0 violations; belum diuji pada CV/JD nyata dalam jumlah besar |
-| G5 | $\ge$ 85% must-have coverage | ⚠️ Belum terukur | Coverage dihitung per variant, tidak ada agregat terhadap JD nyata |
-| G6 | 100% connector hidup / alert < 24 jam | ⚠️ Parsial | Monitoring + alert + health ada; Indeed belum diverifikasi live, sumber Tier-2 rapuh |
-| G7 | Callback rate baseline | ⚠️ Instrumentasi ada, baseline kosong | `outcome_event` + insights siap; database dev sengaja kosong |
+| G1 | < 5 menit per lamaran | ⚠️ `NO DATA` | Belum ada `var/pilot/applications.csv`; alur search $\rightarrow$ shortlist $\rightarrow$ tailor $\rightarrow$ apply-prepare ada, submit tetap manual |
+| G2 | > 60% shortlist di-apply | ⚠️ `NO DATA` | Sama: butuh CSV pilot. Infrastruktur hitungnya sudah ada di scorecard |
+| G3 | $\ge$ 100 lamaran/bulan | ⚠️ `BELOW` | **15 lamaran / 30 hari** (proyeksi 30 hari: 15) |
+| G4 | 0 pelanggaran verifier | ✅ `PASS` | **0 violations** dari eval; belum diuji pada CV/JD nyata dalam jumlah besar |
+| G5 | $\ge$ 85% must-have coverage | ⚠️ `BELOW` | **79.0% (n=2)** — sampel masih sangat kecil, 28 variant tanpa keyword |
+| G6 | 100% connector hidup / alert < 24 jam | ⚠️ `BELOW` | **16/17 sehat (94%)**; run terdegradasi terakhir: indeed 2026-10-28. Pengiriman alert tidak diperiksa scorecard |
+| G7 | Callback rate baseline | ⚠️ `BASELINE` | **0.0% (0/3)** — 2 rejected, 1 ghosted, 12 masih pending. Terlalu dini untuk baseline |
+
+**Bacaan:** G4 lolos, G3/G5/G6 di bawah target, G1/G2/G7 menunggu pilot. Satu-
+satunya jalan menutup sisanya adalah menjalankan pilot 50 lamaran; tidak ada
+lagi kartu P0 yang tersisa.
 
 ---
 

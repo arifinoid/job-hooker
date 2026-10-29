@@ -758,8 +758,8 @@ multilingual — that is data, not UI.
 ## Testing
 
 ```bash
-# All tests
-bun test packages/
+# All tests (apps/, packages/, scripts/ — spec Playwright tidak ikut)
+bun run test
 
 # Specific package
 bun test packages/tailor
@@ -793,12 +793,15 @@ Eval baseline saat ini: precision@10 **60%**, coverage calibration **100%**,
 violations **0**. Hasil ditulis ke `var/eval/latest.json`; CI upload sebagai
 artifact `match-eval`.
 
-Current (2026-10-29): `bun test` tanpa database **424 pass / 144 skip**. Dua
-kegagalan yang muncul di situ sudah ada di `main`: spec Playwright ikut
-terpanggil `bun test`, sementara CI memakai daftar path eksplisit.
+Current (2026-10-29): `bun run test` tanpa database **433 pass / 144 skip /
+0 fail**. Script-nya memanggil `bun test apps packages scripts`, bukan `bun
+test` polos: tanpa argumen, Bun ikut mengumpulkan `tests/e2e/specs/*.spec.ts`
+dan gagal dengan "Playwright Test did not expect test.describe() to be called
+here". Spec itu punya jalannya sendiri, `bun run test:e2e`. CI memakai perintah
+yang sama, jadi angka lokal dan CI tidak lagi berbeda cakupannya.
 
 `bun run coverage` membuat database sekali pakai, jadi seluruh suite jalan:
-**507 pass / 7 skip / 0 fail**. Tujuh skip itu test browser (`packages/autofill`,
+**516 pass / 7 skip / 0 fail**. Tujuh skip itu test browser (`packages/autofill`,
 `packages/apply`) yang butuh Chromium lengkap dengan system libraries. Itu
 sebabnya mereka punya perintah sendiri: `bun run test:browser` memakai Chromium
 lokal kalau benar-benar bisa launch, dan kalau tidak menjalankan suite yang sama
@@ -810,8 +813,8 @@ menghapus row, jadi mengarahkan `RUN_DB_TESTS=1` ke database dev akan
 menghapus data. Script-nya hanya memakai database dev sebagai koneksi
 maintenance untuk CREATE/DROP.
 
-Coverage: **76.32% baris (7326/9599)** dan **82.92% fungsi (772/931)** di CI
-(di lokal ~75.9% / ~82.5%, selisih dari beberapa jalur yang bergantung env).
+Coverage: **76.02% baris (7350/9669)** dan **82.60% fungsi (774/937)** di CI
+(di lokal ~75.6% / ~82.1%, selisih dari beberapa jalur yang bergantung env).
 Ambang 75% / 80% ditegakkan `scripts/coverage-gate.ts` karena Bun 1.4.2
 menerima `--coverage-threshold` tapi mengabaikannya. `apps/cli` tidak ikut: test
 scorecard-nya membaca data pilot yang hanya ada di mesin owner.

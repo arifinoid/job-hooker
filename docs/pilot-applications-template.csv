@@ -1,0 +1,2 @@
+﻿application_id,job_id,search_started_at,shortlisted_at,tailored_at,prepared_at,submitted_at,minutes_total,outcome,answered_at,notes
+example-1,example-job-1,2026-10-29T09:00:00Z,2026-10-29T09:04:00Z,2026-10-29T09:11:00Z,2026-10-29T09:16:00Z,2026-10-29T09:19:00Z,19,applied,,contoh baris — hapus sebelum pilot

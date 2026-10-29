@@ -106,10 +106,14 @@ isolasi + test lintas-user (JH-079) → kepatuhan per user (JH-080).
 **Pemicu:** kerjakan JH-077 sebelum instance bisa diakses dari luar loopback
 atau sebelum ada orang kedua memakai database yang sama, mana yang lebih dulu.
 
-**P0 MVP sprint** (mulai dari sini, urut): ~~**JH-066** tutup auth GET PII~~
-(✅ 2026-10-23) →
-**JH-074** scorecard `cli mvp` (G3/G4/G5/G6/G7) → **JH-075** pilot kit 50
-lamaran (G1/G2/G7). Detail dan acceptance ada di `09-next-iteration.md` §1.
+**P0 MVP sprint** (selesai): ~~**JH-066** tutup auth GET PII~~ (✅
+2026-10-23) → ~~**JH-074** scorecard `cli mvp`~~ (✅ 2026-10-29) → ~~**JH-075**
+pilot kit 50 lamaran~~ (✅ 2026-10-29). Detail dan acceptance ada di
+`09-next-iteration.md` §2, angka terbaru di §4.
+
+Yang tersisa dari sprint ini bukan kode: menjalankan pilot 50 lamaran menurut
+[`10-mvp-pilot.md`](10-mvp-pilot.md), karena G1/G2/G7 hanya terisi setelah
+`var/pilot/applications.csv` punya data nyata.
 
 ---
 
@@ -1833,3 +1837,7 @@ Tambahkan baris setiap kali task selesai atau berubah status.
 | 2026-10-28 | — | PR #66: search & filter Jobs/Applications pindah ke URL (`q`, `seniority`, `remote`, `location`, `status`); ketik = debounce + `replace`, kontrol = `push`; saved defaults ditulis ke URL saat load | Chromium: reload dan back mempertahankan filter; `/jobs` polos → `?q=backend&remote=1&location=Jakarta`; 19 test `scripts/filters.test.ts` |
 | 2026-10-28 | JH-081 | Coverage gate: job CI `integration` menjalankan seluruh suite + `--coverage-reporter=lcov`; `scripts/coverage-gate.ts` menegakkan 75% baris / 80% fungsi (Bun 1.4.2 mengabaikan `--coverage-threshold`); artifact `coverage` di-upload | CI hijau 3/3: 493 pass / 7 skip / 0 fail; gate 76.85% baris / 83.21% fungsi; gate terbukti gagal saat `--min-lines=90` |
 | 2026-10-29 | JH-082 | `bun run coverage` provisioning sendiri: `scripts/coverage.ts` bikin `<db>_cov`, migrate, jalan seluruh suite (`RUN_DB_TESTS=1`), lalu drop; job CI `integration` memakai perintah yang sama | 507 pass / 7 skip / 0 fail (skip cuma browser); CI: 76.32% baris / 82.92% fungsi; DB dev tidak pernah ditulis |
+| 2026-10-29 | JH-083 | `bun run test:browser`: Chromium lokal kalau bisa launch, kalau tidak lewat image compose `api` (base Playwright) dengan working tree di-mount; job CI `browser-smoke` memakai perintah yang sama | 33 pass / 6 skip / 0 fail; CI hijau 3/3, log job menampilkan `browser tests: local Chromium` |
+| 2026-10-29 | JH-074 | `bun run cli mvp` mencetak G1–G7 dari DB window 30 hari + `var/eval/latest.json` + CSV pilot opsional; `--pilot` hanya membaca `minutes_total` dan `outcome`, kolom lain disimpan untuk analisis; angka tidak pernah ditebak | Scorecard keluar di DB dev: G3 15/30d, G4 0 violations, G5 79.0% (n=2), G6 16/17, G7 0.0% (0/3); G1/G2 `NO DATA` tanpa CSV |
+| 2026-10-29 | JH-075 | Pilot kit: runbook `10-mvp-pilot.md` + template CSV yang ikut ter-commit (`docs/pilot-applications-template.csv`), karena `var/` di-`.gitignore`; §2.1 menjelaskan cara menyalin dan arti tiap kolom | `cli mvp --pilot=<template>` menerima file itu (G1 19 menit, G2 1/1), jadi satu pilot run bisa dimulai hanya dengan runbook |
+| 2026-10-29 | JH-084 | `bun run test` di-scope ke `apps packages scripts`: tanpa argumen Bun ikut mengumpulkan `tests/e2e/specs/*.spec.ts` dan gagal "Playwright Test did not expect test.describe()". Job CI `build-test` sekarang memakai perintah yang sama, bukan daftar path manual yang melewatkan test `apps/cli` dan `apps/web` | Lokal 433 pass / 144 skip / 0 fail; cakupan CI naik dari 505 ke 577 test; `bun run coverage` tetap 516 pass / 7 skip, gate 75.65% / 82.15% lokal, 76.02% / 82.60% di CI |
