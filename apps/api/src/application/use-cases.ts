@@ -3,7 +3,7 @@
  * Each use case is a pure function taking dependencies as parameters.
  */
 import type { Sql } from "@jh/db";
-import type { MasterCv } from "@jh/core";
+import type { MasterCv, Violation } from "@jh/core";
 import { match } from "ts-pattern";
 import {
   runIngest,
@@ -71,6 +71,7 @@ import type {
   RenderVariantInput,
   RenderVariantOutput,
   RenderFileOutput,
+  CvVariantOutput,
   CreateApplicationInput,
   ApplicationOutput,
   BulkApplyInput,
@@ -363,6 +364,63 @@ export async function renderVariantFileUseCase(
   };
 }
 
+/**
+ * One tailored CV, read back (JH-056).
+ *
+ * `renderVariantFileUseCase` turns the row into a file and throws the content
+ * away, so nobody could read what the tailor actually wrote before sending it.
+ * This returns the row itself: the CV, the diff against the master CV, and the
+ * verifier's verdict.
+ */
+export async function getCvVariantUseCase(
+  sql: Sql,
+  variantId: string,
+): Promise<CvVariantOutput> {
+  const rows = await sql`
+    SELECT v.id, v.job_id, v.template, v.data, v.fact_map, v.diff_summary,
+           v.violation_log, v.created_at,
+           j.title AS job_title, c.name AS job_company
+    FROM cv_variant v
+    LEFT JOIN job j ON j.id = v.job_id
+    LEFT JOIN company c ON c.id = j.company_id
+    WHERE v.id = ${variantId}
+    LIMIT 1
+  `;
+  const row = rows[0];
+  if (!row) throw new CvVariantNotFoundError(variantId);
+
+  const factMap = (row.fact_map ?? {}) as Record<string, string>;
+  return {
+    id: row.id as string,
+    jobId: (row.job_id as string | null) ?? null,
+    jobTitle: (row.job_title as string | null) ?? null,
+    jobCompany: (row.job_company as string | null) ?? null,
+    template: row.template as string,
+    createdAt: (row.created_at as Date).toISOString(),
+    cv: (await decodePiiPayload(row.data)) as MasterCv,
+    diffSummary: readDiffSummary(row.diff_summary),
+    violations: Array.isArray(row.violation_log)
+      ? (row.violation_log as Violation[])
+      : [],
+    facts: Object.keys(factMap).length,
+  };
+}
+
+/**
+ * The stored diff, with every field present.
+ *
+ * The column is `jsonb` with a `{}` default, and a row written before the
+ * tailor recorded a diff is not a broken row — it is a row with nothing to
+ * report. The viewer should not have to guess which.
+ */
+function readDiffSummary(raw: unknown): CvVariantOutput["diffSummary"] {
+  const value = (raw ?? {}) as Partial<CvVariantOutput["diffSummary"]>;
+  return {
+    added: Array.isArray(value.added) ? value.added : [],
+    removed: Array.isArray(value.removed) ? value.removed : [],
+    reordered: value.reordered === true,
+  };
+}
 /** Create application record */
 export async function createApplicationUseCase(
   sql: Sql,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -251,7 +252,18 @@ export function Applications() {
                         </div>
                         <div>
                           <label className="text-sm font-medium text-muted-foreground">{t('applications.cvVariantId')}</label>
-                          <p className="font-mono text-sm">{app.cvVariantId || '—'}</p>
+                          <p className="font-mono text-sm">
+                            {app.cvVariantId ? (
+                              <Link
+                                to={'/variants/' + app.cvVariantId}
+                                className="underline underline-offset-2 hover:text-foreground"
+                              >
+                                {app.cvVariantId}
+                              </Link>
+                            ) : (
+                              '—'
+                            )}
+                          </p>
                         </div>
                         <div>
                           <label className="text-sm font-medium text-muted-foreground">{t('applications.channelLabel')}</label>

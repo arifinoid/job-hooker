@@ -377,6 +377,12 @@ LLM notes: the model must be available for your account, otherwise the provider
 answers 404 and tailoring falls back to the deterministic path. `LLM_TIMEOUT_MS`
 (default 60s) should be raised for reasoning models.
 
+A tailored CV is stored as a variant, and `/variants/<id>` shows it: the CV the
+tailor wrote, the bullets it added and removed against the master CV, and what
+the anti-fabrication verifier rejected. `/jobs` links to it after tailoring, and
+the application row links to it afterwards, so the CV can be read before it is
+sent rather than only downloaded.
+
 ### LLM Opt-in
 
 ```bash
