@@ -9,6 +9,7 @@
     "test": "bun test",
     "coverage": "bun run scripts/coverage.ts",
     "coverage:check": "bun run scripts/coverage-gate.ts",
+    "test:browser": "bun run scripts/browser-tests.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "eval": "bun run packages/matching/eval/run.ts",
     "smoke:browser": "bun run packages/browser/src/smoke.ts",
