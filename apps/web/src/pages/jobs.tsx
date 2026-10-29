@@ -10,7 +10,7 @@ import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, Exte
 import { toast } from '@/hooks/use-toast'
 import { useJobsFilters } from '@/hooks/use-filters'
 import { TOUR_PREPARE_EVENT, TOUR_SAMPLE_QUERY } from '@/components/tour/tour-steps'
-import { POPULAR_LOCATIONS } from '@/lib/locations'
+import { locationOptions } from '@/lib/locations'
 import { useI18n } from '@/i18n/provider'
 import type { MatchInfo, ShortlistJob, TailorResponse } from '@/types/api'
 
@@ -371,14 +371,17 @@ ${match.reasons.join('\n')}`
               </Select>
             </div>
             <div>
+              {/* Same closed list as the default location in Settings, so the
+                  two screens cannot disagree. A value that is not in the list
+                  (an older free-text default, a shared URL) is kept as an
+                  extra option instead of showing a blank control. */}
               <Select value={filters.location} onValueChange={(value) => update({ location: value })}>
                 <SelectTrigger>
                   <SelectValue placeholder={t('jobs.location')} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="">{t('jobs.all')}</SelectItem>
-                  <SelectItem value="Remote">{t('jobs.remote')}</SelectItem>
-                  {POPULAR_LOCATIONS.map((loc) => (
+                  {locationOptions(filters.location).map((loc) => (
                     <SelectItem key={loc.value} value={loc.value}>
                       {loc.label}
                     </SelectItem>

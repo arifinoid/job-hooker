@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils'
 import type { ApplicationAnswers } from '@/types/api'
 import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
-import { POPULAR_LOCATIONS } from '@/lib/locations'
+import { POPULAR_LOCATIONS, locationOptions } from '@/lib/locations'
+import { LLM_PROVIDERS, isKnownProvider, modelOptions } from '@/lib/llm'
 import { useTour } from '@/components/tour/tour-provider'
 import { useI18n } from '@/i18n/provider'
 import { sourceDotClass, sourceTextClass } from '@/lib/source-status'
@@ -372,13 +373,23 @@ export function Settings() {
                   </div>
                   <div>
                     <Label htmlFor="default-location">{t('settings.prefs.defaultLocation')}</Label>
-                    <Input
-                      id="default-location"
-                      list="popular-locations"
-                      placeholder={t('settings.prefs.defaultLocationPlaceholder')}
-                      value={defaultLocation}
-                      onChange={(e) => setDefaultLocation(e.target.value)}
-                    />
+                    {/* The same closed list as the filter on /jobs. Keeping a
+                        value that is not in the list as an extra option means
+                        an older free-text default survives instead of being
+                        shown as an empty control. */}
+                    <Select value={defaultLocation} onValueChange={setDefaultLocation}>
+                      <SelectTrigger id="default-location">
+                        <SelectValue placeholder={t('settings.prefs.defaultLocationAny')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">{t('settings.prefs.defaultLocationAny')}</SelectItem>
+                        {locationOptions(defaultLocation).map((loc) => (
+                          <SelectItem key={loc.value} value={loc.value}>
+                            {loc.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="flex items-center gap-2 sm:col-span-2">
                     <input
@@ -397,21 +408,43 @@ export function Settings() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="llm-provider">{t('settings.prefs.llmProvider')}</Label>
-                    <Input
-                      id="llm-provider"
-                      placeholder={t('settings.prefs.llmProviderPlaceholder')}
-                      value={llmProvider}
-                      onChange={(e) => setLlmProvider(e.target.value)}
-                    />
+                    <Select value={llmProvider} onValueChange={setLlmProvider}>
+                      <SelectTrigger id="llm-provider">
+                        <SelectValue placeholder={t('settings.prefs.llmProviderPlaceholder')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {LLM_PROVIDERS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                        {/* A provider saved before this became a dropdown (or
+                            one added to the backend first) must stay visible,
+                            otherwise saving the form would overwrite it. */}
+                        {llmProvider !== '' && !isKnownProvider(llmProvider) && (
+                          <SelectItem value={llmProvider}>{llmProvider}</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div>
                     <Label htmlFor="llm-model">{t('settings.prefs.llmModel')}</Label>
-                    <Input
-                      id="llm-model"
-                      placeholder={t('settings.prefs.llmModelPlaceholder')}
-                      value={llmModel}
-                      onChange={(e) => setLlmModel(e.target.value)}
-                    />
+                    <Select value={llmModel} onValueChange={setLlmModel}>
+                      <SelectTrigger id="llm-model">
+                        <SelectValue placeholder={t('settings.prefs.llmModelDefault')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {/* An empty model means "whatever LLM_MODEL the
+                            environment set", which is what the backend falls
+                            back to. */}
+                        <SelectItem value="">{t('settings.prefs.llmModelDefault')}</SelectItem>
+                        {modelOptions(llmProvider, llmModel).map((model) => (
+                          <SelectItem key={model} value={model}>
+                            {model}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t('settings.prefs.llmKeyHint')}
                     </p>
