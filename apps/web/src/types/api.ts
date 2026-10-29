@@ -251,6 +251,30 @@ export interface MasterCvVersion {
   facts: number
 }
 
+// Tailored CV viewer (JH-056)
+export interface CvVariantViolation {
+  kind: string
+  detail: string
+  rejectedText: string
+  /** true = blocks output; false = a warning for manual review. */
+  blocking: boolean
+}
+
+export interface CvVariantDetail {
+  id: string
+  jobId: string | null
+  jobTitle: string | null
+  jobCompany: string | null
+  template: string
+  createdAt: string
+  /** The CV as the tailor stored it, not the master CV it came from. */
+  cv: MasterCvData
+  diffSummary: { added: string[]; removed: string[]; reordered: boolean }
+  violations: CvVariantViolation[]
+  /** How many facts back the variant; 0 means it was tailored without one. */
+  facts: number
+}
+
 export interface CvEditPatch {
   contact?: Partial<Omit<CvContact, 'links'>> & { links?: string[] }
   summary?: string | null

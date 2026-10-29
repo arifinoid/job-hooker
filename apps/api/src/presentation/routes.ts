@@ -17,6 +17,7 @@ import {
   bulkTailorJobsUseCase,
   renderVariantUseCase,
   renderVariantFileUseCase,
+  getCvVariantUseCase,
   createApplicationUseCase,
   bulkApplyUseCase,
   prepareApplicationUseCase,
@@ -701,6 +702,16 @@ app.post("/api/render", async (c) => {
   const sql = getSql();
   const outputs = await renderVariantUseCase(sql, body);
   return c.json({ data: outputs });
+});
+
+// One tailored CV with its diff and its violations (JH-056). The render
+// endpoint below only ever returned the file; this returns what the file was
+// built from, so the UI can show what the tailor changed.
+app.get("/api/variants/:variantId", async (c) => {
+  const variantId = z.string().uuid().parse(c.req.param("variantId"));
+  const sql = getSql();
+  const variant = await getCvVariantUseCase(sql, variantId);
+  return c.json({ data: variant });
 });
 
 // Download a rendered cv_variant directly (PDF/DOCX/TXT)

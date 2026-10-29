@@ -2,7 +2,7 @@
  * Domain layer — pure types and interfaces, zero dependencies.
  * Mirrors @jh/core but API-specific.
  */
-import type { ConnectorStatus, MasterCv } from "@jh/core";
+import type { ConnectorStatus, MasterCv, Violation } from "@jh/core";
 
 // Job search
 /** Keyset position in a relevance-ordered result list. */
@@ -346,6 +346,30 @@ export interface MatchingInsightsOutput {
   byChannel: InsightsBucketOutput[];
   weights: InsightsWeightsOutput;
   notes: string[];
+}
+
+// Tailored CV viewer (JH-056)
+/**
+ * One tailored CV, as it was stored.
+ *
+ * The render endpoint only ever returned the file; this is what the file was
+ * built from, together with the diff and the verifier's verdict, so a person
+ * can read what the tailor changed before sending it.
+ */
+export interface CvVariantOutput {
+  id: string;
+  jobId: string | null;
+  jobTitle: string | null;
+  jobCompany: string | null;
+  template: string;
+  createdAt: string;
+  cv: MasterCv;
+  /** Bullets added and removed against the master CV. */
+  diffSummary: { added: string[]; removed: string[]; reordered: boolean };
+  /** What the anti-fabrication verifier rejected or flagged. */
+  violations: Violation[];
+  /** How many facts back the variant; 0 means it was tailored without one. */
+  facts: number;
 }
 
 export interface OutcomeInput {

@@ -26,6 +26,7 @@ import type {
   MasterCvSummary,
   CvUploadResult,
   MasterCvDetail,
+  CvVariantDetail,
   MasterCvVersion,
   CvEditPatch,
   MatchFeedback,
@@ -196,6 +197,13 @@ export const cvApi = {
     }
     return payload as { data: CvUploadResult }
   },
+}
+
+export const variantsApi = {
+  // The stored CV, its diff and its violations. The render endpoint only
+  // ever returned the file, so this is the only way to read what changed.
+  get: (variantId: string) =>
+    api.get<{ data: CvVariantDetail }>(`/variants/${variantId}`),
 }
 
 export const statsApi = {

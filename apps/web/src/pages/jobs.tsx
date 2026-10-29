@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { jobsApi, applicationsApi, settingsApi, applyApi } from '@/api'
-import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff } from 'lucide-react'
+import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff, Eye } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { toast } from '@/hooks/use-toast'
 import { useJobsFilters } from '@/hooks/use-filters'
 import { TOUR_PREPARE_EVENT, TOUR_SAMPLE_QUERY } from '@/components/tour/tour-steps'
@@ -619,6 +620,12 @@ ${match.reasons.join('\n')}`
                             {format.toUpperCase()}
                           </Button>
                         ))}
+                        <Button variant="outline" size="sm" asChild>
+                          <Link to={'/variants/' + tailorResults[job.jobId]!.variantId}>
+                            <Eye className="mr-2 h-4 w-4" />
+                            {t('jobs.viewCv')}
+                          </Link>
+                        </Button>
                       </div>
                       {tailorResults[job.jobId]!.violations.length > 0 && (
                         <ul className="mt-2 list-inside list-disc text-xs text-destructive">
@@ -654,6 +661,12 @@ ${match.reasons.join('\n')}`
                           {format.toUpperCase()}
                         </Button>
                       ))}
+                      <Button variant="outline" size="sm" asChild>
+                        <Link to={'/variants/' + variantIds[job.jobId]!}>
+                          <Eye className="mr-2 h-4 w-4" />
+                          {t('jobs.viewCv')}
+                        </Link>
+                      </Button>
                     </div>
                   </CardContent>
                 )}

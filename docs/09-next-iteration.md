@@ -39,7 +39,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 
 | ID | Task | Prioritas | Status | Depends on | Sumber |
 |---|---|---|---|---|---|
-| JH-056 | Viewer tailored CV di web (isi + diff) | P2 | `TODO` | JH-050 | `05-video-fidelity.md` §6 |
+| JH-056 | Viewer tailored CV di web (isi + diff) | P2 | `DONE` | JH-050 | `05-video-fidelity.md` §6 |
 | JH-057 | Halaman shortlist khusus (bukan `/jobs`) | P2 | `TODO` | JH-049 | `05-video-fidelity.md` §6 |
 | JH-058 | Halaman web Matching Insights | P2 | `DONE` | JH-053 | `05-video-fidelity.md` §6 |
 | JH-059 | Jawaban form per-lowongan (bukan global) | P2 | `TODO` | JH-032, JH-052 | `05-video-fidelity.md` §3 (8b) |
