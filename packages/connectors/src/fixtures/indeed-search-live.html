@@ -1,0 +1,116 @@
+<!doctype html>
+<!--
+  Fixture: an Indeed search results page as served on 2026-10-29 (probe with
+  curl-impersonate ff117, HTTP 200). Reduced to the parts the connector reads,
+  but the nesting is kept exactly as the live page has it: an h3.jobTitle
+  wraps an a.jcs-JobTitle, and the company / location / snippet carry a
+  data-testid instead of a class.
+  Regression for JH-061: the inner anchor is NOT a second title. If the parser
+  keeps it, the card block ends at the anchor and the company, the location and
+  the snippet are all lost.
+-->
+<html lang="en">
+  <head>
+    <title>Backend Engineer Jobs (Jakarta) - Indeed</title>
+  </head>
+  <body>
+    <div class="mosaic-provider-jobcards-1ppyh6m">
+      <ul class="css-pygyny eu4oa1w0">
+        <li class="css-1ac2h1w eu4oa1w0">
+          <div class="cardOutline tapItem dd-privacy-allow result job_65c061f4e599b430 css-rhoekz eu4oa1w0">
+            <div class="slider_container css-weo834 eu4oa1w0" data-testid="slider_container">
+              <div class="slider_list css-1bej0z4 eu4oa1w0">
+                <div data-testid="slider_item" class="slider_item css-17bghu4 eu4oa1w0">
+                  <div data-testid="fade-in-wrapper" class="css-u74ql7 eu4oa1w0">
+                    <div class="job_seen_beacon">
+                      <table class="mainContentTable css-13i7zt6 eu4oa1w0" cellPadding="0" cellSpacing="0" role="presentation">
+                        <tbody>
+                          <tr>
+                            <td class="resultContent css-1o6lhys eu4oa1w0">
+                              <div class="css-pt3vth e37uo190">
+                                <h3 class="jobTitle css-1apalw6 eu4oa1w0" tabindex="-1">
+                                  <a id="job_65c061f4e599b430" data-jk="65c061f4e599b430" role="button"
+                                    aria-label="full details of Junior Software Engineer (Backend) - Core"
+                                    class="jcs-JobTitle css-1baag51 eu4oa1w0"
+                                    href="/rc/clk?jk=65c061f4e599b430&amp;fccid=dd616958bd9ddc12&amp;vjs=3"
+                                    ><span title="Junior Software Engineer (Backend) - Core">Junior Software Engineer (Backend) - Core</span></a
+                                  >
+                                </h3>
+                              </div>
+                              <div class="css-u74ql7 eu4oa1w0">
+                                <div class="company_location css-o9i1wn e37uo190">
+                                  <div data-testid="timing-attribute">
+                                    <div class="css-1afmp4o e37uo190">
+                                      <span data-testid="company-name" class="css-19eicqx eu4oa1w0">PT Fliptech Lentera Inspirasi Pertiwi</span>
+                                    </div>
+                                    <div data-testid="text-location" class="css-1f06pz4 eu4oa1w0">Jakarta</div>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+                <div data-testid="slider_sub_item" class="slider_sub_item css-u74ql7 eu4oa1w0">
+                  <div data-testid="belowJobSnippet" class="css-1vlebyu eu4oa1w0">
+                    <ul style="list-style-type:circle;margin-top: 0px;margin-bottom: 0px;padding-left:20px;">
+                      <li style="margin-bottom:0px;">Work with senior engineers to build and maintain <b>backend</b> services used across the ecosystem.</li>
+                      <li>Basic programming experience in any <b>backend</b> language (Go or TypeScript).</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </li>
+
+        <li class="css-1ac2h1w eu4oa1w0">
+          <div class="cardOutline tapItem dd-privacy-allow result job_06190381cb8e9444 css-rhoekz eu4oa1w0">
+            <div class="job_seen_beacon">
+              <div class="css-pt3vth e37uo190">
+                <h3 class="jobTitle css-1apalw6 eu4oa1w0" tabindex="-1">
+                  <a id="job_06190381cb8e9444" data-jk="06190381cb8e9444" role="button"
+                    class="jcs-JobTitle css-1baag51 eu4oa1w0"
+                    href="/rc/clk?jk=06190381cb8e9444&amp;vjs=3"
+                    ><span title="Backend Engineer">Backend Engineer</span></a
+                  >
+                </h3>
+              </div>
+              <div class="company_location css-o9i1wn e37uo190">
+                <div class="css-1afmp4o e37uo190">
+                  <span data-testid="company-name" class="css-19eicqx eu4oa1w0">Globex</span>
+                </div>
+                <div data-testid="text-location" class="css-1f06pz4 eu4oa1w0">Jakarta Raya</div>
+              </div>
+            </div>
+          </div>
+        </li>
+
+        <li class="css-1ac2h1w eu4oa1w0">
+          <div class="cardOutline tapItem dd-privacy-allow result job_8cffbaeef5e18e85 css-rhoekz eu4oa1w0">
+            <div class="job_seen_beacon">
+              <div class="css-pt3vth e37uo190">
+                <h3 class="jobTitle css-1apalw6 eu4oa1w0" tabindex="-1">
+                  <a id="job_8cffbaeef5e18e85" data-jk="8cffbaeef5e18e85" role="button"
+                    class="jcs-JobTitle css-1baag51 eu4oa1w0"
+                    href="/rc/clk?jk=8cffbaeef5e18e85&amp;vjs=3"
+                    ><span title="Data Analyst">Data Analyst</span></a
+                  >
+                </h3>
+              </div>
+              <div data-testid="text-location" class="css-1f06pz4 eu4oa1w0">Bandung</div>
+            </div>
+            <div data-testid="belowJobSnippet" class="css-1vlebyu eu4oa1w0">
+              <ul style="list-style-type:circle;">
+                <li>Build dashboards and keep the reporting pipeline honest.</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </body>
+</html>

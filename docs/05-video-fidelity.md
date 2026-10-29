@@ -112,18 +112,28 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 > `packages/connectors/src/indeed.ts`. Tier-2 (butuh `CURL_IMPERSONATE_DIR`),
 > URL **query-param** (`/jobs?q=…&l=…`) sesuai pola §6.3, host per negara
 > (`id.indeed.com`, `sg.indeed.com`, …) dari lokasi, rotasi fingerprint
-> (`chrome124` → `safari15_5`) kalau 403, dan `expectedMinRecords = 5` →
-> status **`degraded`** (bukan `failed`) kalau 0 record — §6.3. Sekalian
+> (`ff117` → `safari15_5` → `chrome116`) kalau 403, dan `expectedMinRecords = 5`
+> → status **`degraded`** (bukan `failed`) kalau 0 record — §6.3. Sekalian
 > dibenerin: `runIngest` sebelumnya mencatat sumber kosong sebagai `failed`;
 > sekarang `degraded`, sesuai tech spec §6.3.
 >
-> **Catatan jujur:** halaman Indeed live **tidak bisa diambil** di environment
-> dev (curl biasa → 403, `curl-impersonate` tidak bisa di-install di sini).
-> Parser ditulis dari markup mosaic-provider + fixture, dan **belum pernah
-> dicocokkan dengan halaman live**. Jalur amannya: `cli sources` → kalau
-> Indeed `degraded`, berarti markup berubah (bukan board mati) — parser tinggal
-> disesuaikan. Test fixture: `packages/connectors/src/indeed.test.ts` (19 test,
-> tanpa network).
+> **Perkembangan 2026-10-29 (JH-061 `DONE`):** halaman Indeed live akhirnya
+> diambil lewat `CURL_IMPERSONATE_DIR` di container dev. Hasil probe:
+> `chrome116` → 403, `safari15_5` → 403, `ff117` → 200 (16 kartu), dan
+> `chrome124` tidak ada di build 0.6.1. Tiga temuan langsung diperbaiki:
+> (1) rantai profil jadi `ff117` dulu; (2) kartu live menaruh
+> `a.jcs-JobTitle` **di dalam** `h3.jobTitle`, dan parser menghitung keduanya
+> sebagai judul sehingga blok kartu berhenti 30 byte setelah judul — company,
+> location dan snippet hilang di semua kartu; sekarang hanya elemen terluar
+> yang dianggap judul; (3) snippet live hanya ada di
+> `data-testid="belowJobSnippet"`. Halaman tantangan Cloudflare
+> ("Security Check - Indeed.com") sekarang dikenali dan dilaporkan sebagai
+> **blocked**, bukan "0 kartu — markup berubah".
+> Bukti: `cli ingest --source=indeed --keyword=engineer` → 16 record, 0
+> degraded (sebelumnya 0 record); 78 baris lama ikut tersembuhkan. Tanggal
+> posting **tidak ada** di SERP live, jadi `posted_at` memang kosong untuk
+> sumber ini. Test fixture: `packages/connectors/src/indeed.test.ts` (28 test,
+> tanpa network, termasuk layout live).
 
 > **Perkembangan 2026-10-22 (JH-052 `DONE`):** bulk apply runner ada, dipisah
 > jadi dua tanggung jawab: **catat** (`applyMany` — N baris `application`,
@@ -204,7 +214,7 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 | P3 | **Tidak ada halaman shortlist khusus** | Shortlist = list yang sama dengan `/jobs` | `apps/web/src/pages/` | **JH-057** (`09-next-iteration.md`) |
 | P3 | **Matching insights belum punya halaman web** | Callback rate + bucket hanya bisa dibaca lewat CLI/API | `apps/web/src/pages/insights.tsx` + `GET /api/matching/insights` | ✅ **JH-058** (`09-next-iteration.md`) |
 | P3 | **Jawaban form masih global, bukan per-lowongan** | Video langkah 8b meminta penyesuaian per-JD | `packages/apply` + `user_settings.answers` | **JH-059** (`09-next-iteration.md`) |
-| P2 | **Indeed belum diverifikasi live** | Parser dari fixture; markup live bisa berbeda | `packages/connectors/src/indeed.ts` | **JH-061** (`09-next-iteration.md`) |
+| ~~P2~~ ✅ | ~~**Indeed belum diverifikasi live**~~ | Sudah diverifikasi 2026-10-29 dengan `CURL_IMPERSONATE_DIR`: `ff117` → 200 dan kartu terbaca lengkap; parser diperbaiki (judul bersarang, `belowJobSnippet`) dan halaman tantangan Cloudflare dikenali | `packages/connectors/src/indeed.ts` | **JH-061** `DONE` |
 | P3 | **Multi-tenancy facade** | Menghambat mode SaaS (lihat §5). JH-048 sudah selesai tanpa menyentuh skema, jadi gap ini masih ada | migrasi baru + `packages/db/src/repo.ts` | **JH-062** `PARKED` (`09-next-iteration.md`) |
 
 Daftar lengkap + acceptance per kartu ada di
