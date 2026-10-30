@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import {
   LayoutDashboard,
   Briefcase,
+  ListChecks,
   FileText,
   TrendingUp,
   Settings,
@@ -22,6 +23,7 @@ export function Layout() {
   const navigation = [
     { name: t('nav.dashboard'), href: '/dashboard', icon: LayoutDashboard },
     { name: t('nav.jobs'), href: '/jobs', icon: Briefcase },
+    { name: t('nav.shortlist'), href: '/shortlist', icon: ListChecks },
     { name: t('nav.applications'), href: '/applications', icon: FileText },
     { name: t('nav.insights'), href: '/insights', icon: TrendingUp },
     { name: t('nav.cv'), href: '/cv', icon: FileText },

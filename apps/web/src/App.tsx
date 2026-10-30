@@ -3,6 +3,7 @@ import { Layout } from '@/components/layout'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { Dashboard } from '@/pages/dashboard'
 import { Jobs } from '@/pages/jobs'
+import { Shortlist } from '@/pages/shortlist'
 import { Applications } from '@/pages/applications'
 import { Cv } from '@/pages/cv'
 import { Settings } from '@/pages/settings'
@@ -19,6 +20,7 @@ export function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="jobs" element={<Jobs />} />
+          <Route path="shortlist" element={<Shortlist />} />
           <Route path="applications" element={<Applications />} />
           <Route path="insights" element={<Insights />} />
           <Route path="variants/:variantId" element={<Variant />} />
