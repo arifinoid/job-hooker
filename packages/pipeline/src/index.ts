@@ -8,12 +8,37 @@ import type { Connector, ConnectorContext } from "@jh/connectors";
 import type { Sql } from "@jh/db";
 import {
   classifyConnectorStatus,
+  ensureDefaultUser,
   finishConnectorRun,
+  getUserSettings,
   persistJob,
   startConnectorRun,
 } from "@jh/db";
 import { DegradedSourceError, createFetcher } from "@jh/fetcher";
 import type { ImpersonateProfile } from "@jh/fetcher";
+
+/**
+ * The query an ingest actually runs with.
+ *
+ * Indeed (and other query-shaped boards) return nothing for a bare search URL
+ * — measured 2026-10-29: `/jobs` → 0 cards, `/jobs?q=` → 0 cards, but
+ * `/jobs?q=engineer` or `/jobs?l=Jakarta` → cards. So "no keyword, no
+ * location" is not a real search. The saved search defaults (Settings →
+ * search) are what the user already told us to look for, so they are the
+ * fallback — no hard-coded keyword.
+ */
+export async function resolveIngestQuery(
+  sql: Sql | undefined,
+  query: JobQuery = {},
+): Promise<JobQuery> {
+  const given = (query.keywords ?? []).map((k) => k.trim()).filter(Boolean);
+  if (given.length > 0) return { ...query, keywords: given };
+  if (!sql) return query;
+  const userId = await ensureDefaultUser(sql);
+  const { searchDefaults } = await getUserSettings(sql, userId);
+  const saved = searchDefaults.keywords.map((k) => k.trim()).filter(Boolean);
+  return saved.length > 0 ? { ...query, keywords: saved } : query;
+}
 
 export interface RunIngestOptions {
   query?: JobQuery;
@@ -138,8 +163,18 @@ export async function runIngest(
   options: RunIngestOptions = {},
 ): Promise<IngestReport> {
   const log = options.log ?? ((line: string) => console.log(line));
+  // Resolve the query once: a caller that passes no keyword falls back to the
+  // saved search defaults, so the same source is not silently asked for a bare
+  // search URL it will answer with nothing.
+  const query = await resolveIngestQuery(sql, options.query);
+  if (
+    !(options.query?.keywords ?? []).some((k) => k.trim()) &&
+    (query.keywords ?? []).some((k) => k.trim())
+  ) {
+    log(`ingest: no keyword given — using the saved search defaults (${query.keywords!.join(", ")})`);
+  }
   const summaries = await mapWithConcurrency(connectors, options.concurrency ?? 3, (c) =>
-    runOneConnector(sql, c, options),
+    runOneConnector(sql, c, { ...options, query }),
   );
 
   const totals = summaries.reduce(

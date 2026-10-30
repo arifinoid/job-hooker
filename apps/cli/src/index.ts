@@ -256,7 +256,11 @@ async function cmdIngest(flags: Flags): Promise<void> {
   const limit = typeof flags.limit === "string" ? Number(flags.limit) : undefined;
   const concurrency = typeof flags.concurrency === "string" ? Number(flags.concurrency) : 3;
 
-  const sql = dryRun ? undefined : await connectDb();
+  // Dry-run still connects: the query fallback reads the saved search
+  // defaults, so a dry run must behave like a real one. A connection that
+  // fails (no DB up) is tolerated for dry-run — the run then skips the
+  // fallback, as it did before.
+  const sql = dryRun ? await connectDb().catch(() => undefined) : await connectDb();
   try {
     const report = await runIngest(sql, connectors, {
       dryRun,
