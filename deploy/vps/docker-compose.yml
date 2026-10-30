@@ -1,0 +1,83 @@
+# Single-VPS deployment: api + web + Caddy, database on Neon.
+#
+# Deliberately NOT an override of docker-compose.yml: the local stack keeps a
+# Postgres+pgvector container, Redis, a worker and the Playwright image. This
+# file is the small host: no database, no Redis, no worker, no monitoring, no
+# Chromium (deploy/vps/Dockerfile). Run it from the repo root:
+#
+#   docker compose --env-file deploy/vps/.env.vps -f deploy/vps/docker-compose.yml up -d --build
+#
+# Without REDIS_URL/QUEUE_ENABLED the queue is off and long jobs (ingest,
+# tailor) run inline in the api request, which is fine for one user.
+name: job-hooker-vps
+
+services:
+  # Forward-only migrations, run before the api starts. A failure here stops
+  # the deployment instead of letting the api serve a half-migrated schema.
+  migrate:
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+    env_file:
+      - .env.vps
+    command: ["bun", "run", "packages/db/src/migrate.ts"]
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+    env_file:
+      - .env.vps
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      # The PII key is read-only; only the artifacts directory is writable.
+      - ../../var:/app/var:ro
+      - ../../var/artifacts:/app/var/artifacts
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  # nginx serves the SPA and proxies /api/ to api:3000 (apps/web/nginx.conf).
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      - api
+    expose:
+      - "80"
+    restart: unless-stopped
+
+  # TLS termination. Point the domain's A record at this host and open 80/443.
+  # To use Cloudflare Tunnel instead, drop this service and run cloudflared.
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/vps/.env.vps}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

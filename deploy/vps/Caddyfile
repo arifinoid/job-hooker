@@ -1,0 +1,9 @@
+# TLS for the single-VPS deployment. Caddy gets a certificate for DOMAIN on
+# its own; only port 80/443 and a DNS A record are needed.
+#
+# Everything goes to the web container: its nginx serves the SPA and proxies
+# /api/ to api:3000, so there is only one upstream to keep in mind here.
+{$DOMAIN} {
+    encode zstd gzip
+    reverse_proxy web:80
+}
