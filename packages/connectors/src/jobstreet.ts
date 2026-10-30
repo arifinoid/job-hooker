@@ -12,8 +12,9 @@
  * internal (undocumented) SEEK endpoint — see README for the stability caveat.
  *
  * The payload has no description, only a one-line `teaser`; postings are stored
- * without a description, the same as `bayt`. The job URL is kept so the detail
- * page can be opened by the user.
+ * without a description. (Bayt reads one from its detail page's JSON-LD; SEEK
+ * exposes no such structured block, so fetching every detail page is not worth
+ * it.) The job URL is kept so the detail page can be opened by the user.
  */
 import type { JobQuery, RawJob } from "@jh/core";
 import type { Connector, ConnectorContext, ConnectorMeta } from "./types.ts";

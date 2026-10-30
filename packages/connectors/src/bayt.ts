@@ -16,8 +16,9 @@
  *     <dt class="... jb-label-careerlevel ...">Management</dt>
  */
 import type { JobQuery, RawJob } from "@jh/core";
-import { mapCareerLevel } from "@jh/core";
+import { htmlToText, mapCareerLevel } from "@jh/core";
 import type { Connector, ConnectorContext, ConnectorMeta } from "./types.ts";
+import { clampLimit } from "./types.ts";
 
 const BASE = "https://www.bayt.com";
 const PROFILE = "safari15_5" as const;
@@ -127,16 +128,60 @@ export function parseBaytJobs(html: string): ParsedBaytJob[] {
   return jobs;
 }
 
+export interface BaytDetail {
+  description?: string;
+  postedAt?: string;
+}
+
+function findJobPosting(data: unknown): Record<string, unknown> | undefined {
+  const items = Array.isArray(data) ? data : [data];
+  for (const item of items) {
+    if (item && typeof item === "object" && (item as { "@type"?: unknown })["@type"] === "JobPosting") {
+      return item as Record<string, unknown>;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Pure parser for a job detail page (no I/O) — testable with an HTML fixture.
+ *
+ * The card carries no description, but the detail page embeds a schema.org
+ * JobPosting as JSON-LD, which is stable markup rather than a layout class
+ * (the visible body sits in generic `col is-8-d` divs). `description` there is
+ * HTML, so it is converted to text the same way every other connector does.
+ */
+export function parseBaytDetail(html: string): BaytDetail {
+  const block = html.match(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  if (!block) return {};
+  let data: unknown;
+  try {
+    data = JSON.parse(block);
+  } catch {
+    return {};
+  }
+  const posting = findJobPosting(data);
+  if (!posting) return {};
+  const description = typeof posting.description === "string" ? htmlToText(posting.description) : "";
+  const postedAt = typeof posting.datePosted === "string" ? posting.datePosted : undefined;
+  return { description: description || undefined, postedAt };
+}
+
 export function bayt(countries: string[]): Connector {
   return {
     id: "bayt",
     meta: META,
     async *fetchJobs(ctx: ConnectorContext, query: JobQuery): AsyncIterable<RawJob> {
+      const limit = clampLimit(query.limit, 30, 200);
       const keywords = query.keywords?.length ? query.keywords : [""];
       const requested = baytCountryForLocation(query.location);
       const targets = requested ? [requested] : countries;
+      let emitted = 0;
+      let described = 0;
+
       for (const country of targets) {
         for (const keyword of keywords) {
+          if (emitted >= limit) return;
           // controlled fan-out: country × keyword combinations, one request each.
           const params = new URLSearchParams();
           if (keyword) params.set("text", keyword);
@@ -158,8 +203,31 @@ export function bayt(countries: string[]): Connector {
             ctx.log(`bayt/${country}/${keyword || "*"}: HTTP 200 but 0 cards — HTML structure may have changed`);
             continue;
           }
-          ctx.log(`bayt/${country}/${keyword || "*"}: ${parsed.length} job`);
-          for (const job of parsed) yield job;
+
+          for (const job of parsed) {
+            if (emitted >= limit) break;
+            // The card has no description; the detail page's JSON-LD does. A
+            // detail that fails (Cloudflare, expired posting) is not fatal: the
+            // job is still emitted, just without a description.
+            const detail = await ctx.fetch({
+              url: job.url,
+              mode: "impersonate",
+              profile: PROFILE,
+              timeoutMs: 30_000,
+            });
+            const extra = detail.status === 200 ? parseBaytDetail(detail.body) : {};
+            if (extra.description) described++;
+            emitted++;
+            yield {
+              ...job,
+              description: extra.description,
+              postedAt: extra.postedAt ?? job.postedAt,
+            };
+          }
+
+          ctx.log(
+            `bayt/${country}/${keyword || "*"}: ${parsed.length} job, ${described} with description`,
+          );
         }
       }
     },
