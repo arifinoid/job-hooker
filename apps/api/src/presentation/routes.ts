@@ -22,6 +22,8 @@ import {
   bulkApplyUseCase,
   prepareApplicationUseCase,
   getApplyReviewUseCase,
+  getApplicationAnswersUseCase,
+  saveApplicationAnswersUseCase,
   matchingInsightsUseCase,
   retentionPolicyUseCase,
   exportUserDataUseCase,
@@ -831,6 +833,38 @@ app.get("/api/apply/screenshot/:applicationId", async (c) => {
     "Content-Type": "image/png",
     "Cache-Control": "no-store",
   });
+});
+
+
+// The answers of one application: global defaults with this application's own
+// answers on top (the same merge the autofill runner uses).
+app.get("/api/applications/:id/answers", async (c) => {
+  const applicationId = z.string().uuid().parse(c.req.param("id"));
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await getApplicationAnswersUseCase(sql, userId, applicationId);
+  if (!result) {
+    return c.json(apiErrorBody("APPLICATION_NOT_FOUND", "No such application"), 404);
+  }
+  return c.json({ data: result });
+});
+
+// Save answers for one application only. The global answers are left alone, and
+// an unknown key or a bad value is rejected instead of silently stored.
+app.put("/api/applications/:id/answers", async (c) => {
+  const applicationId = z.string().uuid().parse(c.req.param("id"));
+  const json = await c.req.json().catch(() => null);
+  if (json === null) {
+    return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  }
+  const patch = parseAnswersPatch(json);
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const result = await saveApplicationAnswersUseCase(sql, userId, applicationId, patch);
+  if (!result) {
+    return c.json(apiErrorBody("APPLICATION_NOT_FOUND", "No such application"), 404);
+  }
+  return c.json({ data: result });
 });
 
 // Get application by job ID

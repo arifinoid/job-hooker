@@ -14,6 +14,7 @@ import { toast } from '@/hooks/use-toast'
 import { POPULAR_LOCATIONS, locationOptions } from '@/lib/locations'
 import { LLM_PROVIDERS, isKnownProvider, modelOptions } from '@/lib/llm'
 import { useTour } from '@/components/tour/tour-provider'
+import { AnswersFields } from '@/components/answers-fields'
 import { useI18n } from '@/i18n/provider'
 import { sourceDotClass, sourceTextClass } from '@/lib/source-status'
 
@@ -588,130 +589,7 @@ export function Settings() {
               <div className="h-24 animate-pulse rounded-lg border" />
             ) : (
               <>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <Label htmlFor="work-authorization">{t('settings.answers.workAuthorization')}</Label>
-                    <Select
-                      value={answerForm.workAuthorization}
-                      onValueChange={(value) =>
-                        setAnswerForm({ ...answerForm, workAuthorization: value as ApplicationAnswers['workAuthorization'] })
-                      }
-                    >
-                      <SelectTrigger id="work-authorization">
-                        <SelectValue placeholder={t('settings.answers.select')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="unknown">{t('settings.answers.workAuthUnknown')}</SelectItem>
-                        <SelectItem value="authorized">{t('settings.answers.workAuthAuthorized')}</SelectItem>
-                        <SelectItem value="sponsorship">{t('settings.answers.workAuthSponsorship')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label htmlFor="remote-preference">{t('settings.answers.workSetup')}</Label>
-                    <Select
-                      value={answerForm.remotePreference}
-                      onValueChange={(value) =>
-                        setAnswerForm({ ...answerForm, remotePreference: value as ApplicationAnswers['remotePreference'] })
-                      }
-                    >
-                      <SelectTrigger id="remote-preference">
-                        <SelectValue placeholder={t('settings.answers.select')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">{t('settings.answers.workSetupAny')}</SelectItem>
-                        <SelectItem value="remote">{t('settings.answers.workSetupRemote')}</SelectItem>
-                        <SelectItem value="hybrid">{t('settings.answers.workSetupHybrid')}</SelectItem>
-                        <SelectItem value="onsite">{t('settings.answers.workSetupOnsite')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label htmlFor="notice-period">{t('settings.answers.noticePeriod')}</Label>
-                    <Input
-                      id="notice-period"
-                      type="number"
-                      min="0"
-                      max="365"
-                      placeholder="30"
-                      value={answerForm.noticePeriodDays ?? ''}
-                      onChange={(e) =>
-                        setAnswerForm({
-                          ...answerForm,
-                          noticePeriodDays: e.target.value === '' ? null : Number(e.target.value),
-                        })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="available-from">{t('settings.answers.availableFrom')}</Label>
-                    <Input
-                      id="available-from"
-                      type="date"
-                      value={answerForm.availableFrom}
-                      onChange={(e) => setAnswerForm({ ...answerForm, availableFrom: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="salary-expectation">{t('settings.answers.salaryExpectation')}</Label>
-                    <Input
-                      id="salary-expectation"
-                      placeholder={t('settings.answers.salaryExpectationPlaceholder')}
-                      value={answerForm.salaryExpectation}
-                      onChange={(e) => setAnswerForm({ ...answerForm, salaryExpectation: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="salary-currency">{t('settings.answers.currency')}</Label>
-                    <Input
-                      id="salary-currency"
-                      placeholder={t('settings.answers.currencyPlaceholder')}
-                      value={answerForm.salaryCurrency}
-                      onChange={(e) => setAnswerForm({ ...answerForm, salaryCurrency: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-input"
-                      checked={answerForm.willingToSponsor === true}
-                      onChange={(e) =>
-                        setAnswerForm({ ...answerForm, willingToSponsor: e.target.checked ? true : null })
-                      }
-                    />
-                    <span className="text-sm">{t('settings.answers.sponsorship')}</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-input"
-                      checked={answerForm.willingToRelocate === true}
-                      onChange={(e) =>
-                        setAnswerForm({ ...answerForm, willingToRelocate: e.target.checked ? true : null })
-                      }
-                    />
-                    <span className="text-sm">{t('settings.answers.relocate')}</span>
-                  </label>
-                </div>
-
-                <div>
-                  <Label htmlFor="additional-notes">{t('settings.answers.additionalNotes')}</Label>
-                  <textarea
-                    id="additional-notes"
-                    rows={3}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    placeholder={t('settings.answers.additionalNotesPlaceholder')}
-                    value={answerForm.additionalNotes}
-                    onChange={(e) => setAnswerForm({ ...answerForm, additionalNotes: e.target.value })}
-                  />
-                </div>
-
-                <p className="text-xs text-muted-foreground">
-                  {t('settings.answers.emptyHint')}
-                </p>
+                <AnswersFields value={answerForm} onChange={setAnswerForm} idPrefix="settings" />
 
                 <Button
                   onClick={() => saveAnswersMutation.mutate(answerForm)}
