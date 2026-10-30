@@ -2,12 +2,54 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Sql } from "@jh/db";
-import type { RawJob } from "@jh/core";
+import type { JobQuery, RawJob } from "@jh/core";
 import { normalizeJob } from "@jh/core";
-import type { Connector } from "@jh/connectors";
+import type { Connector, ConnectorContext } from "@jh/connectors";
 import { parseIndeedJobs } from "@jh/connectors";
-import { connectDb, persistJob } from "@jh/db";
+import {
+  connectDb,
+  ensureDefaultUser,
+  getUserSettings,
+  persistJob,
+  saveUserSettings,
+} from "@jh/db";
 import { runIngest } from "./index.ts";
+
+const dbDescribeRun = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
+
+dbDescribeRun("runIngest query defaults", () => {
+  let sql: Sql;
+  let userId: string;
+  let seenQuery: { keywords?: string[]; location?: string } | undefined;
+  let original: { keywords: string[]; location: string; remote: boolean };
+
+  beforeAll(async () => {
+    sql = await connectDb();
+    userId = await ensureDefaultUser(sql);
+    original = (await getUserSettings(sql, userId)).searchDefaults;
+  });
+
+  afterAll(async () => {
+    if (userId) await saveUserSettings(sql, userId, { searchDefaults: original });
+    await sql.end({ timeout: 5 });
+  });
+
+  it("uses the saved search defaults when no keyword is given", async () => {
+    await saveUserSettings(sql, userId, {
+      searchDefaults: { keywords: ["data engineer"], location: "", remote: false },
+    });
+    const probe: Connector = {
+      id: "probe",
+      meta: { kind: "html", requiresImpersonate: false, expectedMinRecords: 1, rateLimit: { rps: 1 } },
+      async *fetchJobs(_ctx: ConnectorContext, query: JobQuery) {
+        seenQuery = { keywords: query.keywords, location: query.location };
+        yield sampleJob;
+      },
+    };
+    await runIngest(sql, [probe], { dryRun: true, query: { keywords: [] } });
+    expect(seenQuery?.keywords).toEqual(["data engineer"]);
+  });
+});
 
 function fakeConnector(options: {
   id: string;

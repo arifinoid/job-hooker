@@ -282,6 +282,33 @@ describe("indeed connector", () => {
     expect(logs.some((line) => line.includes("0 cards"))).toBe(false);
   });
 
+  test("refuses to fetch without a keyword or a location", async () => {
+    const { ctx } = fakeContext(fixture);
+    const connector = indeed();
+
+    // /jobs with no q and no l returns 0 cards (measured 2026-10-29); the
+    // connector must not spend a rate-limited request on it. The pipeline's
+    // resolveIngestQuery fills this in from the saved search defaults, so
+    // reaching this throw means the defaults are empty too.
+    await expect(
+      collectQuery(connector, ctx, { keywords: [] }),
+    ).rejects.toThrow(DegradedSourceError);
+    await expect(
+      collectQuery(connector, ctx, { keywords: [] }),
+    ).rejects.toThrow(/no keyword or location/);
+  });
+
+  test("fetches when only a location is given", async () => {
+    // /jobs?l=Jakarta returns cards (measured 2026-10-29); the guard must
+    // not block a location-only query.
+    const { ctx, requests } = fakeContext(fixture);
+    const connector = indeed();
+    const jobs = await collectLocation(connector, ctx);
+
+    expect(jobs).toHaveLength(3);
+    expect(requests).toHaveLength(1);
+  });
+
   test("reports a run where every profile is rejected as blocked", async () => {
     const logs: string[] = [];
     const ctx: ConnectorContext = {
@@ -306,5 +333,21 @@ describe("indeed connector", () => {
 async function collect(connector: ReturnType<typeof indeed>, ctx: ConnectorContext) {
   const jobs = [];
   for await (const job of connector.fetchJobs(ctx, { keywords: ["engineer"] })) jobs.push(job);
+  return jobs;
+}
+
+async function collectQuery(
+  connector: ReturnType<typeof indeed>,
+  ctx: ConnectorContext,
+  query: { keywords?: string[]; location?: string },
+) {
+  const jobs = [];
+  for await (const job of connector.fetchJobs(ctx, query)) jobs.push(job);
+  return jobs;
+}
+
+async function collectLocation(connector: ReturnType<typeof indeed>, ctx: ConnectorContext) {
+  const jobs = [];
+  for await (const job of connector.fetchJobs(ctx, { location: "Jakarta" })) jobs.push(job);
   return jobs;
 }

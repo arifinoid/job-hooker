@@ -710,7 +710,24 @@ export function indeed(options: IndeedOptions = {}): Connector {
     meta: META,
     async *fetchJobs(ctx: ConnectorContext, query: JobQuery): AsyncIterable<RawJob> {
       const limit = clampLimit(query.limit, DEFAULT_LIMIT, MAX_LIMIT);
-      const keywords = query.keywords?.length ? query.keywords : [""];
+      const keywords = (query.keywords ?? []).map((k) => k.trim()).filter(Boolean);
+      // Measured 2026-10-29: /jobs and /jobs?q= return 0 cards, but
+      // /jobs?q=engineer and /jobs?l=Jakarta return cards. A request with
+      // neither a keyword nor a location is therefore guaranteed to find
+      // nothing; do not spend a rate-limited request on it. The pipeline's
+      // resolveIngestQuery fills the keyword in from the saved search
+      // defaults, so reaching this throw means those are empty too.
+      const hasLocation = Boolean(query.location?.trim());
+      if (keywords.length === 0 && !hasLocation) {
+        throw new DegradedSourceError(
+          "indeed",
+          "no keyword or location configured — Indeed only serves results for a query; set a keyword or save search defaults",
+        );
+      }
+      // Run at least one iteration so a location-only query still fetches
+      // (the inner loop is over keywords, which is empty when only a
+      // location is given).
+      const keywordList = keywords.length ? keywords : [""];
       const hosts = resolveIndeedHosts(options.countries, query.location);
       let emitted = 0;
       // A request that ended in a challenge. If EVERY request did, the source
@@ -719,7 +736,7 @@ export function indeed(options: IndeedOptions = {}): Connector {
       let blocked = 0;
 
       for (const host of hosts) {
-        for (const keyword of keywords) {
+        for (const keyword of keywordList) {
           if (emitted >= limit) return;
           const url = indeedSearchUrl({ host, keyword, location: query.location });
 
