@@ -138,6 +138,19 @@ export const applicationsApi = {
   getByJob: (jobId: string) =>
     api.get<{ data: Application }>(`/applications/job/${jobId}`),
 
+  // Answers for one application: the global defaults with this application's
+  // own answers on top. Saving only touches this application.
+  answers: (applicationId: string) =>
+    api.get<{ data: { answers: ApplicationAnswers; overridden: boolean } }>(
+      `/applications/${applicationId}/answers`
+    ),
+
+  saveAnswers: (applicationId: string, answers: Partial<ApplicationAnswers>) =>
+    api.put<{ data: { answers: ApplicationAnswers; overridden: boolean } }>(
+      `/applications/${applicationId}/answers`,
+      answers
+    ),
+
   create: (data: CreateApplicationRequest) =>
     api.post<{ data: Application }>('/applications', data),
 

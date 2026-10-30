@@ -33,6 +33,10 @@ import {
   addOutcomeEvent,
   updateApplication,
   countApplicationsByStatus,
+  applyAnswersPatch,
+  parseAnswers,
+  type AnswersPatch,
+  type ApplicationAnswers,
   type ApplicationCursor,
 } from "@jh/tracking";
 import {
@@ -603,6 +607,64 @@ export async function prepareApplicationUseCase(
     hasScreenshot: Boolean(result.screenshotPath),
     stoppedAtReview: true,
     reason: trimReason(result.reason),
+  };
+}
+
+
+/** The answers one application is filled from: global defaults, overridden per application. */
+export interface ApplicationAnswersOutput {
+  answers: ApplicationAnswers;
+  /** True when this application carries its own answers instead of only the global ones. */
+  overridden: boolean;
+}
+
+/**
+ * Reads the answers of one application.
+ *
+ * The effective value is the global answers with this application's own
+ * answers on top (the same merge the autofill runner uses). `overridden` lets
+ * the review page say whether the global settings still apply.
+ */
+export async function getApplicationAnswersUseCase(
+  sql: Sql,
+  userId: string,
+  applicationId: string,
+): Promise<ApplicationAnswersOutput | null> {
+  const application = await getApplication(sql, applicationId);
+  if (!application) return null;
+  const { mergeAnswers } = await import("@jh/apply");
+  const settings = await getUserSettings(sql, userId);
+  const own = (application.answers ?? {}) as Record<string, unknown>;
+  return {
+    answers: mergeAnswers(settings.answers, own),
+    overridden: Object.keys(own).length > 0,
+  };
+}
+
+/**
+ * Saves answers for one application only.
+ *
+ * The patch is merged over the answers this application already has, then
+ * stored on the application row: the global answers stay untouched, and a
+ * later edit to Settings no longer moves this application's form.
+ */
+export async function saveApplicationAnswersUseCase(
+  sql: Sql,
+  userId: string,
+  applicationId: string,
+  patch: AnswersPatch,
+): Promise<ApplicationAnswersOutput | null> {
+  const application = await getApplication(sql, applicationId);
+  if (!application) return null;
+  const { mergeAnswers } = await import("@jh/apply");
+  const own = applyAnswersPatch(parseAnswers(application.answers), patch);
+  await updateApplication(sql, applicationId, {
+    answers: own as unknown as Record<string, unknown>,
+  });
+  const settings = await getUserSettings(sql, userId);
+  return {
+    answers: mergeAnswers(settings.answers, own),
+    overridden: true,
   };
 }
 

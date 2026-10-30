@@ -1,12 +1,15 @@
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { applyApi } from '@/api'
-import { ExternalLink, Loader2, ShieldCheck } from 'lucide-react'
-import type { PrepareApplicationResponse } from '@/types/api'
+import { AnswersFields } from '@/components/answers-fields'
+import { applyApi, applicationsApi } from '@/api'
+import { ExternalLink, Loader2, RefreshCw, Save, ShieldCheck } from 'lucide-react'
+import type { ApplicationAnswers, PrepareApplicationResponse } from '@/types/api'
 import { useI18n } from '@/i18n/provider'
+import { toast } from '@/hooks/use-toast'
 
 /**
  * The review page of one prepared application.
@@ -14,15 +17,70 @@ import { useI18n } from '@/i18n/provider'
  * The autofill fills the form and stops: this page shows what was written,
  * what was left empty, and the submit controls that were never touched. The
  * user opens the ATS form and submits it by hand.
+ *
+ * It also owns this application's answers (JH-059). The form is filled from
+ * the global answers in Settings, but an edit here is stored on the
+ * application itself, so one posting can answer "notice period: 30 days"
+ * differently from another. Re-filling the form uses the answers on screen.
  */
 export function ApplyReview() {
   const { applicationId = '' } = useParams()
   const { t, formatDate } = useI18n()
+  const queryClient = useQueryClient()
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['apply', 'review', applicationId],
     queryFn: () => applyApi.review(applicationId),
     enabled: Boolean(applicationId),
+  })
+
+  const { data: answersData, isLoading: answersLoading } = useQuery({
+    queryKey: ['application-answers', applicationId],
+    queryFn: () => applicationsApi.answers(applicationId),
+    enabled: Boolean(applicationId),
+  })
+
+  const [form, setForm] = useState<ApplicationAnswers | null>(null)
+  useEffect(() => {
+    if (answersData?.data.answers && !form) setForm(answersData.data.answers)
+  }, [answersData, form])
+
+  const saveAnswers = useMutation({
+    mutationFn: (values: ApplicationAnswers) =>
+      applicationsApi.saveAnswers(applicationId, values),
+    onSuccess: (res) => {
+      setForm(res.data.answers)
+      void queryClient.invalidateQueries({ queryKey: ['application-answers', applicationId] })
+      toast({ title: t('applyReview.answers.saved') })
+    },
+    onError: (err) => {
+      toast({
+        title: t('applyReview.answers.saveFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
+    },
+  })
+
+  // Re-filling saves the answers on screen first, so an edit is never lost
+  // between typing and pressing the button.
+  const reprepare = useMutation({
+    mutationFn: async () => {
+      if (form) await applicationsApi.saveAnswers(applicationId, form)
+      return applyApi.prepare({ applicationId })
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['apply', 'review', applicationId] })
+      void queryClient.invalidateQueries({ queryKey: ['application-answers', applicationId] })
+      toast({ title: t('applyReview.answers.reprepared') })
+    },
+    onError: (err) => {
+      toast({
+        title: t('applyReview.answers.reprepareFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
+    },
   })
 
   if (isLoading) {
@@ -92,6 +150,48 @@ export function ApplyReview() {
           <p className="text-xs text-muted-foreground">
             {t('applyReview.hint')}
           </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('applyReview.answers.title')}</CardTitle>
+          <CardDescription>
+            {answersData?.data.overridden
+              ? t('applyReview.answers.overridden')
+              : t('applyReview.answers.global')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {answersLoading || !form ? (
+            <div className="h-24 animate-pulse rounded-lg border" />
+          ) : (
+            <>
+              <AnswersFields value={form} onChange={setForm} idPrefix="application" />
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => saveAnswers.mutate(form)} disabled={saveAnswers.isPending}>
+                  {saveAnswers.isPending ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="mr-2 h-4 w-4" />
+                  )}
+                  {t('applyReview.answers.save')}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => reprepare.mutate()}
+                  disabled={reprepare.isPending}
+                >
+                  {reprepare.isPending ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                  )}
+                  {t('applyReview.answers.reprepare')}
+                </Button>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
