@@ -176,8 +176,8 @@ Restore **sebelum** `up` pertama ke database Neon yang masih kosong:
 pg_dump "$LOCAL_DATABASE_URL" -Fc -f jobhooker.dump
 scp jobhooker.dump vps:/opt/job-hooker/
 
-# di VPS (pg_dump/pg_restore 17 agar cocok dengan Neon)
-docker run --rm -v /opt/job-hooker:/dump postgres:17-alpine \
+# di VPS (image harus >= major version server Neon; project ini Postgres 18)
+docker run --rm -v /opt/job-hooker:/dump postgres:18-alpine \
   pg_restore --no-owner --no-acl \
   -d "postgres://USER:PASSWORD@ep-xxx.region.aws.neon.tech/jobhooker?sslmode=require" \
   /dump/jobhooker.dump
@@ -189,13 +189,23 @@ Jangan lupa `var/pii-key` yang sama.
 ## Backup
 
 ```bash
-docker run --rm postgres:17-alpine \
-  pg_dump "postgres://USER:PASSWORD@ep-xxx.region.aws.neon.tech/jobhooker?sslmode=require" \
-  -Fc > jobhooker-$(date +%F).dump
+bash deploy/vps/backup.sh            # default: /var/backups/job-hooker/<UTC>/
+bash deploy/vps/backup.sh /mnt/b2    # atau ke direktori lain
 ```
 
-Simpan juga `var/pii-key`. Tanpa kunci, backup CV terenkripsi tidak berguna.
-Jadwalkan lewat cron dan kirim hasilnya ke R2/B2.
+Script-nya membaca `DATABASE_URL` dari `deploy/vps/.env.vps`, menjalankan
+`pg_dump` di image `postgres:18-alpine` sekali pakai, lalu menulis:
+
+- `db.dump` (custom format, mode 600) + `db.dump.sha256`
+- `pii-key` — tanpa kunci ini baris CV terenkripsi tidak bisa dibaca
+- `manifest.txt` — row count per tabel dan checksum
+
+Retensi default 14 hari (`RETAIN_DAYS=30 bash ...` untuk mengubah). Direktori
+backup dibuat mode 700 karena isinya data pribadi.
+
+**Backup di VPS yang sama bukan backup.** Ambil minimal satu salinan ke luar
+mesin (R2/B2/laptop). Image `postgres` harus >= major version server Neon —
+`pg_dump` menolak server yang lebih baru.
 
 ## Update
 
