@@ -64,7 +64,7 @@ rotation, backup, restore, rollback) is in
 not read this README.
 
 **Deploying to a small VPS** (database on Neon, no Chromium/Redis/worker,
-Caddy for TLS) has its own kit and runbook:
+TLS terminated by a reverse proxy on the host) has its own kit and runbook:
 [`deploy/vps/README.md`](deploy/vps/README.md).
 
 ---

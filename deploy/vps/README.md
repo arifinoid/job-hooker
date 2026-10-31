@@ -4,8 +4,10 @@ Jalur ini untuk **satu VPS kecil** (2 GB + swap), **database di Neon**, tanpa
 Redis/worker, tanpa Chromium, tanpa monitoring. Berbeda dari `docker-compose.yml`
 di root yang dipakai untuk development lokal.
 
-Yang berjalan di VPS: `api` (Bun), `web` (nginx, SPA + proxy `/api`), dan
-`caddy` (TLS). Database di luar (Neon). `migrate` jalan sekali sebelum `api`.
+Yang berjalan di VPS: `api` (Bun) dan `web` (nginx, SPA + proxy `/api`).
+Database di luar (Neon). `migrate` jalan sekali sebelum `api`. **TLS tidak**
+ditangani compose ini: nginx di host yang mengakhiri TLS lalu meneruskan ke
+`127.0.0.1:8080`.
 
 ---
 
@@ -16,6 +18,9 @@ Yang berjalan di VPS: `api` (Bun), `web` (nginx, SPA + proxy `/api`), dan
 - RAM 2 GB + **swap 2 GB** (lihat langkah 1).
 - Docker Engine + plugin Compose v2.
 - Domain (opsional tapi disarankan) dengan A record ke IP VPS.
+- Reverse proxy di host untuk TLS. Repo ini tidak membawa TLS: `web` cuma
+  listen di `127.0.0.1:8080`. Contoh konfigurasi NixOS (vhost + ACME +
+  `proxyPass`) ada di `nix/modules/nixos/vps-web.nix` di repo nixos.
 - Akun Neon (free tier cukup untuk satu user).
 
 ---
@@ -31,6 +36,15 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 # opsional: kurangi agresivitas swap
 echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swap.conf && sudo sysctl --system
 ```
+
+Di **NixOS**, jangan sentuh `/etc/fstab` (di-generate) dan jangan andalkan unit
+manual: `/etc/systemd/system` read-only. Deklarasikan di konfigurasi host:
+
+```nix
+swapDevices = [ { device = "/swapfile"; size = 2048; } ];
+```
+
+`zramSwap` saja tidak cukup — zram itu RAM terkompresi, bukan ruang tambahan.
 
 ## 2. Database di Neon
 
@@ -53,13 +67,15 @@ git clone <repo-url> /opt/job-hooker
 cd /opt/job-hooker
 
 cp deploy/vps/.env.example deploy/vps/.env.vps
-${EDITOR:-nano} deploy/vps/.env.vps   # isi DOMAIN, DATABASE_URL, API_TOKEN
+${EDITOR:-nano} deploy/vps/.env.vps   # isi DATABASE_URL dan API_TOKEN
 ```
 
 `API_TOKEN` bikin panjang dan acak, misal:
 
 ```bash
 openssl rand -hex 32
+# kalau openssl tidak ada (NixOS minimal):
+head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
 ```
 
 ## 4. Kunci PII (`var/pii-key`)
@@ -83,31 +99,62 @@ docker compose --env-file deploy/vps/.env.vps \
   -f deploy/vps/docker-compose.yml up -d --build
 ```
 
-Urutannya: `migrate` → `api` → `web` → `caddy`. Kalau `migrate` gagal, `api`
-tidak start (memang disengaja).
+Urutannya: `migrate` → `api` → `web`. Kalau `migrate` gagal, `api` tidak
+start (memang disengaja).
 
 Cek:
 
 ```bash
 docker compose --env-file deploy/vps/.env.vps -f deploy/vps/docker-compose.yml ps
 docker compose --env-file deploy/vps/.env.vps -f deploy/vps/docker-compose.yml logs -f api
-curl -fsS https://$DOMAIN/api/health
+curl -fsS http://127.0.0.1:8080/api/health        # langsung ke container web
+curl -fsS https://jobhooker.example.com/api/health  # lewat reverse proxy host
 ```
 
 ## 6. Masuk ke aplikasi
 
-Buka `https://DOMAIN`. Karena `AUTH_DISABLED=0`, halaman PII (CV, applications)
+Buka URL publiknya. Karena `AUTH_DISABLED=0`, halaman PII (CV, applications)
 butuh sesi: buka **Settings → API session**, tempel `API_TOKEN`, lalu sign in.
+
+Ambil token dari VPS tanpa menampilkannya di terminal bersama:
+
+```bash
+grep ^API_TOKEN= /opt/job-hooker/deploy/vps/.env.vps
+```
 
 ---
 
-## HTTPS: Caddy (default) atau Cloudflare Tunnel
+## HTTPS: reverse proxy di host
 
-**Caddy (default).** A record domain → IP VPS, buka port 80 dan 443. Sertifikat
-diurus otomatis.
+Compose ini sengaja **tidak** membawa TLS terminator. `web` publish ke
+`127.0.0.1:8080` saja, jadi apa pun yang sudah memegang 80/443 di host tinggal
+diarahkan ke situ. A record domain → IP VPS, buka port 80 dan 443.
 
-**Cloudflare Tunnel (tanpa buka port).** Hapus service `caddy` dari compose,
-lalu jalankan `cloudflared` di host:
+Contoh NixOS (`services.nginx.virtualHosts`):
+
+```nix
+virtualHosts."jobhooker.example.com" = {
+  forceSSL = true;
+  enableACME = true;
+  locations."/" = {
+    proxyPass = "http://127.0.0.1:8080";
+    proxyWebsockets = true;
+    # NixOS sudah menambahkan Host/X-Real-IP/X-Forwarded-* sendiri.
+    # Menuliskannya lagi di sini membuat header terkirim dua kali dan
+    # nginx membalas 400 Bad Request.
+    extraConfig = ''
+      proxy_read_timeout 600s;
+      proxy_send_timeout 600s;
+    '';
+  };
+};
+```
+
+Timeout 600s itu wajib: default http block cuma 60s, sedangkan ingest/tailor
+jalan inline tanpa Redis.
+
+**Cloudflare Tunnel (tanpa buka port).** Biarkan `web` di `127.0.0.1:8080`, lalu
+jalankan `cloudflared` di host:
 
 ```bash
 cloudflared tunnel create job-hooker
@@ -115,9 +162,8 @@ cloudflared tunnel route dns job-hooker jobhooker.example.com
 cloudflared tunnel run --url http://localhost:8080 job-hooker
 ```
 
-(Butuh port web diekspos ke host; tambahkan `ports: ["127.0.0.1:8080:80"]` di
-service `web`.) Cloudflare Access bisa dipasang di depan untuk gerbang login
-tambahan, gratis sampai 50 user.
+Cloudflare Access bisa dipasang di depan untuk gerbang login tambahan, gratis
+sampai 50 user.
 
 ---
 
@@ -168,8 +214,8 @@ docker compose --env-file deploy/vps/.env.vps \
   fidelity lebih rendah). `POST /api/apply/prepare` mengembalikan status
   `unavailable`; user membuka form ATS dan mengisi sendiri. Tidak ada crash.
 - **Tanpa Redis/worker.** `QUEUE_ENABLED` tidak diset, jadi ingest/tailor jalan
-  inline di request. Request panjang bisa menit-an; Caddy dan nginx sudah
-  disetel timeout panjang.
+  inline di request. Request panjang bisa menit-an; nginx di container sudah
+  600s, tapi **nginx/reverse proxy di host juga harus** disetel 600s.
 - **Satu user.** Belum ada auth per-user (multi-user ditunda). Anggap ini
   instance pribadi; jangan bagikan URL-nya.
 - **x86_64 saja** untuk connector Tier-2.
