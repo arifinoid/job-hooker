@@ -1,4 +1,4 @@
-# Single-VPS deployment: api + web + Caddy, database on Neon.
+# Single-VPS deployment: api + web, database on Neon, TLS by the host nginx.
 #
 # Deliberately NOT an override of docker-compose.yml: the local stack keeps a
 # Postgres+pgvector container, Redis, a worker and the Playwright image. This
@@ -51,33 +51,14 @@ services:
     restart: unless-stopped
 
   # nginx serves the SPA and proxies /api/ to api:3000 (apps/web/nginx.conf).
+  # Published on loopback only: the host nginx terminates TLS and forwards to
+  # 127.0.0.1:8080 (see nix/modules/nixos/vps-web.nix in the nixos repo).
   web:
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
     depends_on:
       - api
-    expose:
-      - "80"
-    restart: unless-stopped
-
-  # TLS termination. Point the domain's A record at this host and open 80/443.
-  # To use Cloudflare Tunnel instead, drop this service and run cloudflared.
-  caddy:
-    image: caddy:2-alpine
-    depends_on:
-      - web
     ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/vps/.env.vps}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - "127.0.0.1:8080:80"
     restart: unless-stopped
-
-volumes:
-  caddy_data:
-  caddy_config:
