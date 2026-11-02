@@ -270,6 +270,8 @@
   "cv.editHint": "Each save creates a new version; atomic facts are recalculated.",
   "cv.summary": "Summary",
   "cv.email": "Email",
+  "cv.location": "Location",
+  "cv.locationPlaceholder": "e.g. Jakarta, Indonesia",
   "cv.skills": "Skills (comma-separated)",
   "cv.saveNewVersion": "Save as new version",
   "cv.versionHistory": "Version history",

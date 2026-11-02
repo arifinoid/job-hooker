@@ -270,6 +270,8 @@
   "cv.editHint": "Setiap penyimpanan membuat versi baru; fakta atomik dihitung ulang.",
   "cv.summary": "Ringkasan",
   "cv.email": "Email",
+  "cv.location": "Lokasi",
+  "cv.locationPlaceholder": "mis. Jakarta, Indonesia",
   "cv.skills": "Keahlian (pisahkan dengan koma)",
   "cv.saveNewVersion": "Simpan sebagai versi baru",
   "cv.versionHistory": "Riwayat versi",

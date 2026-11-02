@@ -92,16 +92,18 @@ dbDescribe("CV API routes", () => {
       method: "PUT",
       headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify({
-        contact: { name: "Route Test Edited" },
+        contact: { name: "Route Test Edited", location: "Jakarta, Indonesia" },
         summary: "Senior backend engineer",
       }),
     });
     expect(editRes.status).toBe(201);
     const edited = (await editRes.json()) as {
-      data: { version: number; data: { contact: { name: string } }; facts: number };
+      data: { version: number; data: { contact: { name: string; location?: string } }; facts: number };
     };
     expect(edited.data.version).toBe(upload.data.version + 1);
     expect(edited.data.data.contact.name).toBe("Route Test Edited");
+    // The autofill reads this for "Location (City)", so the edit has to keep it.
+    expect(edited.data.data.contact.location).toBe("Jakarta, Indonesia");
 
     const versionsRes = await app.request("/api/cv/versions", { headers: auth });
     expect(versionsRes.status).toBe(200);
