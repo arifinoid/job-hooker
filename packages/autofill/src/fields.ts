@@ -69,7 +69,8 @@ export const FIELD_PATTERNS: FieldPattern[] = [
   { key: "remotePreference", patterns: [/remote/i, /work[\s_-]*setup/i, /hybrid/i, /on[\s_-]*site/i] },
   { key: "willingToRelocate", patterns: [/relocat/i, /willing to move/i] },
   { key: "additionalNotes", patterns: [/additional/i, /cover[\s_-]*letter/i, /anything else/i, /comment/i, /message/i] },
-  { key: "city", patterns: [/city/i, /location/i, /where[\s_-]*(are you|based)/i] },
+  // \b keeps "ethnicity" from being read as "city".
+  { key: "city", patterns: [/\bcity\b/i, /location/i, /where[\s_-]*(are you|based)/i] },
 ];
 
 /** Fields that are never filled, whatever the CV says. */

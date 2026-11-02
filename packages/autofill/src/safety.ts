@@ -4,7 +4,9 @@
  * Hard rules, enforced by code and covered by tests:
  * 1. only the ATS domains in the allowlist may be opened
  * 2. a submit control is never clicked — except in `submit-form.ts`, which has
- *    its own, narrower allowlist (`SUBMIT_HOSTS`) and refuses without consent
+ *    its own, narrower allowlist (`SUBMIT_HOSTS`) and refuses without consent;
+ *    the only other click in the project is an option of an open listbox, and
+ *    it lives in `dropdown.ts`
  * 3. sensitive fields are never filled
  * 4. a screenshot of the review page is always taken
  */

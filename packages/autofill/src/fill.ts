@@ -6,6 +6,11 @@
  * the form and presses submit themselves.
  */
 import { launchChromium, type Browser, type Page } from "@jh/browser";
+import {
+  isDropdownInput,
+  pickDropdownOption,
+  type DropdownHandle,
+} from "./dropdown.ts";
 import { planFill, summarizePlan, type FillPlan, type FormField } from "./plan.ts";
 import { assertAllowedUrl } from "./safety.ts";
 import type { FieldValues } from "./values.ts";
@@ -217,19 +222,25 @@ export async function openFilledForm(options: FillOptions): Promise<OpenedForm> 
         }
 
         // A dropdown built out of a div (react-select, what Greenhouse uses)
-        // only commits when an option is clicked. Typing into its input leaves
-        // the field empty, so writing there would make the report claim a fill
-        // that did not happen.
-        const dropdown = await element.evaluate((el) => {
-          const node = el as HTMLInputElement;
-          return (
-            node.getAttribute("role") === "combobox" ||
-            node.hasAttribute("aria-expanded") ||
-            el.closest(".select__control, .select__container") !== null
-          );
-        });
-        if (dropdown) {
-          unwritable.push(`${entry.text} (dropdown: an option has to be picked)`);
+        // only commits when an option is clicked, so it is picked instead of
+        // typed into. A list that shows nothing is reported, never counted.
+        if (await isDropdownInput(element as never as DropdownHandle)) {
+          try {
+            const picked = await pickDropdownOption(
+              page,
+              element as never as DropdownHandle,
+              entry.value ?? "",
+            );
+            if (!picked.picked) {
+              unwritable.push(`${entry.text} (${picked.reason ?? "not picked"})`);
+              continue;
+            }
+            if (entry.key) writtenKeys.add(entry.key);
+            filled.push(entry.text);
+          } catch (err) {
+            const message = err instanceof Error ? err.message.split("\n")[0] : String(err);
+            unwritable.push(`${entry.text} (${message})`);
+          }
           continue;
         }
 

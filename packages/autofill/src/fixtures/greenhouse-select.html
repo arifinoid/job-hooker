@@ -1,0 +1,91 @@
+<!doctype html>
+<html>
+  <body>
+    <form onsubmit="event.preventDefault();">
+      <label for="first_name">First name <input id="first_name" name="first_name" required value="Rohmad" /></label>
+
+      <!-- The shape Greenhouse's dropdowns take: the widget keeps `required`
+           on an aria-hidden input and the value in the widget, and the list is
+           only there once the control is opened. -->
+      <div class="field-wrapper">
+        <div class="select">
+          <div class="select__container">
+            <label id="candidate-location-label" for="candidate-location" class="label select__label"
+              >Location (City)<span aria-hidden="true">*</span></label
+            >
+            <div class="select-shell">
+              <input required tabindex="-1" aria-hidden="true" class="select__requiredInput" value="" />
+              <div class="select__control">
+                <div class="select__value-container">
+                  <div class="select__single-value"></div>
+                  <input
+                    id="candidate-location"
+                    name="candidate-location"
+                    class="select__input"
+                    type="text"
+                    role="combobox"
+                    aria-labelledby="candidate-location-label"
+                    aria-expanded="false"
+                    autocomplete="off"
+                  />
+                </div>
+              </div>
+              <div class="select__menu" hidden>
+                <div class="select__menu-list" role="listbox"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit">Submit application</button>
+    </form>
+
+    <script>
+      const CITIES = ["Jakarta, Indonesia", "Kuala Lumpur, Malaysia", "Dubai, United Arab Emirates"];
+      const control = document.querySelector(".select__control");
+      const input = document.querySelector("#candidate-location");
+      const menu = document.querySelector(".select__menu");
+      const list = document.querySelector(".select__menu-list");
+      const sentinel = document.querySelector(".select__requiredInput");
+
+      function render(filter) {
+        const wanted = (filter || "").toLowerCase();
+        list.innerHTML = "";
+        for (const city of CITIES) {
+          if (wanted && !city.toLowerCase().includes(wanted)) continue;
+          const option = document.createElement("div");
+          option.className = "select__option";
+          option.setAttribute("role", "option");
+          option.textContent = city;
+          option.addEventListener("mousedown", (event) => {
+            event.preventDefault();
+            pick(city);
+          });
+          list.appendChild(option);
+        }
+      }
+
+      function open() {
+        menu.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        render(input.value);
+      }
+
+      function close() {
+        menu.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+      }
+
+      function pick(city) {
+        document.querySelector(".select__single-value").textContent = city;
+        sentinel.value = city;
+        input.value = "";
+        close();
+      }
+
+      control.addEventListener("mousedown", open);
+      input.addEventListener("input", open);
+    </script>
+  </body>
+</html>

@@ -70,7 +70,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-084 | `bun run test` menjalankan seluruh suite di database sekali pakai (`scripts/test.ts` + `scripts/scratch-db.ts`), `bun run test:unit` untuk loop tanpa DB; path eksplisit supaya spec Playwright tidak terpanggil | P3 | `DONE` | — | audit 2026-10-29 (144 test DB selalu skip) |
 | JH-085 | Halaman `/apply-run`: antrean top-N per lokasi + isi form + submit manual berkunci keyboard | P2 | `DONE` | JH-052, JH-057, JH-059 | `04-roadmap.md` (changelog 2026-11-02) |
 | JH-086 | Auto-submit greenhouse (consent + allowlist + cap harian + receipt) | P2 | `DONE` | JH-052, JH-085 | `01-prd.md` FR-APPLY AC4 |
-| JH-087 | Isi dropdown widget (react-select Greenhouse: Country, Location, pertanyaan pilihan) supaya form wajib benar-benar lengkap; sekarang dilaporkan sebagai `requiredMissing` | P2 | `TODO` | JH-086 | changelog 2026-11-02 (dry run live) |
+| JH-087 | Isi dropdown widget (react-select Greenhouse: Location, pertanyaan pilihan) supaya form wajib benar-benar lengkap | P2 | `DONE` | JH-086 | changelog 2026-11-02 (dry run live) |
 
 ---
 
