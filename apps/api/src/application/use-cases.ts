@@ -83,6 +83,9 @@ import type {
   PrepareApplicationInput,
   PrepareApplicationOutput,
   ApplyReviewOutput,
+  SubmitApplicationInput,
+  SubmitApplicationOutput,
+  ApplySubmissionOutput,
   OutcomeInput,
   IngestJobsInput,
   IngestJobsOutput,
@@ -610,6 +613,63 @@ export async function prepareApplicationUseCase(
   };
 }
 
+
+/**
+ * Send one application (JH-086).
+ *
+ * This is the only use case that ends with a form actually being sent, and it
+ * says so in its name. The guards live in `@jh/apply`; the route adds the
+ * consent check so a missing flag is a 400, not a silent no-op.
+ */
+export async function submitApplicationUseCase(
+  sql: Sql,
+  userId: string,
+  input: SubmitApplicationInput
+): Promise<SubmitApplicationOutput> {
+  const { submitApplication } = await import("@jh/apply");
+  const result = await submitApplication(sql, {
+    userId,
+    jobId: input.jobId,
+    applicationId: input.applicationId,
+    confirm: input.confirm,
+    dryRun: input.dryRun,
+    confirmationTimeoutMs: input.confirmationTimeoutMs,
+  });
+
+  return {
+    status: result.status,
+    applicationId: result.applicationId,
+    jobId: result.jobId,
+    title: result.title,
+    company: result.company,
+    formUrl: result.formUrl,
+    submitted: result.submitted,
+    confirmationText: result.confirmationText,
+    hasConfirmation: Boolean(result.confirmationPath),
+    requiredMissing: result.requiredMissing,
+    blockers: result.blockers,
+    filled: result.filled,
+    uploaded: result.uploaded,
+    reason: trimReason(result.reason),
+    dryRun: result.dryRun,
+  };
+}
+
+/** The receipt of a submit attempt, for the review page. */
+export async function getApplySubmissionUseCase(
+  sql: Sql,
+  applicationId: string
+): Promise<ApplySubmissionOutput | null> {
+  const { getApplySubmission } = await import("@jh/db");
+  const record = await getApplySubmission(sql, applicationId);
+  if (!record) return null;
+  return {
+    applicationId: record.applicationId,
+    submittedAt: record.submittedAt,
+    submission: record.submission,
+    hasConfirmation: Boolean(record.confirmationPath),
+  };
+}
 
 /** The answers one application is filled from: global defaults, overridden per application. */
 export interface ApplicationAnswersOutput {

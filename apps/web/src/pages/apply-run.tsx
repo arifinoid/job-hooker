@@ -14,7 +14,16 @@ import {
 import { jobsApi, applyApi, applicationsApi } from '@/api'
 import { locationOptions } from '@/lib/locations'
 import { cn } from '@/lib/utils'
-import { Loader2, Play, Sparkles, ExternalLink, Check, SkipForward, ListChecks } from 'lucide-react'
+import {
+  Loader2,
+  Play,
+  Sparkles,
+  ExternalLink,
+  Check,
+  SkipForward,
+  ListChecks,
+  Send,
+} from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { useI18n } from '@/i18n/provider'
 import type { ShortlistJob } from '@/types/api'
@@ -32,8 +41,8 @@ import type { ShortlistJob } from '@/types/api'
  * /applications after a reload.
  */
 
-type RowState = 'queued' | 'preparing' | 'prepared' | 'manual' | 'applied' | 'skipped'
-type Phase = 'idle' | 'building' | 'tailoring' | 'starting' | 'preparing'
+type RowState = 'queued' | 'preparing' | 'prepared' | 'manual' | 'submitted' | 'applied' | 'skipped'
+type Phase = 'idle' | 'building' | 'tailoring' | 'starting' | 'preparing' | 'submitting'
 
 interface RunRow {
   jobId: string
@@ -56,12 +65,15 @@ const SCORE_OPTIONS = [0, 60, 70, 80]
 const DEFAULT_COUNT = 20
 /** This many unfilled forms in a row means the machine has no browser. */
 const NO_BROWSER_LIMIT = 3
+/** The server refuses more than this in one run; the UI says so up front. */
+const MAX_SUBMITS_PER_RUN = 10
 
 const STATE_KEY: Record<RowState, string> = {
   queued: 'applyRun.state.queued',
   preparing: 'applyRun.state.preparing',
   prepared: 'applyRun.state.prepared',
   manual: 'applyRun.state.manual',
+  submitted: 'applyRun.state.submitted',
   applied: 'applyRun.state.applied',
   skipped: 'applyRun.state.skipped',
 }
@@ -74,6 +86,7 @@ const STATE_VARIANT: Record<
   preparing: 'warning',
   prepared: 'success',
   manual: 'warning',
+  submitted: 'success',
   applied: 'default',
   skipped: 'outline',
 }
@@ -107,14 +120,26 @@ export function ApplyRun() {
   const [active, setActive] = useState(0)
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const activeRef = useRef<HTMLDivElement | null>(null)
   const busy = phase !== 'idle'
 
   const summary = useMemo(() => {
     const countOf = (state: RowState) => rows.filter((row) => row.state === state).length
-    return { prepared: countOf('prepared'), applied: countOf('applied'), manual: countOf('manual') }
+    return {
+      prepared: countOf('prepared'),
+      submitted: countOf('submitted'),
+      manual: countOf('manual'),
+    }
   }, [rows])
+
+  /** The rows that have an application and could be sent. */
+  const sendable = useMemo(
+    () => rows.filter((row) => row.applicationId && row.state !== 'submitted' && row.state !== 'applied' && row.state !== 'skipped'),
+    [rows]
+  )
+  const submitCount = Math.min(sendable.length, MAX_SUBMITS_PER_RUN)
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest' })
@@ -255,6 +280,73 @@ export function ApplyRun() {
     } finally {
       setPhase('idle')
     }
+  }
+
+
+  /**
+   * Sends the applications that already have a form.
+   *
+   * This is the only place in the web app that ends with an application being
+   * sent. It asks first, sends at most MAX_SUBMITS_PER_RUN, and never retries:
+   * a row the site did not confirm goes back to "fill by hand" with the reason.
+   */
+  const submitBatch = async () => {
+    setConfirmOpen(false)
+    const queue = sendable.slice(0, MAX_SUBMITS_PER_RUN)
+    if (queue.length === 0) return
+    setPhase('submitting')
+    let sent = 0
+    let stopped = 0
+    let lastReason: string | null = null
+
+    for (const row of queue) {
+      setRows((prev) => prev.map((r): RunRow => (r.jobId === row.jobId ? { ...r, state: 'preparing' } : r)))
+      try {
+        const result = await applyApi.submit({ applicationId: row.applicationId!, confirm: true })
+        const data = result.data
+        if (data.submitted) {
+          sent += 1
+          setRows((prev) =>
+            prev.map((r): RunRow => (r.jobId === row.jobId ? { ...r, state: 'submitted', note: null } : r))
+          )
+        } else {
+          stopped += 1
+          lastReason = data.reason
+          setRows((prev) =>
+            prev.map((r): RunRow =>
+              r.jobId === row.jobId ? { ...r, state: 'manual', note: data.reason } : r
+            )
+          )
+        }
+      } catch (err) {
+        stopped += 1
+        lastReason = err instanceof Error ? err.message : t('common.unknownError')
+        setRows((prev) =>
+          prev.map((r): RunRow =>
+            r.jobId === row.jobId ? { ...r, state: 'manual', note: lastReason } : r
+          )
+        )
+      }
+    }
+
+    queryClient.invalidateQueries({ queryKey: ['applications'] })
+    if (sent > 0) {
+      toast({
+        title: t('applyRun.toast.submittedTitle'),
+        description: t('applyRun.toast.submittedDesc', { count: sent }),
+      })
+    }
+    if (stopped > 0) {
+      toast({
+        title: t('applyRun.toast.submitFailedTitle'),
+        description: t('applyRun.toast.submitFailedDesc', {
+          count: stopped,
+          reason: lastReason ?? t('common.unknownError'),
+        }),
+        variant: 'destructive',
+      })
+    }
+    setPhase('idle')
   }
 
   const open = useCallback((row: RunRow) => {
@@ -436,7 +528,7 @@ export function ApplyRun() {
               <p className="text-sm font-medium">
                 {t('applyRun.queue.summary', {
                   prepared: summary.prepared,
-                  applied: summary.applied,
+                  submitted: summary.submitted,
                   manual: summary.manual,
                 })}
               </p>
@@ -461,8 +553,44 @@ export function ApplyRun() {
                   ? t('applyRun.phase.preparing')
                   : t('applyRun.action.start')}
               </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setConfirmOpen(true)}
+                disabled={busy || submitCount === 0}
+              >
+                {phase === 'submitting' ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="mr-2 h-4 w-4" />
+                )}
+                {t('applyRun.action.submit', { count: submitCount })}
+              </Button>
             </div>
           </div>
+
+          {confirmOpen && (
+            <Card className="border-destructive/40">
+              <CardContent className="space-y-3 py-4">
+                <div>
+                  <h3 className="text-sm font-semibold">
+                    {t('applyRun.confirm.title', { count: submitCount })}
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {t('applyRun.confirm.body')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="destructive" onClick={() => void submitBatch()}>
+                    {t('applyRun.confirm.yes', { count: submitCount })}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setConfirmOpen(false)}>
+                    {t('applyRun.confirm.no')}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <div className="space-y-2">
             {rows.map((row, index) => {

@@ -12,6 +12,7 @@
     "@jh/core": "workspace:*",
     "@jh/db": "workspace:*",
     "@jh/matching": "workspace:*",
+    "@jh/renderer": "workspace:*",
     "@jh/tracking": "workspace:*"
   },
   "scripts": {

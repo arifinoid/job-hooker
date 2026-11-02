@@ -117,3 +117,73 @@ function mapPreparation(row: Record<string, unknown>): ApplyPreparation {
     screenshotPath: (row.screenshot_path as string | null) ?? null,
   };
 }
+
+/** What the submit runner recorded for one application. */
+export interface ApplySubmission {
+  applicationId: string;
+  submittedAt: string | null;
+  submission: Record<string, unknown>;
+  confirmationPath: string | null;
+}
+
+export interface SaveSubmissionInput {
+  applicationId: string;
+  /** The URL that was submitted. */
+  formUrl: string;
+  /** null when the attempt did not produce a confirmation. */
+  submittedAt: string | null;
+  submission: Record<string, unknown>;
+  confirmationPath?: string | null;
+}
+
+/**
+ * Stores the submit attempt of one application.
+ *
+ * The preparation columns are left alone on conflict: a submit is a new fact
+ * about an old form, not a reason to forget what was filled into it.
+ */
+export async function saveApplySubmission(
+  sql: Sql,
+  input: SaveSubmissionInput,
+): Promise<void> {
+  // A dry run or an unconfirmed attempt is a receipt, not a submission: the
+  // preparation keeps the status it had until the site actually confirms.
+  const status = input.submittedAt ? "submitted" : "prepared";
+  await sql`
+    INSERT INTO apply_preparation
+      (application_id, form_url, status, report, submitted_at, submission, confirmation_path)
+    VALUES (${input.applicationId}, ${input.formUrl}, ${status}, '{}',
+            ${input.submittedAt}, ${sql.json(input.submission as JsonInput)},
+            ${input.confirmationPath ?? null})
+    ON CONFLICT (application_id) DO UPDATE SET
+      status = CASE WHEN EXCLUDED.status = 'submitted' THEN 'submitted' ELSE apply_preparation.status END,
+      submitted_at = EXCLUDED.submitted_at,
+      submission = EXCLUDED.submission,
+      confirmation_path = EXCLUDED.confirmation_path
+  `;
+}
+
+/** The submit receipt of one application, or null when it was never submitted. */
+export async function getApplySubmission(
+  sql: Sql,
+  applicationId: string,
+): Promise<ApplySubmission | null> {
+  const rows = await sql`
+    SELECT application_id, submitted_at, submission, confirmation_path
+    FROM apply_preparation WHERE application_id = ${applicationId} LIMIT 1`;
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    applicationId: row.application_id as string,
+    submittedAt: row.submitted_at ? (row.submitted_at as Date).toISOString() : null,
+    submission: (row.submission ?? {}) as Record<string, unknown>,
+    confirmationPath: (row.confirmation_path as string | null) ?? null,
+  };
+}
+
+/** How many applications were submitted since a moment (the daily cap). */
+export async function countSubmissionsSince(sql: Sql, since: Date): Promise<number> {
+  const rows = await sql`
+    SELECT count(*)::int AS n FROM apply_preparation WHERE submitted_at >= ${since}`;
+  return Number(rows[0]?.n ?? 0);
+}

@@ -3,7 +3,10 @@
  *
  * Hard rules, enforced by code and covered by tests:
  * 1. only the ATS domains in the allowlist may be opened
- * 2. a submit control is never clicked
+ * 2. a submit control is never clicked — except in `submit-form.ts`, which has
+ *    its own, narrower allowlist (`SUBMIT_HOSTS`) and refuses without consent;
+ *    the only other click in the project is an option of an open listbox, and
+ *    it lives in `dropdown.ts`
  * 3. sensitive fields are never filled
  * 4. a screenshot of the review page is always taken
  */
@@ -14,6 +17,15 @@ export const ALLOWED_HOSTS = [
   "lever.co",
   "ashbyhq.com",
 ] as const;
+
+/**
+ * The ATS domains the submit runner may press a button on.
+ *
+ * Narrower than the fill allowlist on purpose: a form can be filled on any ATS
+ * we understand, but an application is only sent where the flow is known well
+ * enough to tell a confirmation from a validation error.
+ */
+export const SUBMIT_HOSTS = ["greenhouse.io"] as const;
 
 export class AutofillSafetyError extends Error {}
 

@@ -16,6 +16,8 @@ import type {
   PrepareApplicationRequest,
   PrepareApplicationResponse,
   ApplyReview,
+  SubmitApplicationRequest,
+  SubmitApplicationResponse,
   OutcomeRequest,
   IngestRequest,
   IngestResult,
@@ -176,6 +178,10 @@ export const applyApi = {
   // Fill the ATS form and stop at the review page.
   prepare: (data: PrepareApplicationRequest) =>
     api.post<{ data: PrepareApplicationResponse }>('/apply/prepare', data, { timeout: 120_000 }),
+
+  // Send one application. The server refuses without confirm: true.
+  submit: (data: SubmitApplicationRequest) =>
+    api.post<{ data: SubmitApplicationResponse }>('/apply/submit', data, { timeout: 180_000 }),
 
   review: (applicationId: string) =>
     api.get<{ data: ApplyReview }>(`/apply/review/${applicationId}`),

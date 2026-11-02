@@ -237,6 +237,52 @@ export interface PrepareApplicationOutput {
   reason: string | null;
 }
 
+export interface SubmitApplicationInput {
+  /** The posting to send (its application is created when missing). */
+  jobId?: string;
+  /** The application to send. */
+  applicationId?: string;
+  /** Explicit consent. Nothing is clicked without it. */
+  confirm: boolean;
+  /** Fill and report, never click. */
+  dryRun?: boolean;
+  /** How long to wait for the confirmation page. */
+  confirmationTimeoutMs?: number;
+}
+
+export interface SubmitApplicationOutput {
+  status:
+    | "submitted"
+    | "unconfirmed"
+    | "blocked"
+    | "incomplete"
+    | "unavailable"
+    | "failed"
+    | "dry-run";
+  applicationId: string | null;
+  jobId: string | null;
+  title: string | null;
+  company: string | null;
+  formUrl: string | null;
+  submitted: boolean;
+  confirmationText: string | null;
+  /** True when a confirmation screenshot can be fetched. */
+  hasConfirmation: boolean;
+  requiredMissing: string[];
+  blockers: string[];
+  filled: string[];
+  uploaded: string[];
+  reason: string | null;
+  dryRun: boolean;
+}
+
+export interface ApplySubmissionOutput {
+  applicationId: string;
+  submittedAt: string | null;
+  submission: Record<string, unknown>;
+  hasConfirmation: boolean;
+}
+
 export interface ApplyReviewOutput {
   applicationId: string;
   preparedAt: string;

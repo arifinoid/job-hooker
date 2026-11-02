@@ -406,6 +406,41 @@ export interface PrepareApplicationResponse {
   reason: string | null
 }
 
+export interface SubmitApplicationRequest {
+  applicationId?: string
+  jobId?: string
+  /** Explicit consent. Nothing is clicked without it. */
+  confirm: boolean
+  /** Fill and report only. */
+  dryRun?: boolean
+  confirmationTimeoutMs?: number
+}
+
+export interface SubmitApplicationResponse {
+  status:
+    | 'submitted'
+    | 'unconfirmed'
+    | 'blocked'
+    | 'incomplete'
+    | 'unavailable'
+    | 'failed'
+    | 'dry-run'
+  applicationId: string | null
+  jobId: string | null
+  title: string | null
+  company: string | null
+  formUrl: string | null
+  submitted: boolean
+  confirmationText: string | null
+  hasConfirmation: boolean
+  requiredMissing: string[]
+  blockers: string[]
+  filled: string[]
+  uploaded: string[]
+  reason: string | null
+  dryRun: boolean
+}
+
 export interface ApplyReview {
   applicationId: string
   preparedAt: string

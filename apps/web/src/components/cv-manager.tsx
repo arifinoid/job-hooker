@@ -14,7 +14,7 @@ export function CvManager() {
   const queryClient = useQueryClient()
   const { t, formatRelative } = useI18n()
   const [cvFile, setCvFile] = useState<File | null>(null)
-  const [cvEdit, setCvEdit] = useState({ name: '', email: '', summary: '', skills: '' })
+  const [cvEdit, setCvEdit] = useState({ name: '', email: '', location: '', summary: '', skills: '' })
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { data: cvData, isLoading: cvLoading, refetch: refetchCv } = useQuery({
@@ -38,6 +38,7 @@ export function CvManager() {
     setCvEdit({
       name: detail.contact.name ?? '',
       email: detail.contact.email ?? '',
+      location: detail.contact.location ?? '',
       summary: detail.summary ?? '',
       skills: detail.skills.join(', '),
     })
@@ -74,6 +75,7 @@ export function CvManager() {
         contact: {
           name: cvEdit.name.trim(),
           email: cvEdit.email.trim(),
+          location: cvEdit.location.trim(),
         },
         summary: cvEdit.summary.trim(),
         skills: cvEdit.skills.split(',').map((skill) => skill.trim()).filter(Boolean),
@@ -195,6 +197,15 @@ export function CvManager() {
                   type="email"
                   value={cvEdit.email}
                   onChange={(e) => setCvEdit((prev) => ({ ...prev, email: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="cv-location">{t('cv.location')}</Label>
+                <Input
+                  id="cv-location"
+                  value={cvEdit.location}
+                  placeholder={t('cv.locationPlaceholder')}
+                  onChange={(e) => setCvEdit((prev) => ({ ...prev, location: e.target.value }))}
                 />
               </div>
               <div className="space-y-1.5 sm:col-span-2">

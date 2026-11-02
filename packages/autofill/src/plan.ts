@@ -17,7 +17,13 @@ export interface FormField {
   isFile?: boolean;
 }
 
-export type FillAction = "fill" | "skip-no-value" | "skip-unknown" | "skip-sensitive" | "skip-submit";
+export type FillAction =
+  | "fill"
+  | "upload"
+  | "skip-no-value"
+  | "skip-unknown"
+  | "skip-sensitive"
+  | "skip-submit";
 
 export interface FillPlanEntry {
   handle: string;
@@ -32,6 +38,8 @@ export interface FillPlan {
   entries: FillPlanEntry[];
   /** Fields that will be written. */
   fill: FillPlanEntry[];
+  /** File inputs that will receive the CV. */
+  uploads: FillPlanEntry[];
   /** Fields left empty, with the reason. */
   skipped: FillPlanEntry[];
   /** Field texts that could not be mapped to anything. */
@@ -41,8 +49,11 @@ export interface FillPlan {
 export interface PlanOptions {
   /** Values per field key. */
   values: FieldValues;
-  /** Skip file inputs (a resume is attached by hand). */
-  skipFiles?: boolean;
+  /**
+   * The CV file to attach to the form's resume input. Without it a file input
+   * is left alone, because a file cannot be typed into.
+   */
+  resumePath?: string;
 }
 
 /**
@@ -72,10 +83,19 @@ export function planFill(fields: FormField[], options: PlanOptions): FillPlan {
       continue;
     }
     if (field.isFile || field.type === "file") {
-      if (options.skipFiles !== false) {
-        entries.push({ handle: field.handle, key: null, action: "skip-no-value", text });
+      const fileKey = matchFieldKey(text);
+      if (options.resumePath !== undefined && fileKey === "resumeFile") {
+        entries.push({
+          handle: field.handle,
+          key: fileKey,
+          action: "upload",
+          value: options.resumePath,
+          text,
+        });
         continue;
       }
+      entries.push({ handle: field.handle, key: null, action: "skip-no-value", text });
+      continue;
     }
 
     const key = matchFieldKey(text);
@@ -97,7 +117,8 @@ export function planFill(fields: FormField[], options: PlanOptions): FillPlan {
   return {
     entries,
     fill: entries.filter((e) => e.action === "fill"),
-    skipped: entries.filter((e) => e.action !== "fill"),
+    uploads: entries.filter((e) => e.action === "upload"),
+    skipped: entries.filter((e) => e.action !== "fill" && e.action !== "upload"),
     unknown,
   };
 }
@@ -105,6 +126,7 @@ export function planFill(fields: FormField[], options: PlanOptions): FillPlan {
 /** A one-line summary of the plan, for the CLI output. */
 export function summarizePlan(plan: FillPlan): string {
   const parts = [`${plan.fill.length} filled`];
+  if (plan.uploads.length > 0) parts.push(`${plan.uploads.length} file(s) attached`);
   const noValue = plan.skipped.filter((e) => e.action === "skip-no-value").length;
   if (noValue > 0) parts.push(`${noValue} without an answer`);
   if (plan.unknown.length > 0) parts.push(`${plan.unknown.length} unknown`);
