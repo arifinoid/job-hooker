@@ -55,6 +55,7 @@ const NAMESPACES = [
   "dashboard.",
   "jobs.",
   "shortlist.",
+  "applyRun.",
   "applications.",
   "insights.",
   "variant.",
