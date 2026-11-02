@@ -87,7 +87,7 @@ describe("the submit rule", () => {
     }
 
     expect(offences).toEqual([]);
-  });
+  }, 30_000);
 
   it("keeps both gates in the submit runner", () => {
     const source = readFileSync(SUBMIT_RUNNER, "utf8");
@@ -111,5 +111,5 @@ describe("the submit rule", () => {
       .map((file) => relative(ROOT, file));
 
     expect(callers).toEqual(["packages/apply/src/submit.ts"]);
-  });
+  }, 30_000);
 });

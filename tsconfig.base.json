@@ -41,7 +41,11 @@
       "@jh/queue": ["packages/queue/src/index.ts"],
       "@jh/queue/*": ["packages/queue/src/*"],
       "@jh/monitoring": ["packages/monitoring/src/index.ts"],
-      "@jh/monitoring/*": ["packages/monitoring/src/*"]
+      "@jh/monitoring/*": ["packages/monitoring/src/*"],
+      "@jh/autofill": ["packages/autofill/src/index.ts"],
+      "@jh/autofill/*": ["packages/autofill/src/*"],
+      "@jh/apply": ["packages/apply/src/index.ts"],
+      "@jh/apply/*": ["packages/apply/src/*"]
     }
   },
   "include": ["packages/**/*.ts", "apps/api/**/*.ts", "apps/cli/**/*.ts", "apps/worker/**/*.ts", "scripts/**/*.ts"],

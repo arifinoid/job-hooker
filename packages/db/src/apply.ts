@@ -146,13 +146,17 @@ export async function saveApplySubmission(
   sql: Sql,
   input: SaveSubmissionInput,
 ): Promise<void> {
+  // A dry run or an unconfirmed attempt is a receipt, not a submission: the
+  // preparation keeps the status it had until the site actually confirms.
+  const status = input.submittedAt ? "submitted" : "prepared";
   await sql`
     INSERT INTO apply_preparation
       (application_id, form_url, status, report, submitted_at, submission, confirmation_path)
-    VALUES (${input.applicationId}, ${input.formUrl}, 'submitted', '{}',
+    VALUES (${input.applicationId}, ${input.formUrl}, ${status}, '{}',
             ${input.submittedAt}, ${sql.json(input.submission as JsonInput)},
             ${input.confirmationPath ?? null})
     ON CONFLICT (application_id) DO UPDATE SET
+      status = CASE WHEN EXCLUDED.status = 'submitted' THEN 'submitted' ELSE apply_preparation.status END,
       submitted_at = EXCLUDED.submitted_at,
       submission = EXCLUDED.submission,
       confirmation_path = EXCLUDED.confirmation_path

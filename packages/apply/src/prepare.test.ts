@@ -20,6 +20,8 @@ function fakeReport(overrides: Partial<FillReport> = {}): FillReport {
     unknown: ["How did you hear about us?"],
     submitControls: ["Submit application"],
     stoppedAtReview: true,
+    requiredMissing: [],
+    blockers: [],
     ...overrides,
   };
 }

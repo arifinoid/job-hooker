@@ -63,6 +63,8 @@ function harness(overrides: Partial<SubmitDeps> = {}) {
       unknown: [],
       submitControls: ["Submit application"],
       stoppedAtReview: true,
+      requiredMissing: [],
+      blockers: [],
     }),
     save: async (_sql, result) => {
       saved.push(result);
@@ -161,6 +163,33 @@ describe("the submit runner", () => {
     expect(result.dryRun).toBe(true);
     expect(submitted).toEqual([]);
     expect(marked).toEqual([]);
+  });
+
+  it("tells the truth about the required fields a dry run could not fill", async () => {
+    const { deps } = harness({
+      dryRunFiller: async () => ({
+        url: TARGET.url,
+        plan: { entries: [], fill: [], uploads: [], skipped: [], unknown: [] },
+        summary: "2 filled, 2 required without an answer",
+        filled: ["First name", "Email"],
+        uploaded: ["Resume"],
+        skipped: [],
+        unknown: [],
+        submitControls: ["Submit application"],
+        stoppedAtReview: true,
+        requiredMissing: ["Why do you want to join Acme?", "Country"],
+        blockers: [],
+      }),
+    });
+    const result = await submitApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      confirm: false,
+      dryRun: true,
+      deps,
+    });
+
+    expect(result.requiredMissing).toEqual(["Why do you want to join Acme?", "Country"]);
   });
 
   it("marks the application applied when the site confirms", async () => {

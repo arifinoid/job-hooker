@@ -14,7 +14,7 @@
  *    click on a half-submitted form is how people apply twice.
  */
 import type { Page } from "@jh/browser";
-import { openFilledForm, type FillOptions, type FillReport } from "./fill.ts";
+import { inspectForm, openFilledForm, type FillOptions, type FillReport } from "./fill.ts";
 import { assertAllowedUrl, AutofillSafetyError, SUBMIT_HOSTS } from "./safety.ts";
 
 export type SubmitStatus = "submitted" | "unconfirmed" | "blocked" | "incomplete" | "failed";
@@ -49,67 +49,8 @@ export interface SubmitFormReport extends FillReport {
 /** How long the confirmation page usually takes to appear. */
 export const DEFAULT_CONFIRMATION_TIMEOUT_MS = 20_000;
 
-/** The page state the runner needs: blockers, required fields, confirmation. */
-interface PageProbe {
-  blockers: string[];
-  requiredMissing: string[];
-  confirmed: boolean;
-  invalid: boolean;
-  text: string;
-}
-
 const CONFIRMATION_PATTERN =
   /(thank you|thanks for applying|application (has been|was) (received|submitted)|we (have|'ve) received your application|your application (has been|was) submitted)/i;
-
-/** Reads the state of the page in one round trip. */
-async function probe(page: Page): Promise<PageProbe> {
-  return (await page.evaluate(() => {
-    const bodyText = (document.body?.innerText ?? "").replace(/\s+/g, " ").trim();
-
-    const blockers: string[] = [];
-    if (document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], .g-recaptcha, .h-captcha')) {
-      blockers.push("captcha");
-    }
-    if (document.querySelector('input[type="password"]')) blockers.push("password");
-    if (/verification code|one[- ]time code|\botp\b|verify you are human/i.test(bodyText)) {
-      blockers.push("verification");
-    }
-
-    const label = (el: Element): string => {
-      const node = el as HTMLInputElement;
-      const labels = node.labels ? Array.from(node.labels).map((l) => l.textContent ?? "") : [];
-      const text = [labels.join(" "), node.getAttribute("name") ?? "", node.getAttribute("id") ?? ""]
-        .filter(Boolean)
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-      return text || node.tagName.toLowerCase();
-    };
-
-    const requiredMissing = Array.from(
-      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-        "input, textarea, select",
-      ),
-    )
-      .filter((el) => el.required && !el.disabled && el.type !== "hidden")
-      .filter((el) =>
-        el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")
-          ? !el.checked
-          : !el.value,
-      )
-      .map(label);
-
-    return {
-      blockers,
-      requiredMissing,
-      confirmed: false,
-      invalid:
-        document.querySelector('[aria-invalid="true"]') !== null ||
-        /is required|please (fill|complete|enter)/i.test(bodyText),
-      text: bodyText.slice(0, 600),
-    };
-  })) as PageProbe;
-}
 
 /** Finds the button that sends the application, preferring a real submit control. */
 async function findSubmitControl(page: Page) {
@@ -154,7 +95,7 @@ export async function submitApplicationForm(
   try {
     assertAllowedUrl(page.url(), allowedHosts);
 
-    const before = await probe(page);
+    const before = await inspectForm(page);
     const base: SubmitFormReport = {
       ...report,
       status: "blocked",
@@ -189,19 +130,19 @@ export async function submitApplicationForm(
 
     const timeout = options.confirmationTimeoutMs ?? DEFAULT_CONFIRMATION_TIMEOUT_MS;
     const deadline = Date.now() + timeout;
-    let after = await probe(page);
-    while (!after.confirmed && Date.now() < deadline) {
-      const confirmed = CONFIRMATION_PATTERN.test(after.text);
-      const movedOn = /confirmation|thank[-_]?you|applied/i.test(page.url());
-      if (confirmed || movedOn) {
-        after = { ...after, confirmed: true };
-        break;
-      }
+    const isConfirmed = (state: { text: string }): boolean =>
+      CONFIRMATION_PATTERN.test(state.text) ||
+      /confirmation|thank[-_]?you|applied/i.test(page.url());
+
+    let after = await inspectForm(page);
+    let confirmed = isConfirmed(after);
+    while (!confirmed && Date.now() < deadline) {
       await page.waitForTimeout(500);
-      after = await probe(page);
+      after = await inspectForm(page);
+      confirmed = isConfirmed(after);
     }
 
-    if (after.confirmed) {
+    if (confirmed) {
       if (options.confirmationScreenshotPath) {
         await page.screenshot({ path: options.confirmationScreenshotPath, fullPage: true });
       }

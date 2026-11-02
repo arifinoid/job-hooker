@@ -258,19 +258,22 @@ export async function submitApplication(
 
   if (input.dryRun) {
     try {
+      // A dry run means "do not send", not "do not fill": the fill is the part
+      // that proves the page still matches our field mapping, and it writes
+      // nothing on the employer's side.
       const report = await (input.deps?.dryRunFiller ?? fillApplicationForm)({
         url: target.url,
         values: target.values,
         resumePath,
         screenshotPath,
-        dryRun: true,
       });
       return finish({
         ...base,
         status: "dry-run",
         filled: report.filled,
         uploaded: report.uploaded,
-        requiredMissing: [],
+        requiredMissing: report.requiredMissing,
+        blockers: report.blockers,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
