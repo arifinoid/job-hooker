@@ -68,6 +68,7 @@ Tiga kartu ini yang paling cepat mengubah "MVP teknis" menjadi "MVP produk yang 
 | JH-082 | `bun run coverage` tanpa skip: `scripts/coverage.ts` bikin database sekali pakai, migrate, jalan seluruh suite, lalu drop; dipakai juga oleh job CI `integration` | P2 | `DONE` | — | JH-081 (144 test DB di-skip di lokal) |
 | JH-083 | `bun run test:browser`: jalanin paket browser (`packages/autofill`, `packages/apply`) dengan Chromium lokal kalau bisa launch, kalau tidak lewat image compose `api` (base Playwright) dengan working tree di-mount; suite-nya (`scripts/browser-suite.ts`) membuka gate DB juga, jadi `applyMany` tidak lagi skip; dipakai job CI `browser-smoke` | P2 | `DONE` | — | JH-082 (7 skip sisa) |
 | JH-084 | `bun run test` menjalankan seluruh suite di database sekali pakai (`scripts/test.ts` + `scripts/scratch-db.ts`), `bun run test:unit` untuk loop tanpa DB; path eksplisit supaya spec Playwright tidak terpanggil | P3 | `DONE` | — | audit 2026-10-29 (144 test DB selalu skip) |
+| JH-085 | Halaman `/apply-run`: antrean top-N per lokasi + isi form + submit manual berkunci keyboard | P2 | `DONE` | JH-052, JH-057, JH-059 | `04-roadmap.md` (changelog 2026-11-02) |
 
 ---
 

@@ -241,6 +241,7 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 - [ ] **Uji negatif fabrikasi tetap lulus** (fixture tanpa "Kubernetes" + JD yang minta Kubernetes → output tidak boleh memuat "Kubernetes")
 - [x] **Ada bulk tailor** (N lowongan → N variant dalam satu perintah/API) — ✅ JH-050 (2026-10-22)
 - [x] **Ada bulk apply runner** dengan batas + review gate, tidak auto-submit — ✅ JH-052 (2026-10-22, `packages/apply`)
+- [x] Satu layar **apply run**: pilih lokasi → antrean top-N urut match → isi form → submit manual dengan keyboard — ✅ JH-085 (2026-11-02, `apps/web/src/pages/apply-run.tsx`)
 - [x] Autofill jalan dari UI **dan** API, berhenti di halaman review, `stoppedAtReview: true` — ✅ JH-052 (2026-10-22, `POST /api/apply/prepare` + `/apply/review/:id`)
 - [ ] Host autofill allowlist ≥ yang dipakai user (tambah Workday/Indeed/LinkedIn bila perlu)
 - [x] Form answer bisa per-lowongan (per-JD), bukan cuma global — ✅ JH-059 (2026-10-30, `application.answers` + editor di halaman review)

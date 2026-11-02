@@ -4,6 +4,7 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { Dashboard } from '@/pages/dashboard'
 import { Jobs } from '@/pages/jobs'
 import { Shortlist } from '@/pages/shortlist'
+import { ApplyRun } from '@/pages/apply-run'
 import { Applications } from '@/pages/applications'
 import { Cv } from '@/pages/cv'
 import { Settings } from '@/pages/settings'
@@ -21,6 +22,7 @@ export function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="jobs" element={<Jobs />} />
           <Route path="shortlist" element={<Shortlist />} />
+          <Route path="apply-run" element={<ApplyRun />} />
           <Route path="applications" element={<Applications />} />
           <Route path="insights" element={<Insights />} />
           <Route path="variants/:variantId" element={<Variant />} />
