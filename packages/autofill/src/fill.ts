@@ -5,7 +5,7 @@
  * screenshot, and stop. The submit button is never clicked — the user reviews
  * the form and presses submit themselves.
  */
-import { launchChromium, type Page } from "@jh/browser";
+import { launchChromium, type Browser, type Page } from "@jh/browser";
 import { planFill, summarizePlan, type FillPlan, type FormField } from "./plan.ts";
 import { assertAllowedUrl } from "./safety.ts";
 import type { FieldValues } from "./values.ts";
@@ -19,6 +19,8 @@ export interface FillOptions {
   screenshotPath: string;
   /** Hosts that may be opened. */
   allowedHosts?: readonly string[];
+  /** The CV file to attach to the resume input. */
+  resumePath?: string;
   /** Do not write anything, only report what would happen. */
   dryRun?: boolean;
   /** Extra Chromium flags. */
@@ -32,6 +34,8 @@ export interface FillReport {
   screenshotPath?: string;
   /** Texts of the fields that were written. */
   filled: string[];
+  /** Texts of the file inputs that received the CV. */
+  uploaded: string[];
   /** Texts of the fields that were left empty. */
   skipped: string[];
   /** Field texts that could not be mapped to anything. */
@@ -67,8 +71,12 @@ async function describeElement(page: Page, element: ElementHandleLike): Promise<
   const info = (await element.evaluate((el) => {
     const node = el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement;
     const labels = node.labels ? Array.from(node.labels).map((l) => l.textContent ?? "") : [];
+    // An <input> without a type attribute is a text input, and a <textarea>
+    // is a text input too. Reporting the tag name made both unfillable.
+    const tag = node.tagName.toLowerCase();
+    const declared = node.getAttribute("type")?.toLowerCase();
     return {
-      type: (node.getAttribute("type") ?? node.tagName).toLowerCase(),
+      type: declared ?? (tag === "input" ? "text" : tag),
       name: node.getAttribute("name") ?? "",
       id: node.getAttribute("id") ?? "",
       placeholder: node.getAttribute("placeholder") ?? "",
@@ -100,6 +108,7 @@ type ElementHandleLike = {
   evaluate: (fn: (el: Element) => unknown) => Promise<unknown>;
   fill: (value: string) => Promise<void>;
   selectOption: (value: string) => Promise<void>;
+  setInputFiles: (path: string) => Promise<void>;
 };
 
 /** Collects the fillable fields and the submit controls of the current page. */
@@ -131,8 +140,22 @@ export async function collectFields(page: Page): Promise<FormField[]> {
   return fields;
 }
 
-/** Fills an application form and stops at the review page. */
-export async function fillApplicationForm(options: FillOptions): Promise<FillReport> {
+/** A filled form whose browser is still open. */
+export interface OpenedForm {
+  browser: Browser;
+  page: Page;
+  report: FillReport;
+}
+
+/**
+ * Opens the form, writes what it knows and takes the review screenshot, but
+ * leaves the browser open.
+ *
+ * Callers that only want a filled form close it right away
+ * (`fillApplicationForm`). The submit runner keeps it open because pressing the
+ * button is its job — and that runner is the only place allowed to click.
+ */
+export async function openFilledForm(options: FillOptions): Promise<OpenedForm> {
   assertAllowedUrl(options.url, options.allowedHosts);
 
   const { browser } = await launchChromium({ args: options.args });
@@ -146,18 +169,23 @@ export async function fillApplicationForm(options: FillOptions): Promise<FillRep
     assertAllowedUrl(currentUrl, options.allowedHosts);
 
     const fields = await collectFields(page);
-    const plan = planFill(fields, { values: options.values });
+    const plan = planFill(fields, {
+      values: options.values,
+      resumePath: options.resumePath,
+    });
 
     const filled: string[] = [];
+    const uploaded: string[] = [];
     if (!options.dryRun) {
       const handles = await page.$$("input, textarea, select");
       for (const entry of plan.fill) {
         const element = handles[Number(entry.handle)] as never as ElementHandleLike | undefined;
         if (!element) continue;
 
-        const type = (await element.evaluate((el) =>
-          ((el as HTMLInputElement).getAttribute("type") ?? el.tagName).toLowerCase(),
-        )) as string;
+        const type = (await element.evaluate((el) => {
+          const tag = el.tagName.toLowerCase();
+          return (el as HTMLInputElement).getAttribute("type")?.toLowerCase() ?? (tag === "input" ? "text" : tag);
+        })) as string;
 
         if (type === "select") {
           const options_ = (await element.evaluate((el) =>
@@ -170,16 +198,23 @@ export async function fillApplicationForm(options: FillOptions): Promise<FillRep
             options_.find((option) => wanted.includes(option.toLowerCase()));
           if (!match) continue;
           await element.selectOption(match);
-        } else if (TEXT_INPUT_TYPES.has(type)) {
+        } else if (TEXT_INPUT_TYPES.has(type) || type === "textarea") {
           await element.fill(entry.value ?? "");
         } else {
           continue;
         }
         filled.push(entry.text);
       }
+
+      for (const entry of plan.uploads) {
+        const element = handles[Number(entry.handle)] as never as ElementHandleLike | undefined;
+        if (!element || !entry.value) continue;
+        await element.setInputFiles(entry.value);
+        uploaded.push(entry.text);
+      }
     }
 
-    // Safety net: the autofill never clicks, so a submit marker must stay unset.
+    // Safety net: filling must never submit, so the marker must stay unset.
     const submitted = await page.evaluate(() => {
       const marker = (window as unknown as Record<string, unknown>).__jh_autofill_submitted;
       return marker === true;
@@ -193,19 +228,32 @@ export async function fillApplicationForm(options: FillOptions): Promise<FillRep
     }
 
     return {
-      url: currentUrl,
-      plan,
-      summary: summarizePlan(plan),
-      screenshotPath: options.screenshotPath,
-      filled,
-      skipped: plan.skipped.map((entry) => entry.text),
-      unknown: plan.unknown,
-      submitControls: plan.skipped
-        .filter((entry) => entry.action === "skip-submit")
-        .map((entry) => entry.text),
-      stoppedAtReview: true,
+      browser,
+      page,
+      report: {
+        url: currentUrl,
+        plan,
+        summary: summarizePlan(plan),
+        screenshotPath: options.screenshotPath,
+        filled,
+        uploaded,
+        skipped: plan.skipped.map((entry) => entry.text),
+        unknown: plan.unknown,
+        submitControls: plan.skipped
+          .filter((entry) => entry.action === "skip-submit")
+          .map((entry) => entry.text),
+        stoppedAtReview: true,
+      },
     };
-  } finally {
+  } catch (err) {
     await browser.close();
+    throw err;
   }
+}
+
+/** Fills an application form and stops at the review page. */
+export async function fillApplicationForm(options: FillOptions): Promise<FillReport> {
+  const opened = await openFilledForm(options);
+  await opened.browser.close();
+  return opened.report;
 }

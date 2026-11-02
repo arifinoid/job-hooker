@@ -58,6 +58,9 @@ export const FIELD_PATTERNS: FieldPattern[] = [
   { key: "degree", patterns: [/degree/i, /education[\s_-]*level/i] },
   { key: "fieldOfStudy", patterns: [/field[\s_-]*of[\s_-]*study/i, /major/i, /course/i] },
   { key: "skills", patterns: [/skill/i, /technolog/i] },
+  // The file input that takes the CV. It is matched like any other field; the
+  // runner only uploads when the caller handed it a file (see plan.ts).
+  { key: "resumeFile", patterns: [/resume/i, /curriculum[\s_-]*vitae/i, /\bcv\b/i] },
   { key: "workAuthorization", patterns: [/authorized to work/i, /work[\s_-]*authorization/i, /legally[\s_-]*(authorised|authorized)/i, /right to work/i] },
   { key: "sponsorship", patterns: [/sponsor/i, /visa/i] },
   { key: "noticePeriod", patterns: [/notice[\s_-]*period/i] },

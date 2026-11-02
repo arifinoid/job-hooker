@@ -206,6 +206,12 @@ const USAGE = `Job Hooker CLI
         --allow-host=<host>     Extra host to allow (comma separated), for local test forms
   autofill --job=<uuid>      Fill the form of an application and stop at the review
         --output-dir=<dir>      Where the review screenshot is written (default: ./var/artifacts)
+  submit --job=<uuid>        Send one application automatically (greenhouse only)
+        --job-ids=a,b           Send several (max 10 per run)
+        --yes                   Confirm the send (required)
+        --dry-run               Report what would be sent, click nothing
+        --timeout=<ms>          How long to wait for the confirmation page
+        --output-dir=<dir>      Where the CV and the confirmation screenshot go
   data policy                Show the data retention policy (table, purpose, TTL)
   data export                Export all your data as JSON
         --output=<file>         Write the export to a file (default: stdout)
@@ -1584,6 +1590,107 @@ async function cmdAutofillJob(
   });
 }
 
+/**
+ * Sends applications (JH-086).
+ *
+ * The command refuses to run without `--yes`: a typo in a batch must not cost
+ * ten applications. `--dry-run` is how you look first.
+ */
+async function cmdSubmit(flags: Flags, positional: string[]): Promise<void> {
+  const dryRun = flags["dry-run"] === true;
+  const yes = flags.yes === true || flags.y === true;
+
+  if (!yes && !dryRun) {
+    console.error("Refusing to submit without --yes.");
+    console.error("Look first with: bun run cli submit --job=<uuid> --dry-run");
+    process.exitCode = 1;
+    return;
+  }
+
+  const refs = [
+    ...(typeof flags.job === "string" ? [flags.job] : []),
+    ...(typeof flags["job-ids"] === "string" ? flags["job-ids"].split(",") : []),
+    ...positional,
+  ]
+    .map((ref) => ref.trim())
+    .filter(Boolean);
+
+  if (refs.length === 0) {
+    console.error("Specify what to send: bun run cli submit --job=<uuid> --yes");
+    console.error("Or several at once: bun run cli submit --job-ids=<a>,<b> --yes");
+    process.exitCode = 1;
+    return;
+  }
+
+  const timeoutFlag = flagString(flags, "timeout");
+  const confirmationTimeoutMs = timeoutFlag ? Number(timeoutFlag) : undefined;
+  const outputDir = flagString(flags, "output-dir");
+
+  await withDb(async (sql) => {
+    const { ensureDefaultUser, findJobForTailoring } = await import("@jh/db");
+    const { getApplication } = await import("@jh/tracking");
+    const { submitApplication, MAX_SUBMITS_PER_RUN } = await import("@jh/apply");
+    const userId = await ensureDefaultUser(sql);
+
+    if (refs.length > MAX_SUBMITS_PER_RUN) {
+      console.error(
+        `Too many at once: ${refs.length}. One run sends at most ${MAX_SUBMITS_PER_RUN}.`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    let failed = 0;
+    for (const ref of refs) {
+      // The reference may be an application id or a posting id.
+      const application = await getApplication(sql, ref).catch(() => null);
+      const job = application ? null : await findJobForTailoring(sql, ref);
+      if (!application && !job) {
+        console.error(`✘ Posting or application not found: ${ref}`);
+        failed += 1;
+        continue;
+      }
+
+      const result = await submitApplication(sql, {
+        userId,
+        applicationId: application?.applicationId,
+        jobId: job?.id,
+        confirm: yes,
+        dryRun,
+        confirmationTimeoutMs,
+        outputDir,
+      });
+
+      const label = result.title ?? job?.title ?? ref;
+      const company = result.company ? ` at ${result.company}` : "";
+      if (result.submitted) {
+        console.log(`✔ Sent: ${label}${company}`);
+        if (result.confirmationText) {
+          console.log(`  Confirmation: "${result.confirmationText.slice(0, 160)}"`);
+        }
+        if (result.confirmationPath) console.log(`  Screenshot  : ${result.confirmationPath}`);
+        continue;
+      }
+      if (result.status === "dry-run") {
+        console.log(
+          `• Would send: ${label}${company} (${result.filled.length} fields, ${result.uploaded.length} file)`,
+        );
+        continue;
+      }
+      failed += 1;
+      console.error(`✘ Not sent (${result.status}): ${result.reason ?? "no reason given"}`);
+      if (result.requiredMissing.length > 0) {
+        console.error(`  Missing     : ${result.requiredMissing.join(", ")}`);
+      }
+      if (result.blockers.length > 0) {
+        console.error(`  Blocked by  : ${result.blockers.join(", ")}`);
+      }
+    }
+
+    if (failed > 0) process.exitCode = 1;
+  });
+}
+
 async function cmdAnswers(flags: Flags): Promise<void> {
   const jsonPath = flagString(flags, "json");
   await withDb(async (sql) => {
@@ -1811,6 +1918,7 @@ try {
     case "mvp": await cmdMvp(flags); break;
     case "answers": await cmdAnswers(flags); break;
     case "autofill": await cmdAutofill(flags, positional); break;
+    case "submit": await cmdSubmit(flags, positional); break;
     case "llm": await cmdLlm(flags); break;
     case "pii": await cmdPii(flags); break;
     case "data": await cmdData(positional[0] ?? "", flags); break;

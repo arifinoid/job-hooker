@@ -21,6 +21,8 @@ import {
   createApplicationUseCase,
   bulkApplyUseCase,
   prepareApplicationUseCase,
+  submitApplicationUseCase,
+  getApplySubmissionUseCase,
   getApplyReviewUseCase,
   getApplicationAnswersUseCase,
   saveApplicationAnswersUseCase,
@@ -105,6 +107,16 @@ const tailorSchema = z.object({
   jobId: z.string().uuid(),
   deterministicOnly: z.coerce.boolean().optional(),
   maxBulletsPerRole: z.coerce.number().int().positive().optional(),
+});
+
+/** Auto-submit (JH-086). Consent is a field, never a default. */
+const submitSchema = z.object({
+  applicationId: z.string().uuid().optional(),
+  jobId: z.string().uuid().optional(),
+  confirm: z.boolean(),
+  /** Fill and report only. Allowed without consent, because nothing is sent. */
+  dryRun: z.boolean().optional(),
+  confirmationTimeoutMs: z.coerce.number().int().positive().max(60_000).optional(),
 });
 
 /** Bulk tailoring: an explicit list of postings, or the top of the shortlist. */
@@ -782,6 +794,57 @@ app.post("/api/apply/prepare", async (c) => {
     }
     throw err;
   }
+});
+
+// Send one application (JH-086). The only route that ends with a real send.
+// Without `confirm` it refuses; `dryRun` reports what would happen.
+app.post("/api/apply/submit", async (c) => {
+  const json = await c.req.json().catch(() => null);
+  if (json === null) return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  const body = submitSchema.parse(json);
+  if (!body.applicationId && !body.jobId) {
+    return c.json(
+      apiErrorBody(
+        "JOB_ID_OR_APPLICATION_ID_REQUIRED",
+        "Provide jobId or applicationId",
+      ),
+      400,
+    );
+  }
+  if (body.confirm !== true && body.dryRun !== true) {
+    return c.json(
+      apiErrorBody(
+        "SUBMIT_CONSENT_REQUIRED",
+        "Auto-submit needs confirm: true. Use dryRun: true to preview it.",
+      ),
+      400,
+    );
+  }
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    const result = await submitApplicationUseCase(sql, userId, body);
+    return c.json({ data: result });
+  } catch (err) {
+    if (err instanceof Error && err.message === "This posting has no URL to open") {
+      return c.json(apiErrorBody("POSTING_HAS_NO_URL", err.message), 422);
+    }
+    throw err;
+  }
+});
+
+// The receipt of a submit attempt.
+app.get("/api/apply/submission/:applicationId", async (c) => {
+  const applicationId = z.string().uuid().parse(c.req.param("applicationId"));
+  const sql = getSql();
+  const record = await getApplySubmissionUseCase(sql, applicationId);
+  if (!record) {
+    return c.json(
+      apiErrorBody("APPLY_SUBMISSION_NOT_FOUND", "No submission recorded for this application"),
+      404,
+    );
+  }
+  return c.json({ data: record });
 });
 
 // The stored preparation of an application, for the review page.

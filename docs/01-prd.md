@@ -148,6 +148,7 @@ Ditegaskan supaya tidak bocor scope:
 - **AC1:** Given lowongan Greenhouse/Lever/Ashby, when user klik "open & fill", then form terisi dengan data dari master CV + `answers.json`.
 - **AC2:** Given proses selesai, then sistem **berhenti di halaman review** dan TIDAK klik submit.
 - **AC3:** Given field yang tidak dikenal, then dibiarkan kosong dan dilaporkan ke user — tidak dikira-kira.
+- **AC4 (JH-086):** Given user menekan "submit otomatis" dan menyetujuinya, when form ada di host `greenhouse.io` dan tidak ada field wajib yang kosong, then sistem mengirim **sekali** lalu menyimpan bukti konfirmasi; captcha/OTP dan host lain tetap berhenti di review.
 
 ### FR-TRACK — Tracking CRM
 - **AC1:** Given lamaran, then status mengikuti: `found → shortlisted → tailored → applied → replied → interview → offer → rejected|ghosted`.
@@ -166,7 +167,7 @@ Ditegaskan supaya tidak bocor scope:
 | NFR-5 | Privasi | CV = PII. Enkripsi at-rest, tidak dikirim ke LLM pihak ketiga tanpa opt-in eksplisit · **Status (2026-10-22):** enkripsi + opt-in selesai (JH-043), kebijakan retensi + hak pengguna (ekspor/hapus) + DPA selesai (JH-048, `docs/06-privacy.md`) |
 | NFR-6 | Idempotensi | Ingest berulang tidak menghasilkan duplikat |
 | NFR-7 | Portabilitas | Berjalan penuh via `docker-compose up` tanpa dependensi cloud proprietary |
-| NFR-8 | Etika | Tidak ada auto-submit di v1; tidak ada fabrikasi konten CV |
+| NFR-8 | Etika | Auto-submit hanya lewat gerbang eksplisit (consent per run, allowlist `greenhouse.io`, tolak captcha/OTP, cap 20/hari, tanpa retry otomatis); tidak ada fabrikasi konten CV |
 
 ## 7. Baseline Pengukuran
 

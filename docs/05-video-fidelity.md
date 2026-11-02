@@ -94,7 +94,7 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 | 8 | **Apply ke match tertinggi** | ✅ | **Runner semi-auto** (`packages/apply`, JH-052): `cli apply --top=<n>` / `POST /api/apply/bulk` menulis N baris `application` untuk shortlist teratas (status `found`, tanpa membuka browser); `cli autofill --job=<id>` / `POST /api/apply/prepare` mengisi form ATS dari baris application + `answers` lalu **berhenti di review** (`stoppedAtReview: true`, marker `window.__jh_autofill_submitted`, submit control tidak pernah diklik — dibuktikan test statis `packages/apply/src/safety.test.ts`). Web: tombol "Apply" membuka **halaman review** `/apply/review/:id` (filled / left empty / unknown / submit controls + screenshot), bukan link mentah. Allowlist host masih `greenhouse.io`, `lever.co`, `ashbyhq.com` (`packages/autofill/src/safety.ts`) — host lain diblokir (`blocked`). |
 | 8b | Sesuaikan tiap aplikasi ke JD | ✅ | CV: ✅ satu `cv_variant` per lowongan. **Jawaban form: ✅ per-lowongan** — `application.answers` jsonb menyimpan override per lamaran di atas `user_settings.answers` global, lewat `GET/PUT /api/applications/:id/answers`; halaman review punya editor "Answers for this posting" + "Save and re-fill the form" |
 | 9 | Tracking | ✅ | `application` + `outcome_event` (`0001_core.sql:134,150`); status `found→shortlisted→tailored→applied→replied→interview→offer→rejected\|ghosted`; follow-up H+7 (`getStaleApplications(days=7)`); UI `apps/web/src/pages/applications.tsx` |
-| 10 | Skala 100 sekaligus | ⚠️ | Bulk ingest ✅ (`cli ingest --limit=200 --concurrency=5`), bulk enrich ✅ (`cli enrich`), bulk tailor ✅ (`cli tailor --top=20` / `--job-ids=...`, `POST /api/tailor/bulk` — JH-050), bulk apply ✅ (`cli apply --top=20` / `--job-ids=...`, `POST /api/apply/bulk` — JH-052, catat lamaran tanpa submit), queue ✅ (`QUEUE_NAMES = ["ingest","enrich","tailor","healthcheck"]`, `packages/queue/src/index.ts:10`). **Belum ada pipeline 100 end-to-end**: auto-submit memang tidak akan pernah ada (semi-auto by design), jadi 100 lamaran = 100 baris + 100 form yang perlu dikirim manual |
+| 10 | Skala 100 sekaligus | ⚠️ | Bulk ingest ✅ (`cli ingest --limit=200 --concurrency=5`), bulk enrich ✅ (`cli enrich`), bulk tailor ✅ (`cli tailor --top=20` / `--job-ids=...`, `POST /api/tailor/bulk` — JH-050), bulk apply ✅ (`cli apply --top=20` / `--job-ids=...`, `POST /api/apply/bulk` — JH-052, catat lamaran tanpa submit), queue ✅ (`QUEUE_NAMES = ["ingest","enrich","tailor","healthcheck"]`, `packages/queue/src/index.ts:10`). **Belum ada pipeline 100 end-to-end**: auto-submit hanya untuk `greenhouse.io` dan bergerbang (JH-086, cap 20/hari), jadi 100 lamaran = 100 baris + form yang sebagian dikirim otomatis, sisanya manual |
 
 > **Perkembangan 2026-10-22 (JH-049 `DONE`):** shortlist sekarang **diurutkan by
 > match score**, bukan by search rank — "top matches" akhirnya ada. Kandidat
@@ -143,6 +143,12 @@ Status: ✅ **terpasang** · ⚠️ **parsial / berbeda desain** · ❌ **belum 
 > status `application` tidak pernah dirophekan jadi `applied` hanya karena
 > formnya sudah terisi.
 
+> **Perkembangan 2026-11-02 (JH-086 `DONE`):** aturan di atas berubah satu
+> tingkat, bukan hilang. `submit-form.ts` boleh mengklik, tapi hanya setelah
+> `confirm: true`, hanya di `greenhouse.io`, hanya kalau tidak ada field wajib
+> kosong dan tidak ada captcha/OTP. Setiap percobaan (berhasil atau tidak)
+> disimpan sebagai receipt di `apply_preparation.submission`.
+
 > **Perkembangan 2026-10-22 (JH-053 `DONE`):** feedback loop-nya ada —
 > `outcome_event` dibaca jadi **callback rate** + bucket (skill, seniority,
 > location, score band, channel). Lamaran yang masih `pending` tidak masuk
@@ -178,7 +184,7 @@ Feature ini **tidak ada** di video, dan justru inti nilai diferensiasi project:
 
 | Deviasi | Alasan | Sumber |
 |---|---|---|
-| Tidak ada auto-submit | Auto-submit massal = ban akun + pelanggaran ToS board/ATS; Workday/Taleo/iCIMS butuh akun per tenant + MFA | `00-brainstorm.md` §7, `01-prd.md` §3, NFR-8 |
+| ~~Tidak ada auto-submit~~ → **auto-submit bergerbang** (JH-086) | Auto-submit massal = ban akun + pelanggaran ToS board/ATS; Workday/Taleo/iCIMS butuh akun per tenant + MFA. Karena itu yang diizinkan hanya `greenhouse.io`, dengan consent per run, tolak captcha/OTP, cap harian, dan tanpa retry | `00-brainstorm.md` §7, `01-prd.md` FR-APPLY AC4, NFR-8 |
 | Tidak ada "agent mode" | Agent/LLM di jalur scrape = nondeterminisme, biaya, dan tidak reproducible. Pipeline deterministik + queue lebih bisa dites | `01-prd.md` FR-JOB-1, `02-tech-spec.md` A7 |
 | Tidak ada pengцемaran CV | Skill/angka baru = misrepresentasi hukum | `00-brainstorm.md` §8, `01-prd.md` FR-TAILOR |
 | Auth & multi-tenant bukan v1 | "Personal tool dulu, arsitektur siap SaaS" — tapi `user_id` wajib ada di schema sejak awal | `00-brainstorm.md` §12 keputusan #1 |
@@ -253,7 +259,7 @@ Setiap item harus dicek ulang di kode, bukan diasumsikan.
 
 - [x] PII terenkripsi at-rest, key dari file (0600, gitignored), bukan env — ✅ JH-043 (2026-10-21, `@jh/pii` + `var/pii-key`)
 - [x] LLM butuh opt-in eksplisit per pengguna — ✅ JH-043 (2026-10-21, `user_settings.llm_enabled` default false)
-- [x] Tidak ada auto-submit di mana pun — ✅ JH-052: test statis `packages/apply/src/safety.test.ts` memindai `packages/autofill/src` + `packages/apply/src` untuk `.click(`/`.submit(`/`requestSubmit(`/`.press(`
+- [x] Auto-submit hanya di satu modul bergerbang — ✅ JH-086: `packages/autofill/src/submit-form.ts` satu-satunya file yang boleh `.click(`; `packages/apply/src/safety.test.ts` memastikan file lain bersih, dua gerbangnya utuh (consent + `SUBMIT_HOSTS`), dan hanya `packages/apply/src/submit.ts` yang mengimpornya
 - [x] Retention policy + DPA ada dan selaras dengan data yang ada — ✅ JH-048 (2026-10-22, `docs/06-privacy.md` + `packages/db/src/retention.ts`) · **sisa**: skema multi-user yang benar belum ada (`application` belum punya `user_id`), lihat §5
 
 **Dokumen**

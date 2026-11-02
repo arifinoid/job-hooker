@@ -6,7 +6,7 @@ import { mergeAnswers, prepareApplication, type PrepareTarget } from "./prepare.
 /** The runner never touches the database in these tests. */
 const noDb = undefined as unknown as Sql;
 
-const emptyPlan: FillPlan = { entries: [], fill: [], skipped: [], unknown: [] };
+const emptyPlan: FillPlan = { entries: [], fill: [], uploads: [], skipped: [], unknown: [] };
 
 function fakeReport(overrides: Partial<FillReport> = {}): FillReport {
   return {
@@ -15,6 +15,7 @@ function fakeReport(overrides: Partial<FillReport> = {}): FillReport {
     summary: "2 filled, 1 without an answer",
     screenshotPath: "/tmp/autofill/app.png",
     filled: ["First name", "Email"],
+    uploaded: [],
     skipped: ["Salary expectation"],
     unknown: ["How did you hear about us?"],
     submitControls: ["Submit application"],
