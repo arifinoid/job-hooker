@@ -190,6 +190,12 @@ export interface UserSettings {
   llmEnabled: boolean;
   /** Application answers (the "answers.json"), validated by @jh/tracking. */
   answers: Record<string, unknown>;
+  /**
+   * Hosts whose postings are hidden: paid or gated portals the user never
+   * wants to see again. A posting is hidden when any of its links points at
+   * one of these hosts (or a subdomain of one).
+   */
+  blockedDomains: string[];
   hasAlertWebhook: boolean;
   updatedAt: string | null;
 }

@@ -133,6 +133,7 @@ export async function shortlistJobsUseCase(
     seniority: input.seniority,
     remote: input.remote,
     location: input.location,
+    blockedDomains: input.blockedDomains,
     candidateLimit: input.candidateLimit,
     cursor: input.cursor,
   });

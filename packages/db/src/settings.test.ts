@@ -83,6 +83,33 @@ dbDescribe("user settings", () => {
     }
   });
 
+  it("blocks the portals that ask for an account, and lets the user clear them", async () => {
+    const fresh = await ensureDefaultUser(sql, `blocked-${crypto.randomUUID()}@local`);
+    try {
+      const before = await getUserSettings(sql, fresh);
+      expect(before.blockedDomains).toEqual(["lemon.io", "remotive.com", "weworkremotely.com"]);
+
+      // A pasted URL and a duplicate are stored as one bare host.
+      const saved = await saveUserSettings(sql, fresh, {
+        blockedDomains: ["https://www.lemon.io/jobs", "Lemon.io", "toptal.com"],
+      });
+      expect(saved.blockedDomains).toEqual(["lemon.io", "toptal.com"]);
+      expect((await getUserSettings(sql, fresh)).blockedDomains).toEqual(["lemon.io", "toptal.com"]);
+
+      // An empty list is a real answer: nothing is blocked any more.
+      await saveUserSettings(sql, fresh, { blockedDomains: [] });
+      expect((await getUserSettings(sql, fresh)).blockedDomains).toEqual([]);
+    } finally {
+      await sql`DELETE FROM app_user WHERE id = ${fresh}`;
+    }
+  });
+
+  it("keeps the blocklist when another setting is saved", async () => {
+    await saveUserSettings(sql, userId, { blockedDomains: ["toptal.com"] });
+    await saveUserSettings(sql, userId, { llm: { model: "other-model" } });
+    expect((await getUserSettings(sql, userId)).blockedDomains).toEqual(["toptal.com"]);
+  });
+
   it("merges a partial update without dropping other fields", async () => {
     await saveUserSettings(sql, userId, {
       searchDefaults: { keywords: ["frontend"], location: "Dubai", remote: false },

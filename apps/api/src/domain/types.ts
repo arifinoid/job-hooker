@@ -25,6 +25,8 @@ export interface SearchJobsInput {
   seniority?: string[];
   remote?: boolean;
   location?: string;
+  /** Hosts whose postings are hidden (portals that ask for an account). */
+  blockedDomains?: string[];
   /** Opaque position returned as nextCursor by the previous page. */
   cursor?: JobSearchCursor;
 }

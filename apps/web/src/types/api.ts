@@ -301,6 +301,8 @@ export interface UserSettings {
   llm: LlmSettings
   /** True when the user allows CV content to be sent to the LLM provider. */
   llmEnabled: boolean
+  /** Hosts whose postings are hidden (portals that ask for an account). */
+  blockedDomains: string[]
   /** True when an alert webhook is stored. The URL itself is never returned. */
   hasAlertWebhook: boolean
   updatedAt: string | null
@@ -310,6 +312,8 @@ export interface UserSettingsPatch {
   searchDefaults?: Partial<SearchDefaults>
   llm?: Partial<LlmSettings>
   llmEnabled?: boolean
+  /** Hosts whose postings are hidden. An empty list unblocks everything. */
+  blockedDomains?: string[]
   /** A new webhook URL. The stored one is replaced. */
   alertWebhook?: string
   /** Removes the stored webhook. */
