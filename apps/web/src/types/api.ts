@@ -308,6 +308,21 @@ export interface UserSettings {
   updatedAt: string | null
 }
 
+export type AnswerBankScope = 'generic' | 'company'
+
+/** One stored answer to a question an ATS form asks (JH-089). */
+export interface AnswerBankEntry {
+  id: string
+  question: string
+  answer: string
+  scope: AnswerBankScope
+  /** Company the answer was written for; "" for a generic answer. */
+  company: string
+  useCount: number
+  lastUsedAt: string | null
+  updatedAt: string
+}
+
 export interface UserSettingsPatch {
   searchDefaults?: Partial<SearchDefaults>
   llm?: Partial<LlmSettings>

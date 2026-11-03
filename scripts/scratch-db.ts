@@ -55,6 +55,10 @@ export function testEnv(base: NodeJS.ProcessEnv, scratchUrl: string): NodeJS.Pro
     RUN_DB_TESTS: "1",
     API_TOKEN: base.API_TOKEN ?? "test-token",
     CORS_ORIGINS: base.CORS_ORIGINS ?? "https://allowed.example",
+    // The whole suite is one client from one IP. The production limit (120
+    // requests per minute) turned ordinary test traffic into 429s, which hid
+    // the response a test was actually checking.
+    RATE_LIMIT_MAX: base.RATE_LIMIT_MAX ?? "100000",
   };
 }
 

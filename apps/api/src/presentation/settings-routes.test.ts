@@ -6,29 +6,22 @@ import { SESSION_COOKIE_NAME } from "./session.ts";
 
 const dbDescribe = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
 
-const TOKEN = "settings-test-token";
+// The token the suite runs with (scripts/scratch-db.ts sets one). Overriding
+// process.env here would race with the tests that prove the auth failures: the
+// files run in parallel and share the environment.
+const TOKEN = process.env.API_TOKEN ?? "test-token";
 const auth = { Authorization: `Bearer ${TOKEN}` };
 
 dbDescribe("settings API", () => {
   let sql: Sql;
   let userId: string;
-  let previousToken: string | undefined;
-  let previousDisabled: string | undefined;
 
   beforeAll(async () => {
     sql = await connectDb();
     userId = await ensureDefaultUser(sql, `settings-api-${crypto.randomUUID()}@local`);
-    previousToken = process.env.API_TOKEN;
-    previousDisabled = process.env.AUTH_DISABLED;
-    process.env.API_TOKEN = TOKEN;
-    process.env.AUTH_DISABLED = "0";
   });
 
   afterAll(async () => {
-    if (previousToken === undefined) delete process.env.API_TOKEN;
-    else process.env.API_TOKEN = previousToken;
-    if (previousDisabled === undefined) delete process.env.AUTH_DISABLED;
-    else process.env.AUTH_DISABLED = previousDisabled;
     if (userId) await sql`DELETE FROM app_user WHERE id = ${userId}`;
     await sql.end({ timeout: 5 });
   });
@@ -101,11 +94,24 @@ dbDescribe("settings API", () => {
   });
 
   it("rejects a settings write without a token", async () => {
-    const res = await app.request("/api/settings", {
-      method: "PUT",
-      body: JSON.stringify({ llm: { provider: "openai" } }),
-    });
-    expect(res.status).toBe(401);
+    // Auth has to be on for this one case. The switch is scoped to the request
+    // and restored right after: the test files share the environment.
+    const previousDisabled = process.env.AUTH_DISABLED;
+    const previousToken = process.env.API_TOKEN;
+    process.env.AUTH_DISABLED = "0";
+    process.env.API_TOKEN = "settings-auth-test";
+    try {
+      const res = await app.request("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({ llm: { provider: "openai" } }),
+      });
+      expect(res.status).toBe(401);
+    } finally {
+      if (previousDisabled === undefined) delete process.env.AUTH_DISABLED;
+      else process.env.AUTH_DISABLED = previousDisabled;
+      if (previousToken === undefined) delete process.env.API_TOKEN;
+      else process.env.API_TOKEN = previousToken;
+    }
   });
 
   it("exchanges a token for a session cookie and accepts it on writes", async () => {

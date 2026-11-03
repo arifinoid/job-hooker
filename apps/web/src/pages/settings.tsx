@@ -7,10 +7,10 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { answersApi, healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
+import { answerBankApi, answersApi, healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
 import type { ApplicationAnswers } from '@/types/api'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages, Ban, Plus, X } from 'lucide-react'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages, Ban, Plus, X, BookOpen } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { POPULAR_LOCATIONS, locationOptions } from '@/lib/locations'
 import { LLM_PROVIDERS, isKnownProvider, modelOptions } from '@/lib/llm'
@@ -28,6 +28,10 @@ export function Settings() {
   const [ingestLocation, setIngestLocation] = useState('')
   const [ingestLimit, setIngestLimit] = useState(100)
   const [blockedInput, setBlockedInput] = useState('')
+  const [bankQuestion, setBankQuestion] = useState('')
+  const [bankAnswer, setBankAnswer] = useState('')
+  const [bankScope, setBankScope] = useState<'generic' | 'company'>('generic')
+  const [bankCompany, setBankCompany] = useState('')
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     health: true,
     sources: true,
@@ -35,6 +39,7 @@ export function Settings() {
     preferences: true,
     language: true,
     answers: true,
+    bank: true,
     session: false,
     ingest: true,
     database: true,
@@ -175,6 +180,44 @@ export function Settings() {
   const removeBlockedDomain = (domain: string) => {
     blocklistMutation.mutate(blockedDomains.filter((entry) => entry !== domain))
   }
+
+  const { data: bank, isLoading: bankLoading } = useQuery({
+    queryKey: ['answer-bank'],
+    queryFn: answerBankApi.list,
+  })
+  const bankEntries = bank?.data ?? []
+
+  const saveBankEntry = useMutation({
+    mutationFn: () =>
+      answerBankApi.save({
+        question: bankQuestion,
+        answer: bankAnswer,
+        scope: bankScope,
+        company: bankScope === 'company' ? bankCompany : undefined,
+      }),
+    onSuccess: () => {
+      setBankQuestion('')
+      setBankAnswer('')
+      setBankCompany('')
+      void queryClient.invalidateQueries({ queryKey: ['answer-bank'] })
+      toast({ title: t('settings.bank.saved') })
+    },
+    onError: (err) => {
+      toast({
+        title: t('settings.bank.saveFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const removeBankEntry = useMutation({
+    mutationFn: (id: string) => answerBankApi.remove(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['answer-bank'] })
+      toast({ title: t('settings.bank.removed') })
+    },
+  })
 
   const loginMutation = useMutation({
     mutationFn: (token: string) => sessionApi.login(token),
@@ -715,6 +758,120 @@ export function Settings() {
                   )}
                 </Button>
               </>
+            )}
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Answer Bank Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-violet-100 dark:bg-violet-900/30">
+              <BookOpen className="h-5 w-5 text-violet-600 dark:text-violet-400" />
+            </div>
+            <div>
+              <CardTitle>{t('settings.bank.title')}</CardTitle>
+              <CardDescription>{t('settings.bank.description')}</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('bank')} className="h-8 w-8">
+            {expandedSections.bank ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.bank && (
+          <CardContent className="space-y-4">
+            <p className="text-xs text-muted-foreground">{t('settings.bank.hint')}</p>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <Label htmlFor="bank-question">{t('settings.bank.question')}</Label>
+                <Input
+                  id="bank-question"
+                  placeholder={t('settings.bank.questionPlaceholder')}
+                  value={bankQuestion}
+                  onChange={(e) => setBankQuestion(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="bank-answer">{t('settings.bank.answer')}</Label>
+                <Input
+                  id="bank-answer"
+                  placeholder={t('settings.bank.answerPlaceholder')}
+                  value={bankAnswer}
+                  onChange={(e) => setBankAnswer(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="bank-scope">{t('settings.bank.scope')}</Label>
+                <Select value={bankScope} onValueChange={(value) => setBankScope(value as 'generic' | 'company')}>
+                  <SelectTrigger id="bank-scope">
+                    <SelectValue placeholder={t('settings.bank.scope')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="generic">{t('settings.bank.everywhere')}</SelectItem>
+                    <SelectItem value="company">{t('settings.bank.oneCompany')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {bankScope === 'company' && (
+                <div className="sm:col-span-2">
+                  <Label htmlFor="bank-company">{t('settings.bank.company')}</Label>
+                  <Input
+                    id="bank-company"
+                    placeholder={t('settings.bank.companyPlaceholder')}
+                    value={bankCompany}
+                    onChange={(e) => setBankCompany(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+
+            <Button
+              onClick={() => saveBankEntry.mutate()}
+              disabled={!bankQuestion.trim() || !bankAnswer.trim() || saveBankEntry.isPending}
+            >
+              {saveBankEntry.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="mr-2 h-4 w-4" />
+              )}
+              {t('settings.bank.add')}
+            </Button>
+
+            <Separator />
+
+            {bankLoading ? (
+              <div className="h-16 animate-pulse rounded-lg border" />
+            ) : bankEntries.length === 0 ? (
+              <p className="text-muted-foreground">{t('settings.bank.empty')}</p>
+            ) : (
+              <div className="space-y-2">
+                {bankEntries.map((entry) => (
+                  <div key={entry.id} className="flex items-start justify-between gap-3 rounded-lg border p-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{entry.question}</p>
+                      <p className="text-sm text-muted-foreground">{entry.answer}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <Badge variant="outline">
+                          {entry.scope === 'company' ? entry.company : t('settings.bank.everywhere')}
+                        </Badge>
+                        <span>{t('settings.bank.used', { count: entry.useCount })}</span>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t('settings.bank.remove', { question: entry.question })}
+                      title={t('settings.bank.remove', { question: entry.question })}
+                      onClick={() => removeBankEntry.mutate(entry.id)}
+                      disabled={removeBankEntry.isPending}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
             )}
           </CardContent>
         )}

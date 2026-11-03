@@ -45,7 +45,15 @@ import {
   activateMasterCvUseCase,
   parseCvUploadUseCase,
 } from "../application/use-cases";
-import { ensureDefaultUser, getUserSettings, saveUserSettings, sourceHealth } from "@jh/db";
+import {
+  deleteAnswerBankEntry,
+  ensureDefaultUser,
+  getUserSettings,
+  listAnswerBank,
+  saveAnswerBankEntry,
+  saveUserSettings,
+  sourceHealth,
+} from "@jh/db";
 import {
   applyAnswersPatch,
   parseAnswers,
@@ -1086,6 +1094,52 @@ app.put("/api/answers", async (c) => {
   const answers = applyAnswersPatch(current, patch);
   const settings = await saveUserSettings(sql, userId, { answers });
   return c.json({ data: parseAnswers(settings.answers) });
+});
+
+// ============ ANSWER BANK ============
+
+const answerBankSchema = z.object({
+  question: z.string().trim().min(1).max(300),
+  answer: z.string().trim().min(1).max(2000),
+  /** "company" limits the answer to the postings of `company`. */
+  scope: z.enum(["generic", "company"]).optional(),
+  company: z.string().trim().max(120).optional(),
+});
+
+// The questions an ATS asks that the fixed answers do not cover.
+app.get("/api/answer-bank", async (c) => {
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  return c.json({ data: await listAnswerBank(sql, userId) });
+});
+
+// Adds an answer, or replaces the answer of the same question.
+app.post("/api/answer-bank", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (body === null) {
+    return c.json(apiErrorBody("INVALID_JSON", "Invalid JSON body"), 400);
+  }
+  const input = answerBankSchema.parse(body);
+
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  try {
+    return c.json({ data: await saveAnswerBankEntry(sql, userId, input) });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Could not save the answer";
+    return c.json(apiErrorBody("VALIDATION_FAILED", message), 400);
+  }
+});
+
+app.delete("/api/answer-bank/:id", async (c) => {
+  const id = z.string().uuid().parse(c.req.param("id"));
+  const sql = getSql();
+  const userId = await ensureDefaultUser(sql);
+  const deleted = await deleteAnswerBankEntry(sql, userId, id);
+  if (!deleted) {
+    return c.json(apiErrorBody("NOT_FOUND", "Answer not found"), 404);
+  }
+  return c.json({ data: { deleted: true } });
 });
 
 // Exchange the API token for an HttpOnly session cookie (used by the web UI).

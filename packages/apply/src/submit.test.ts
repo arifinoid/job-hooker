@@ -20,6 +20,7 @@ const TARGET: PrepareTarget = {
   company: "Acme",
   url: "https://boards.greenhouse.io/acme/jobs/6008343004",
   values: { firstName: "Rohmad", email: "rohmad@example.com" },
+  bank: [],
 };
 
 function report(overrides: Partial<SubmitFormReport> = {}): SubmitFormReport {
@@ -29,6 +30,7 @@ function report(overrides: Partial<SubmitFormReport> = {}): SubmitFormReport {
     summary: "2 filled",
     filled: ["First name", "Email"],
     uploaded: ["Resume"],
+    bankUsed: [],
     skipped: [],
     unknown: [],
     submitControls: ["Submit application"],
@@ -59,6 +61,7 @@ function harness(overrides: Partial<SubmitDeps> = {}) {
       summary: "0 filled",
       filled: [],
       uploaded: [],
+      bankUsed: [],
       skipped: [],
       unknown: [],
       submitControls: ["Submit application"],
@@ -173,6 +176,7 @@ describe("the submit runner", () => {
         summary: "2 filled, 2 required without an answer",
         filled: ["First name", "Email"],
         uploaded: ["Resume"],
+        bankUsed: [],
         skipped: [],
         unknown: [],
         submitControls: ["Submit application"],

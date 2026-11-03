@@ -12,6 +12,7 @@ import {
   type DropdownHandle,
 } from "./dropdown.ts";
 import { planFill, summarizePlan, type FillPlan, type FormField } from "./plan.ts";
+import type { BankAnswer } from "./bank.ts";
 import { assertAllowedUrl } from "./safety.ts";
 import type { FieldValues } from "./values.ts";
 
@@ -26,6 +27,10 @@ export interface FillOptions {
   allowedHosts?: readonly string[];
   /** The CV file to attach to the resume input. */
   resumePath?: string;
+  /** Stored answers for questions the field patterns do not know (JH-089). */
+  bank?: readonly BankAnswer[];
+  /** The company of the posting, for company-scoped bank answers. */
+  company?: string | null;
   /** Do not write anything, only report what would happen. */
   dryRun?: boolean;
   /** Extra Chromium flags. */
@@ -41,6 +46,8 @@ export interface FillReport {
   filled: string[];
   /** Texts of the file inputs that received the CV. */
   uploaded: string[];
+  /** Answer-bank entries that answered a field, for the usage counter. */
+  bankUsed: string[];
   /** Texts of the fields that were left empty. */
   skipped: string[];
   /** Field texts that could not be mapped to anything. */
@@ -72,6 +79,8 @@ const TEXT_INPUT_TYPES = new Set([
 interface FieldInfo {
   type: string;
   text: string;
+  /** The label alone, for the answer bank: `text` also carries name and id. */
+  label: string;
   isFile: boolean;
   isSubmit: boolean;
 }
@@ -109,8 +118,11 @@ async function describeElement(page: Page, element: ElementHandleLike): Promise<
     (part): part is string => Boolean(part),
   );
   const text = parts.filter((part, index) => parts.indexOf(part) === index).join(" ");
+  // The human wording of the field: the label if there is one, then the
+  // aria-label, the placeholder and finally the name.
+  const label = (info.labels || info.ariaLabel || info.placeholder || info.name || info.id).trim();
 
-  return { type: info.type, text, isFile: info.isFile, isSubmit: false };
+  return { type: info.type, text, label, isFile: info.isFile, isSubmit: false };
 }
 
 type ElementHandleLike = {
@@ -142,6 +154,7 @@ export async function collectFieldHandles(
     fields.push({
       handle: String(index),
       text: info.text,
+      label: info.label,
       type: info.type,
       isFile: info.isFile,
     });
@@ -199,6 +212,8 @@ export async function openFilledForm(options: FillOptions): Promise<OpenedForm> 
     const plan = planFill(fields, {
       values: options.values,
       resumePath: options.resumePath,
+      bank: options.bank,
+      company: options.company,
     });
 
     const filled: string[] = [];
@@ -316,6 +331,9 @@ export async function openFilledForm(options: FillOptions): Promise<OpenedForm> 
         screenshotPath: options.screenshotPath,
         filled,
         uploaded,
+        bankUsed: plan.fill
+          .filter((entry) => entry.source === "bank" && entry.bankId)
+          .map((entry) => entry.bankId as string),
         skipped: [...plan.skipped.map((entry) => entry.text), ...unwritable],
         unknown: plan.unknown,
         requiredMissing: state.requiredMissing,
