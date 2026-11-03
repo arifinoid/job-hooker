@@ -591,7 +591,14 @@ app.get("/api/jobs/search", async (c) => {
     return c.json(apiErrorBody("INVALID_CURSOR", "Invalid pagination cursor"), 400);
   }
 
-  const page = await searchJobsUseCase(sql, { ...query, cursor: cursor ?? undefined });
+  // Portals the user blocked are hidden here, not at ingest: a portal blocked
+  // today also removes the postings that were fetched before.
+  const settings = await getUserSettings(sql, await ensureDefaultUser(sql));
+  const page = await searchJobsUseCase(sql, {
+    ...query,
+    blockedDomains: settings.blockedDomains,
+    cursor: cursor ?? undefined,
+  });
   return c.json({ data: page.items, count: page.items.length, nextCursor: page.nextCursor });
 });
 
@@ -607,12 +614,14 @@ app.get("/api/jobs/shortlist", async (c) => {
   }
 
   try {
+    const settings = await getUserSettings(sql, userId);
     const page = await shortlistJobsUseCase(sql, userId, {
       query: query.query,
       limit: query.limit,
       seniority: query.seniority,
       remote: query.remote,
       location: query.location,
+      blockedDomains: settings.blockedDomains,
       candidateLimit: query.candidates,
       cursor: cursor ?? undefined,
     });
@@ -1008,6 +1017,11 @@ const settingsSchema = z.object({
     .optional(),
   /** Opt-in for sending CV content to the LLM provider (NFR-5). */
   llmEnabled: z.boolean().optional(),
+  /**
+   * Hosts whose postings are hidden. An empty list unblocks everything; the
+   * entries are normalized (URL → host) before they are stored.
+   */
+  blockedDomains: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   // Write-only: the API never returns the webhook URL, only whether one is set.
   alertWebhook: z.string().trim().url().max(500).optional(),
   /**
@@ -1040,6 +1054,7 @@ app.put("/api/settings", async (c) => {
     searchDefaults: patch.searchDefaults,
     llm: patch.llm,
     llmEnabled: patch.llmEnabled,
+    blockedDomains: patch.blockedDomains,
     alertWebhook: patch.clearAlertWebhook ? null : patch.alertWebhook,
   });
   return c.json({ data: settings });

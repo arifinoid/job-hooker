@@ -62,6 +62,21 @@ dbDescribe("settings API", () => {
     expect(body.data.llm).toEqual({ provider: "openrouter", model: "some/model" });
   });
 
+  it("stores the blocked portals as bare hosts", async () => {
+    const save = await app.request("/api/settings", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({
+        blockedDomains: ["https://www.Lemon.io/jobs", "lemon.io", "toptal.com"],
+      }),
+    });
+    expect(save.status).toBe(200);
+
+    const reload = await app.request("/api/settings", { headers: auth });
+    const body = (await reload.json()) as { data: { blockedDomains: string[] } };
+    expect(body.data.blockedDomains).toEqual(["lemon.io", "toptal.com"]);
+  });
+
   it("never returns the alert webhook URL", async () => {
     await app.request("/api/settings", {
       method: "PUT",

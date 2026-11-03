@@ -3,7 +3,9 @@
  * CLI Job Hooker v0.1.
  * Usage: bun run cli <command> [options]
  */
+import { createInterface } from "node:readline/promises";
 import { buildRegistry, registryFromEnv } from "@jh/connectors";
+import { normalizeDomain } from "@jh/core";
 import type { MasterCv } from "@jh/core";
 import {
   applyCvEdit,
@@ -62,6 +64,14 @@ import { connectDb, countJobs, countSources, migrate, sourceHealth } from "@jh/d
 import type { Sql } from "@jh/db";
 import { runIngest } from "@jh/pipeline";
 import { formatMvpScorecard, loadMvpScorecard } from "./mvp.ts";
+import {
+  buildPickList,
+  formatHostLine,
+  isHostBlocked,
+  parseSelection,
+  toggleHosts,
+  type HostRow,
+} from "./blocked.ts";
 
 /** JSONB params must go through `sql.json()` so they are not stored as a string. */
 type JsonValue = Parameters<Sql["json"]>[0];
@@ -186,6 +196,12 @@ const USAGE = `Job Hooker CLI
   followup                    Check applications needing follow-up (>7 days applied)
   outcome <job> <kind>        Record an outcome: applied|replied|interview|offer|rejected|ghosted
   sources                     Health of all connectors
+  blocked                     Portals whose postings are hidden (paid or gated boards)
+        --pick                  Choose from the hosts that are really in the DB (needs a terminal)
+        --add=a,b               Block more domains (URLs are accepted)
+        --remove=a,b            Unblock domains
+        --set=a,b               Replace the whole list (--set= blocks nothing)
+        --json                  Print the list as JSON
   stats                       Summary of the database contents
   mvp                         Read-only MVP scorecard (G1–G7)
         --since=<YYYY-MM-DD>    Window start (default: the last 30 days)
@@ -777,8 +793,18 @@ async function cmdSearch(flags: Flags, positional: string[]): Promise<void> {
   const location = typeof flags.location === "string" ? flags.location : undefined;
 
   await withDb(async (sql) => {
+    const { ensureDefaultUser, getUserSettings } = await import("@jh/db");
+    const settings = await getUserSettings(sql, await ensureDefaultUser(sql));
     const { searchJobs } = await import("@jh/matching");
-    const results = await searchJobs(sql, { query, limit, seniority, remote, location });
+    // The same list the web uses: a portal blocked there is hidden here too.
+    const results = await searchJobs(sql, {
+      query,
+      limit,
+      seniority,
+      remote,
+      location,
+      blockedDomains: settings.blockedDomains,
+    });
     if (results.length === 0) {
       console.log("No results.");
       return;
@@ -797,10 +823,16 @@ async function cmdShortlist(flags: Flags, positional: string[]): Promise<void> {
   const candidates = typeof flags.candidates === "string" ? Number(flags.candidates) : undefined;
 
   await withDb(async (sql) => {
-    const { ensureDefaultUser } = await import("@jh/db");
+    const { ensureDefaultUser, getUserSettings } = await import("@jh/db");
     const userId = await ensureDefaultUser(sql);
+    const settings = await getUserSettings(sql, userId);
     const { shortlistForCv } = await import("@jh/matching");
-    const results = await shortlistForCv(sql, userId, { query, limit, candidateLimit: candidates });
+    const results = await shortlistForCv(sql, userId, {
+      query,
+      limit,
+      candidateLimit: candidates,
+      blockedDomains: settings.blockedDomains,
+    });
     if (results.length === 0) {
       console.log("No results.");
       return;
@@ -1207,6 +1239,123 @@ async function cmdSourcesHealth(): Promise<void> {
       console.log(`\n⚠ ${unhealthy.length} unhealthy sources: ${unhealthy.map((h) => h.source).join(", ")}`);
       process.exitCode = 2;
     }
+  });
+}
+
+/** Every host that appears in job_source, with how many postings point at it. */
+async function hostRows(sql: Sql): Promise<HostRow[]> {
+  const rows = await sql`
+    SELECT host, count(*)::int AS jobs
+    FROM (
+      SELECT regexp_replace(
+               lower(substring(url from '^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:?#]+)')),
+               '^www\\.', ''
+             ) AS host
+      FROM job_source
+      WHERE url IS NOT NULL
+    ) AS hosts
+    WHERE host IS NOT NULL AND host <> ''
+    GROUP BY host
+    ORDER BY jobs DESC`;
+  return rows.map((row) => ({ host: row.host as string, jobs: Number(row.jobs) }));
+}
+
+/** Interactive multi-select: numbers toggle, Enter saves. */
+async function pickBlocked(rows: HostRow[], blocked: string[]): Promise<string[]> {
+  if (!process.stdin.isTTY) {
+    console.error("--pick needs a terminal. Use --add=domain1,domain2 instead.");
+    process.exit(1);
+  }
+
+  const list = buildPickList(rows, blocked);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  let current = [...blocked];
+  try {
+    for (;;) {
+      console.log("");
+      list.forEach((row, index) => {
+        console.log(formatHostLine(row, index + 1, isHostBlocked(row.host, current)));
+      });
+      // Ctrl+D ends the input: save what is on the screen instead of throwing.
+      let answer: string;
+      try {
+        answer = (await rl.question("\nNumbers to toggle (1,3-5) — Enter to save: ")).trim();
+      } catch {
+        return [...current].sort();
+      }
+      if (!answer) return [...current].sort();
+
+      const picks = parseSelection(answer, list.length);
+      if (picks.length === 0) {
+        console.log(`No number between 1 and ${list.length}.`);
+        continue;
+      }
+      current = toggleHosts(current, list.map((row) => row.host), picks);
+    }
+  } finally {
+    rl.close();
+  }
+}
+
+async function cmdBlocked(flags: Flags): Promise<void> {
+  const domainsOf = (value: string | boolean | undefined): string[] =>
+    typeof value === "string"
+      ? value.split(",").map((entry) => entry.trim()).filter(Boolean)
+      : [];
+
+  await withDb(async (sql) => {
+    const userId = await ensureDefaultUser(sql);
+    let blocked = (await getUserSettings(sql, userId)).blockedDomains;
+
+    const set = typeof flags.set === "string" ? domainsOf(flags.set) : undefined;
+    const add = domainsOf(flags.add);
+    const remove = domainsOf(flags.remove);
+
+    if (set !== undefined || add.length > 0 || remove.length > 0) {
+      const next = new Set<string>();
+      for (const entry of [...(set ?? blocked), ...add]) {
+        const domain = normalizeDomain(entry);
+        if (domain) next.add(domain);
+        else console.error(`skipped (not a domain): ${entry}`);
+      }
+      for (const entry of remove) {
+        const domain = normalizeDomain(entry);
+        if (domain) next.delete(domain);
+      }
+      blocked = [...next].sort();
+      await saveUserSettings(sql, userId, { blockedDomains: blocked });
+    }
+
+    const rows = await hostRows(sql);
+
+    if (flags.pick === true) {
+      const picked = await pickBlocked(rows, blocked);
+      if (picked.join(",") !== blocked.join(",")) {
+        blocked = picked;
+        await saveUserSettings(sql, userId, { blockedDomains: blocked });
+      }
+    }
+
+    if (flags.json === true) {
+      console.log(JSON.stringify({ blockedDomains: blocked }, null, 2));
+      return;
+    }
+
+    const hidden = (domain: string) =>
+      rows.filter((row) => isHostBlocked(row.host, [domain])).reduce((sum, row) => sum + row.jobs, 0);
+
+    console.log(`Blocked portals (${blocked.length}):`);
+    if (blocked.length === 0) console.log("  (nothing is blocked)");
+    for (const domain of blocked) {
+      const count = hidden(domain);
+      console.log(
+        `  • ${domain.padEnd(32)} ${String(count).padStart(5)} posting${count === 1 ? "" : "s"} hidden`,
+      );
+    }
+    console.log("");
+    console.log("  add:    bun run cli blocked --add=lemon.io,toptal.com");
+    console.log("  remove: bun run cli blocked --remove=remotive.com");
+    console.log("  pick:   bun run cli blocked --pick");
   });
 }
 
@@ -1914,6 +2063,7 @@ try {
     case "enrich": await cmdEnrich(flags); break;
     case "list": await cmdList(flags); break;
     case "sources": await cmdSources(positional); break;
+    case "blocked": await cmdBlocked(flags); break;
     case "stats": await cmdStats(); break;
     case "mvp": await cmdMvp(flags); break;
     case "answers": await cmdAnswers(flags); break;

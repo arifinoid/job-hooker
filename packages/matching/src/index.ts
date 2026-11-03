@@ -42,9 +42,18 @@ export interface SearchOptions {
   seniority?: string[];
   remote?: boolean;
   location?: string;
+  /** Hosts whose postings are hidden (portals that ask for an account). */
+  blockedDomains?: string[];
   /** Injected for tests; when undefined, the query is embedded automatically if available. */
   queryEmbedding?: number[] | null;
 }
+
+/**
+ * Host of a job URL as SQL: scheme, credentials, port, path and a leading
+ * `www.` are dropped, so the result can be compared with a stored domain.
+ */
+const urlHost = (column: string) =>
+  `regexp_replace(lower(substring(${column} from '^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:?#]+)')), '^www\\.', '')`;
 
 async function resolveQueryEmbedding(
   sql: Sql,
@@ -137,6 +146,21 @@ export async function searchJobsPage(
   }
   if (options.location) {
     conditions.push(`j.location ILIKE ${addParam(`%${options.location}%`)}`);
+  }
+  // A posting is hidden when any of its links points at a blocked portal, or a
+  // subdomain of one. The comparison runs on the host, so a link that merely
+  // mentions the portal in its path is not caught by accident.
+  if (options.blockedDomains?.length) {
+    const domains = addParam(options.blockedDomains.map((domain) => domain.toLowerCase()));
+    conditions.push(`NOT EXISTS (
+      SELECT 1 FROM job_source jsb
+      WHERE jsb.job_id = j.id
+        AND EXISTS (
+          SELECT 1 FROM unnest(${domains}::text[]) AS blocked(domain)
+          WHERE ${urlHost("jsb.url")} = blocked.domain
+             OR ${urlHost("jsb.url")} LIKE '%.' || blocked.domain
+        )
+    )`);
   }
 
   const queryEmbedding = await resolveQueryEmbedding(sql, query, options.queryEmbedding);
@@ -245,6 +269,8 @@ export interface ShortlistOptions {
   seniority?: string[];
   remote?: boolean;
   location?: string;
+  /** Hosts whose postings are hidden (portals that ask for an account). */
+  blockedDomains?: string[];
   /**
    * How many search candidates to score before picking the best ones.
    * Defaults to `limit * DEFAULT_CANDIDATE_MULTIPLIER`, capped at
@@ -491,6 +517,7 @@ export async function shortlistForCv(
     seniority: options.seniority,
     remote: options.remote,
     location: options.location,
+    blockedDomains: options.blockedDomains,
     limit: candidateLimit,
   });
   if (results.length === 0) return [];
@@ -523,6 +550,7 @@ export async function shortlistPageForCv(
     seniority: options.seniority,
     remote: options.remote,
     location: options.location,
+    blockedDomains: options.blockedDomains,
     limit: candidateLimit,
   });
   if (results.length === 0) return { items: [], nextCursor: null };

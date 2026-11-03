@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { answersApi, healthApi, ingestApi, sessionApi, settingsApi, sourcesApi } from '@/api'
 import { cn } from '@/lib/utils'
 import type { ApplicationAnswers } from '@/types/api'
-import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages } from 'lucide-react'
+import { Loader2, Database, Server, Cpu, HardDrive, RefreshCw, Save, TestTube, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Settings2, KeyRound, LogOut, ClipboardList, Compass, Languages, Ban, Plus, X } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { POPULAR_LOCATIONS, locationOptions } from '@/lib/locations'
 import { LLM_PROVIDERS, isKnownProvider, modelOptions } from '@/lib/llm'
@@ -17,6 +18,7 @@ import { useTour } from '@/components/tour/tour-provider'
 import { AnswersFields } from '@/components/answers-fields'
 import { useI18n } from '@/i18n/provider'
 import { sourceDotClass, sourceTextClass } from '@/lib/source-status'
+import { normalizeDomain } from '@/lib/domains'
 
 export function Settings() {
   const queryClient = useQueryClient()
@@ -25,9 +27,11 @@ export function Settings() {
   const [ingestKeywords, setIngestKeywords] = useState('')
   const [ingestLocation, setIngestLocation] = useState('')
   const [ingestLimit, setIngestLimit] = useState(100)
+  const [blockedInput, setBlockedInput] = useState('')
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     health: true,
     sources: true,
+    blocked: true,
     preferences: true,
     language: true,
     answers: true,
@@ -134,6 +138,43 @@ export function Settings() {
       })
     },
   })
+
+  const blockedDomains = settings?.data.blockedDomains ?? []
+
+  const blocklistMutation = useMutation({
+    mutationFn: (domains: string[]) => settingsApi.save({ blockedDomains: domains }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['settings'] })
+      // The list of jobs is filtered by the same list on the server.
+      queryClient.invalidateQueries({ queryKey: ['jobs'] })
+      toast({ title: t('settings.blocked.saved') })
+    },
+    onError: (err) => {
+      toast({
+        title: t('settings.blocked.failed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const addBlockedDomain = () => {
+    const domain = normalizeDomain(blockedInput)
+    if (!domain) {
+      toast({
+        title: t('settings.blocked.invalid', { value: blockedInput.trim() }),
+        variant: 'destructive',
+      })
+      return
+    }
+    setBlockedInput('')
+    if (blockedDomains.includes(domain)) return
+    blocklistMutation.mutate([...blockedDomains, domain])
+  }
+
+  const removeBlockedDomain = (domain: string) => {
+    blocklistMutation.mutate(blockedDomains.filter((entry) => entry !== domain))
+  }
 
   const loginMutation = useMutation({
     mutationFn: (token: string) => sessionApi.login(token),
@@ -328,6 +369,72 @@ export function Settings() {
               <RefreshCw className={cn('mr-2 h-4 w-4', sourcesLoading && 'animate-spin')} />
               {t('common.refresh')}
             </Button>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Blocked Portals Section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-rose-100 dark:bg-rose-900/30">
+              <Ban className="h-5 w-5 text-rose-600 dark:text-rose-400" />
+            </div>
+            <div>
+              <CardTitle>{t('settings.blocked.title')}</CardTitle>
+              <CardDescription>{t('settings.blocked.description')}</CardDescription>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => toggleSection('blocked')} className="h-8 w-8">
+            {expandedSections.blocked ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+        </CardHeader>
+        {expandedSections.blocked && (
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">{t('settings.blocked.hint')}</p>
+            <div className="flex gap-2">
+              <Input
+                id="blocked-domain"
+                placeholder={t('settings.blocked.placeholder')}
+                value={blockedInput}
+                onChange={(e) => setBlockedInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addBlockedDomain()
+                  }
+                }}
+              />
+              <Button
+                variant="outline"
+                onClick={addBlockedDomain}
+                disabled={!blockedInput.trim() || blocklistMutation.isPending}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                {t('settings.blocked.add')}
+              </Button>
+            </div>
+            {blockedDomains.length === 0 ? (
+              <p className="text-muted-foreground">{t('settings.blocked.empty')}</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {blockedDomains.map((domain) => (
+                  <Badge key={domain} variant="secondary" className="gap-1 pr-1">
+                    {domain}
+                    <button
+                      type="button"
+                      aria-label={t('settings.blocked.remove', { domain })}
+                      title={t('settings.blocked.remove', { domain })}
+                      onClick={() => removeBlockedDomain(domain)}
+                      disabled={blocklistMutation.isPending}
+                      className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+            )}
           </CardContent>
         )}
       </Card>

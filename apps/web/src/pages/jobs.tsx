@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { jobsApi, applicationsApi, settingsApi, applyApi } from '@/api'
-import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff, Eye } from 'lucide-react'
+import { Loader2, Briefcase, MapPin, Globe, Search, ChevronDown, ChevronUp, ExternalLink, Download, Bookmark, EyeOff, Eye, Ban } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from '@/hooks/use-toast'
 import { useJobsFilters } from '@/hooks/use-filters'
 import { TOUR_PREPARE_EVENT, TOUR_SAMPLE_QUERY } from '@/components/tour/tour-steps'
 import { locationOptions } from '@/lib/locations'
+import { normalizeDomain } from '@/lib/domains'
 import { useI18n } from '@/i18n/provider'
 import type { MatchInfo, ShortlistJob, TailorResponse } from '@/types/api'
 
@@ -24,6 +25,7 @@ const SENIORITY_LEVELS = ['junior', 'mid', 'senior', 'lead', 'principal'] as con
 
 export function Jobs() {
   const { t } = useI18n()
+  const queryClient = useQueryClient()
   // The search and the filters live in the URL, so a refresh, a shared link
   // and the back button all keep them.
   const { filters, update, searchInput, setSearchInput, hasFilters } =
@@ -38,6 +40,7 @@ export function Jobs() {
   const [bulkPending, setBulkPending] = useState(false)
   const [downloading, setDownloading] = useState<string | null>(null)
   const [feedbackPending, setFeedbackPending] = useState<string | null>(null)
+  const [blockPending, setBlockPending] = useState<string | null>(null)
 
   const matchTitle = (match: MatchInfo) =>
     `${t('jobs.matchTooltip', {
@@ -257,6 +260,33 @@ ${match.reasons.join('\n')}`
     }
   }
 
+  // Hides every posting that links to this portal, not just this row: the
+  // server filters on the link's host, so the whole list has to be fetched
+  // again afterwards.
+  const handleBlockDomain = async (domain: string) => {
+    setBlockPending(domain)
+    try {
+      const blocked = settings?.data.blockedDomains ?? []
+      const saved = await settingsApi.save({ blockedDomains: [...blocked, domain] })
+      // The cache is updated with what the server stored: blocking a second
+      // portal from this page must not send a list that predates the first.
+      queryClient.setQueryData(['settings'], saved)
+      await refetch()
+      toast({
+        title: t('jobs.blocked', { domain }),
+        description: t('jobs.blockedDescription'),
+      })
+    } catch (err) {
+      toast({
+        title: t('jobs.blockFailed', { domain }),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
+    } finally {
+      setBlockPending(null)
+    }
+  }
+
   const handleApply = async (jobId: string, url?: string | null, variantId?: string) => {
     // The window is opened synchronously: after an await the browser would
     // block the popup.
@@ -439,6 +469,7 @@ ${match.reasons.join('\n')}`
             const tailor = tailorResults[job.jobId]
             const savePending = feedbackPending === `${job.jobId}:saved`
             const dismissPending = feedbackPending === `${job.jobId}:dismissed`
+            const blockDomain = normalizeDomain(job.url)
             return (
               <Card key={job.jobId} className="overflow-hidden">
                 <CardHeader className="pb-2">
@@ -514,6 +545,22 @@ ${match.reasons.join('\n')}`
                             )}
                           </Button>
                         </>
+                      )}
+                      {blockDomain && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={t('jobs.blockDomain', { domain: blockDomain })}
+                          aria-label={t('jobs.blockDomain', { domain: blockDomain })}
+                          onClick={() => handleBlockDomain(blockDomain)}
+                          disabled={blockPending === blockDomain}
+                        >
+                          {blockPending === blockDomain ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Ban className="h-4 w-4" />
+                          )}
+                        </Button>
                       )}
                       <Button
                         variant="outline"

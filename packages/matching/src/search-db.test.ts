@@ -5,6 +5,123 @@ import { decodeSearchCursor, searchJobsPage } from "./index.ts";
 
 const dbDescribe = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
 
+/** A job row plus the source row that carries its link. */
+async function insertJob(
+  sql: Sql,
+  companyId: string,
+  title: string,
+  url: string,
+  source: string,
+): Promise<string> {
+  const rows = await sql`
+    INSERT INTO job (company_id, title, title_norm, description, description_hash, dedupe_key, is_active)
+    VALUES (
+      ${companyId}, ${title}, ${title.toLowerCase()}, ${`${title} description`},
+      ${crypto.randomUUID()}, ${crypto.randomUUID()}, true
+    )
+    RETURNING id`;
+  const jobId = rows[0]!.id as string;
+  await sql`
+    INSERT INTO job_source (job_id, source, source_job_id, url)
+    VALUES (${jobId}, ${source}, ${crypto.randomUUID()}, ${url})`;
+  return jobId;
+}
+
+dbDescribe("searchJobsPage blocked portals", () => {
+  let sql: Sql;
+  let companyId: string;
+  let token: string;
+  const jobIds: string[] = [];
+
+  beforeAll(async () => {
+    sql = await connectDb();
+    // A token nothing else in the database contains, so the search only sees
+    // the rows this test inserts.
+    token = `zq${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
+    const companies = await sql`
+      INSERT INTO company (name, name_norm)
+      VALUES (${`Blocklist ${token}`}, ${`blocklist-${token}`})
+      RETURNING id`;
+    companyId = companies[0]!.id as string;
+
+    jobIds.push(
+      await insertJob(
+        sql,
+        companyId,
+        `Remotive role ${token}`,
+        "https://remotive.com/remote-jobs/engineering/1",
+        "remotive",
+      ),
+      await insertJob(
+        sql,
+        companyId,
+        `Greenhouse role ${token}`,
+        "https://boards.greenhouse.io/acme/jobs/1?ref=remotive.com",
+        "greenhouse",
+      ),
+      await insertJob(
+        sql,
+        companyId,
+        `Lemon role ${token}`,
+        "https://app.lemon.io/jobs/2",
+        "remoteok",
+      ),
+    );
+  });
+
+  afterAll(async () => {
+    for (const id of jobIds) await sql`DELETE FROM job WHERE id = ${id}`;
+    if (companyId) await sql`DELETE FROM company WHERE id = ${companyId}`;
+    if (sql) await sql.end({ timeout: 5 });
+  });
+
+  it("hides the postings that link to a blocked portal", async () => {
+    const all = await searchJobsPage(sql, { query: token, limit: 20, queryEmbedding: null });
+    expect(all.items.length).toBe(3);
+
+    const blocked = await searchJobsPage(sql, {
+      query: token,
+      limit: 20,
+      queryEmbedding: null,
+      blockedDomains: ["remotive.com"],
+    });
+    expect(blocked.items.length).toBe(2);
+    expect(blocked.items.some((item) => item.url?.includes("remotive.com/remote-jobs"))).toBe(
+      false,
+    );
+  });
+
+  it("blocks a subdomain of a blocked portal", async () => {
+    const blocked = await searchJobsPage(sql, {
+      query: token,
+      limit: 20,
+      queryEmbedding: null,
+      blockedDomains: ["lemon.io"],
+    });
+    expect(blocked.items.map((item) => item.title)).not.toContain(`Lemon role ${token}`);
+  });
+
+  it("does not block a link that only mentions the portal in its query", async () => {
+    const blocked = await searchJobsPage(sql, {
+      query: token,
+      limit: 20,
+      queryEmbedding: null,
+      blockedDomains: ["remotive.com"],
+    });
+    expect(blocked.items.map((item) => item.title)).toContain(`Greenhouse role ${token}`);
+  });
+
+  it("blocks nothing when the list is empty", async () => {
+    const all = await searchJobsPage(sql, {
+      query: token,
+      limit: 20,
+      queryEmbedding: null,
+      blockedDomains: [],
+    });
+    expect(all.items.length).toBe(3);
+  });
+});
+
 dbDescribe("searchJobsPage keyset", () => {
   let sql: Sql;
 

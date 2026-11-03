@@ -240,6 +240,27 @@ Search always works with Postgres FTS. If `LLM_API_KEY` is set and the pgvector
 migration is active, query/job embeddings are combined with FTS automatically;
 otherwise it falls back to FTS without errors.
 
+### Blocked portals
+Some boards only show a posting after a sign-up or a subscription (`lemon.io`,
+`remotive.com`, `weworkremotely.com`). Blocking a **host** hides every posting
+whose link points at it, whichever source brought it in — including postings
+that were fetched before the block. The same list lives in Settings → Blocked
+portals.
+
+```bash
+bun run cli blocked                             # what is blocked, and how many postings it hides
+bun run cli blocked --pick                      # multi-select the hosts that are in the DB
+bun run cli blocked --add=lemon.io,toptal.com   # add more (a pasted URL works too)
+bun run cli blocked --remove=remotive.com       # unblock
+bun run cli blocked --set=                      # block nothing
+bun run cli blocked --json                      # for scripts
+```
+
+`--pick` needs a terminal: it lists the hosts that really appear in the
+database with their posting counts, type the numbers (`1,3-5`) to toggle and
+press Enter to save (Ctrl+D saves too). An entry that is not a domain is
+skipped with a message instead of being stored.
+
 ### CV Management
 ```bash
 # Web UI: Master CV page (/cv)
