@@ -36,6 +36,8 @@ import type {
   UserSettings,
   UserSettingsPatch,
   ApplicationAnswers,
+  AnswerBankEntry,
+  AnswerBankScope,
   RetentionRule,
   UserDataExport,
   DeleteUserDataResult,
@@ -257,6 +259,17 @@ export const answersApi = {
   get: () => api.get<{ data: ApplicationAnswers }>('/answers'),
   save: (answers: ApplicationAnswers) =>
     api.put<{ data: ApplicationAnswers }>('/answers', answers),
+}
+
+export const answerBankApi = {
+  list: () => api.get<{ data: AnswerBankEntry[] }>('/answer-bank'),
+  save: (input: {
+    question: string
+    answer: string
+    scope?: AnswerBankScope
+    company?: string
+  }) => api.post<{ data: AnswerBankEntry }>('/answer-bank', input),
+  remove: (id: string) => api.delete<{ data: { deleted: boolean } }>(`/answer-bank/${id}`),
 }
 
 export const sessionApi = {

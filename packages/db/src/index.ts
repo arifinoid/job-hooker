@@ -15,6 +15,7 @@ export * from "./alerts.ts";
 export * from "./match.ts";
 export * from "./playbook.ts";
 export * from "./settings.ts";
+export * from "./answer-bank.ts";
 export * from "./pii.ts";
 export * from "./apply.ts";
 export * from "./insights.ts";

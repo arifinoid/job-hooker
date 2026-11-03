@@ -563,6 +563,20 @@ bun run cli answers --json=answers.json   # replace from a file
 # Edit them in the UI: Settings -> Application Answers.
 ```
 
+### Answer Bank
+
+```bash
+# Questions an ATS asks that the fixed answers do not cover, e.g.
+# "How did you hear about us?" or "Have you ever worked for Figma before?".
+# The filler matches the exact question wording, so the same question is
+# answered once instead of on every posting. A company answer is only used on
+# that company's postings.
+# API: GET /api/answer-bank, POST /api/answer-bank, DELETE /api/answer-bank/:id
+# UI: Settings -> Answer Bank. Every unknown question on
+# /apply/review/:applicationId can be answered and saved in one click, and the
+# form is filled again with the new answer.
+```
+
 ### Role Playbook
 ```bash
 bun run cli playbook seed       # Seed the taxonomy playbooks into the DB

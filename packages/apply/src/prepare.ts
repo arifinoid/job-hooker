@@ -17,16 +17,19 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Sql } from "@jh/db";
 import {
+  bankAnswersFor,
   currentMasterCv,
   findApplyTargets,
   getUserSettings,
   saveApplyPreparation,
+  touchAnswerBank,
 } from "@jh/db";
 import {
   ALLOWED_HOSTS,
   buildFieldValues,
   fillApplicationForm,
   isAllowedUrl,
+  type BankAnswer,
   type FieldValues,
   type FillOptions,
   type FillReport,
@@ -66,6 +69,8 @@ export interface PrepareTarget {
   url: string;
   /** The values to write, derived from the CV and the answers. */
   values: FieldValues;
+  /** Stored answers for the questions the field patterns do not know. */
+  bank: BankAnswer[];
 }
 
 export interface PrepareResult {
@@ -181,6 +186,7 @@ export async function loadPrepareTarget(
   const settings = await getUserSettings(sql, input.userId);
   const answers = mergeAnswers(settings.answers, application?.answers);
   const values = buildFieldValues(master?.data as never, answers);
+  const bank = await bankAnswersFor(sql, input.userId);
 
   return {
     applicationId,
@@ -189,6 +195,7 @@ export async function loadPrepareTarget(
     company: application?.jobCompany ?? null,
     url,
     values,
+    bank,
   };
 }
 
@@ -252,6 +259,8 @@ export async function prepareApplication(
       screenshotPath,
       allowedHosts,
       dryRun: input.dryRun,
+      bank: target.bank,
+      company: target.company,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -291,6 +300,16 @@ export async function prepareApplication(
     stoppedAtReview: true,
     reason: null,
   };
+
+  // Bookkeeping for the bank: which stored answers actually answered a field.
+  // A failure here must not fail a prepared form, so it is swallowed.
+  if (!input.dryRun && report.bankUsed.length > 0) {
+    try {
+      await touchAnswerBank(sql, input.userId, report.bankUsed);
+    } catch {
+      // The form is already filled and the report is about to be stored.
+    }
+  }
 
   await (input.deps?.saveReport ?? saveReportToDb)(sql, result);
   return result;

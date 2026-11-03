@@ -5,6 +5,7 @@
  * browser (FR-APPLY: "ada test dengan HTML fixture form").
  */
 import { isSensitiveField, isSubmitControl, matchFieldKey, type FieldKey } from "./fields.ts";
+import { matchBankAnswer, type BankAnswer } from "./bank.ts";
 import type { FieldValues } from "./values.ts";
 
 export interface FormField {
@@ -12,6 +13,12 @@ export interface FormField {
   handle: string;
   /** The text used for matching: label + name + placeholder. */
   text: string;
+  /**
+   * The label alone. The answer bank matches on this, because `text` also
+   * carries the input's name and id ("question_1234567"), which would make an
+   * exact match against a stored question impossible.
+   */
+  label?: string;
   type: string;
   /** File inputs need a file, not a value. */
   isFile?: boolean;
@@ -32,6 +39,10 @@ export interface FillPlanEntry {
   value?: string;
   /** The original text of the field, for the report. */
   text: string;
+  /** Where the value came from: a CV/answers field or the answer bank. */
+  source?: "field" | "bank";
+  /** The bank entry that answered this field, when `source` is "bank". */
+  bankId?: string;
 }
 
 export interface FillPlan {
@@ -54,6 +65,13 @@ export interface PlanOptions {
    * is left alone, because a file cannot be typed into.
    */
   resumePath?: string;
+  /**
+   * Answers to questions the field patterns do not know (JH-089). Only an
+   * exact wording match is used; the rest stays empty.
+   */
+  bank?: readonly BankAnswer[];
+  /** The company of the posting, so a company-scoped answer can match. */
+  company?: string | null;
 }
 
 /**
@@ -98,20 +116,52 @@ export function planFill(fields: FormField[], options: PlanOptions): FillPlan {
       continue;
     }
 
+    // The bank matches on the label alone: the rest of `text` is the input's
+    // name and id, which would never equal a stored question.
+    const bankHit = matchBankAnswer(field.label || text, options.bank ?? [], options.company);
+
     const key = matchFieldKey(text);
     if (!key) {
-      unknown.push(text);
+      if (bankHit) {
+        entries.push({
+          handle: field.handle,
+          key: null,
+          action: "fill",
+          value: bankHit.answer,
+          text,
+          source: "bank",
+          bankId: bankHit.id,
+        });
+        continue;
+      }
+      // Report the question, not the input's name: this list is what the
+      // review page offers to save into the answer bank.
+      unknown.push(field.label || text);
       entries.push({ handle: field.handle, key: null, action: "skip-unknown", text });
       continue;
     }
 
     const value = options.values[key];
     if (value === undefined || value === "") {
+      // The structured answer is empty, but the user may have answered this
+      // exact question by hand before.
+      if (bankHit) {
+        entries.push({
+          handle: field.handle,
+          key,
+          action: "fill",
+          value: bankHit.answer,
+          text,
+          source: "bank",
+          bankId: bankHit.id,
+        });
+        continue;
+      }
       entries.push({ handle: field.handle, key, action: "skip-no-value", text });
       continue;
     }
 
-    entries.push({ handle: field.handle, key, action: "fill", value, text });
+    entries.push({ handle: field.handle, key, action: "fill", value, text, source: "field" });
   }
 
   return {
@@ -126,6 +176,8 @@ export function planFill(fields: FormField[], options: PlanOptions): FillPlan {
 /** A one-line summary of the plan, for the CLI output. */
 export function summarizePlan(plan: FillPlan): string {
   const parts = [`${plan.fill.length} filled`];
+  const fromBank = plan.fill.filter((entry) => entry.source === "bank").length;
+  if (fromBank > 0) parts.push(`${fromBank} from the answer bank`);
   if (plan.uploads.length > 0) parts.push(`${plan.uploads.length} file(s) attached`);
   const noValue = plan.skipped.filter((e) => e.action === "skip-no-value").length;
   if (noValue > 0) parts.push(`${noValue} without an answer`);

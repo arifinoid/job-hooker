@@ -70,6 +70,7 @@ browserDescribe("prepareApplication in the browser", () => {
           company: "Acme",
           url: `${origin}/apply`,
           values: VALUES,
+          bank: [],
         }),
         saveReport: async () => {},
       },

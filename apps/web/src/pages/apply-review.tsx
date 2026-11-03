@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { AnswersFields } from '@/components/answers-fields'
-import { applyApi, applicationsApi } from '@/api'
+import { answerBankApi, applyApi, applicationsApi } from '@/api'
+import { Input } from '@/components/ui/input'
 import { ExternalLink, Loader2, RefreshCw, Save, ShieldCheck } from 'lucide-react'
 import type { ApplicationAnswers, PrepareApplicationResponse } from '@/types/api'
 import { useI18n } from '@/i18n/provider'
@@ -41,6 +42,8 @@ export function ApplyReview() {
   })
 
   const [form, setForm] = useState<ApplicationAnswers | null>(null)
+  // What the user typed for each question the fill could not answer.
+  const [bankDrafts, setBankDrafts] = useState<Record<string, string>>({})
   useEffect(() => {
     if (answersData?.data.answers && !form) setForm(answersData.data.answers)
   }, [answersData, form])
@@ -77,6 +80,38 @@ export function ApplyReview() {
     onError: (err) => {
       toast({
         title: t('applyReview.answers.reprepareFailed'),
+        description: err instanceof Error ? err.message : t('common.unknownError'),
+        variant: 'destructive',
+      })
+    },
+  })
+
+  // Saving an answer is what makes the second form cheaper than the first:
+  // the question is stored once and matched by its exact wording later.
+  const saveBankAnswer = useMutation({
+    mutationFn: (input: { question: string; answer: string; company: string | null }) => {
+      // A question that names the company ("Have you ever worked for Figma
+      // before?") must not be answered on another company's form.
+      const company = (input.company ?? '').trim()
+      const scoped =
+        company.length >= 3 && input.question.toLowerCase().includes(company.toLowerCase())
+      return answerBankApi.save({
+        question: input.question,
+        answer: input.answer,
+        scope: scoped ? 'company' : 'generic',
+        company: scoped ? company : undefined,
+      })
+    },
+    onSuccess: (_result, variables) => {
+      setBankDrafts((drafts) => ({ ...drafts, [variables.question]: '' }))
+      void queryClient.invalidateQueries({ queryKey: ['answer-bank'] })
+      toast({ title: t('applyReview.bank.saved') })
+      // Fill the form again, now with the answer that was just stored.
+      reprepare.mutate()
+    },
+    onError: (err) => {
+      toast({
+        title: t('applyReview.bank.saveFailed'),
         description: err instanceof Error ? err.message : t('common.unknownError'),
         variant: 'destructive',
       })
@@ -248,9 +283,34 @@ export function ApplyReview() {
             <p className="mb-2 text-sm text-muted-foreground">
               {t('applyReview.unknownHint')}
             </p>
-            <ul className="space-y-1 text-sm">
-              {unknown.map((text) => (
-                <li key={text}>? {text}</li>
+            <ul className="space-y-3 text-sm">
+              {unknown.map((text, index) => (
+                <li key={`${index}-${text}`} className="space-y-2">
+                  <p>? {text}</p>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      value={bankDrafts[text] ?? ''}
+                      placeholder={t('applyReview.bank.placeholder')}
+                      aria-label={t('applyReview.bank.answerFor', { question: text })}
+                      onChange={(e) =>
+                        setBankDrafts((drafts) => ({ ...drafts, [text]: e.target.value }))
+                      }
+                    />
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        saveBankAnswer.mutate({
+                          question: text,
+                          answer: (bankDrafts[text] ?? '').trim(),
+                          company: report.company ?? null,
+                        })
+                      }
+                      disabled={!(bankDrafts[text] ?? '').trim() || saveBankAnswer.isPending}
+                    >
+                      {t('applyReview.bank.save')}
+                    </Button>
+                  </div>
+                </li>
               ))}
             </ul>
           </CardContent>

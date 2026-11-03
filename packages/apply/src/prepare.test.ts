@@ -16,6 +16,7 @@ function fakeReport(overrides: Partial<FillReport> = {}): FillReport {
     screenshotPath: "/tmp/autofill/app.png",
     filled: ["First name", "Email"],
     uploaded: [],
+    bankUsed: [],
     skipped: ["Salary expectation"],
     unknown: ["How did you hear about us?"],
     submitControls: ["Submit application"],
@@ -34,6 +35,7 @@ function target(overrides: Partial<PrepareTarget> = {}): PrepareTarget {
     company: "Acme",
     url: "https://jobs.lever.co/acme/123",
     values: { firstName: "Dev", email: "dev@example.com" },
+    bank: [],
     ...overrides,
   };
 }
