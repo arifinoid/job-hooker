@@ -27,6 +27,27 @@ import type { ImpersonateProfile } from "@jh/fetcher";
  * search) are what the user already told us to look for, so they are the
  * fallback — no hard-coded keyword.
  */
+/**
+ * The context a connector runs with. Shared by ingest and the description
+ * backfill so a source that needs impersonation gets it in both.
+ */
+export function connectorContext(
+  connector: Connector,
+  options: { profile?: ImpersonateProfile; log?: (line: string) => void } = {},
+): ConnectorContext {
+  const log = options.log ?? (() => {});
+  const fetcher = createFetcher(options.profile ?? "chrome116");
+  return {
+    fetch: (req) =>
+      fetcher.fetch(
+        connector.meta.requiresImpersonate && !req.mode ? { ...req, mode: "impersonate" } : req,
+      ),
+    log: (message, meta) =>
+      log(`[${connector.id}] ${message}${meta ? ` ${JSON.stringify(meta)}` : ""}`),
+    config: {},
+  };
+}
+
 export async function resolveIngestQuery(
   sql: Sql | undefined,
   query: JobQuery = {},
@@ -82,19 +103,10 @@ async function runOneConnector(
   options: RunIngestOptions,
 ): Promise<ConnectorRunSummary> {
   const log = options.log ?? (() => {});
-  const fetcher = createFetcher(options.profile ?? "chrome116");
   const startedAt = performance.now();
   const runId = sql && !options.dryRun ? await startConnectorRun(sql, connector.id) : undefined;
 
-  const ctx: ConnectorContext = {
-    fetch: (req) =>
-      fetcher.fetch(
-        connector.meta.requiresImpersonate && !req.mode ? { ...req, mode: "impersonate" } : req,
-      ),
-    log: (message, meta) =>
-      log(`[${connector.id}] ${message}${meta ? ` ${JSON.stringify(meta)}` : ""}`),
-    config: {},
-  };
+  const ctx = connectorContext(connector, { profile: options.profile, log });
 
   let records = 0;
   let inserted = 0;
@@ -200,3 +212,4 @@ export async function runIngest(
 export * from "./tailor.ts";
 export * from "./bulk-tailor.ts";
 export * from "./enrich.ts";
+export * from "./backfill.ts";

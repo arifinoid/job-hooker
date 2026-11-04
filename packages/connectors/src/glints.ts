@@ -2,11 +2,13 @@
  * Glints job search.
  *
  * Glints renders its search results with Next.js. The first page is embedded as
- * `__NEXT_DATA__`, so no private GraphQL token is needed. The payload does not
- * contain descriptions; we keep the card data and job URL.
+ * `__NEXT_DATA__`, so no private GraphQL token is needed. The list payload has
+ * no description, so each posting costs one detail request (like Bayt): the
+ * detail page carries the text as a Draft.js raw state. `describe()` exposes
+ * that same read to `cli backfill --descriptions`.
  */
 import type { JobQuery, RawJob } from "@jh/core";
-import type { Connector, ConnectorContext } from "./types.ts";
+import type { Connector, ConnectorContext, DescribeTarget } from "./types.ts";
 import { clampLimit } from "./types.ts";
 
 const BASE = "https://glints.com";
@@ -115,6 +117,70 @@ export function parseGlintsJobs(html: string): RawJob[] {
   return jobs;
 }
 
+/**
+ * Detail page (`/id/opportunities/jobs/<slug>/<id>`): the posting text is in
+ * `__NEXT_DATA__.props.pageProps.initialData.data.descriptionJsonString`, which
+ * is a Draft.js raw state — a JSON string of `{blocks: [{text, type}]}`, not
+ * HTML. List items lose their bullets in the raw text, so they are put back.
+ */
+export function parseGlintsDetail(html: string): string | undefined {
+  const script = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  if (!script) return undefined;
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(script);
+  } catch {
+    return undefined;
+  }
+
+  const raw = (
+    payload as {
+      props?: { pageProps?: { initialData?: { data?: { descriptionJsonString?: unknown } } } };
+    }
+  ).props?.pageProps?.initialData?.data?.descriptionJsonString;
+  if (typeof raw !== "string" || raw.trim() === "") return undefined;
+
+  let blocks: unknown;
+  try {
+    blocks = (JSON.parse(raw) as { blocks?: unknown }).blocks;
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(blocks)) return undefined;
+
+  const text = blocks
+    .map((block) => {
+      const { text: body, type } = block as { text?: unknown; type?: unknown };
+      const line = typeof body === "string" ? body.trim() : "";
+      if (!line) return "";
+      if (type === "unordered-list-item") return `- ${line}`;
+      if (type === "ordered-list-item") return `1. ${line}`;
+      return line;
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return text.length > 0 ? text : undefined;
+}
+
+async function glintsDescription(
+  ctx: ConnectorContext,
+  target: DescribeTarget,
+): Promise<string | undefined> {
+  const res = await ctx.fetch({
+    url: target.url,
+    headers: { accept: "text/html" },
+    timeoutMs: 30_000,
+  });
+  if (res.status !== 200) {
+    ctx.log(`glints: detail HTTP ${res.status}`, { status: res.status });
+    return undefined;
+  }
+  return parseGlintsDetail(res.body);
+}
+
 export function glints(): Connector {
   return {
     id: "glints",
@@ -149,8 +215,16 @@ export function glints(): Connector {
       for (const job of parseGlintsJobs(res.body)) {
         if (emitted >= limit) break;
         emitted++;
-        yield job;
+        // The list payload has no text, so every posting costs one detail
+        // request. A detail that fails still yields the card, without a
+        // description, exactly like Bayt and SmartRecruiters.
+        const description = await glintsDescription(ctx, {
+          url: job.url,
+          sourceJobId: job.sourceJobId,
+        });
+        yield description ? { ...job, description } : job;
       }
     },
+    describe: glintsDescription,
   };
 }

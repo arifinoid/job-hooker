@@ -207,6 +207,18 @@ Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
 `weworkremotely`, `hn-hiring`, `linkedin`, `glints`, `jobstreet`, `jobsch`, plus
 `bayt` and `indeed` when `CURL_IMPERSONATE_DIR` is available.
 
+### Description backfill
+```bash
+bun run cli backfill --descriptions [--source=<id>] [--limit=500] [--dry-run]
+```
+
+A posting stored before its connector could read a description keeps that empty
+row, and re-ingesting only refreshes the first page of a board. This walks the
+rows that are still empty and asks the source itself, one request per posting,
+paced at the connector's `rateLimit`. Only sources that implement `describe()`
+are walked (`glints`, `smartrecruiters` today); the rest are reported, not
+guessed at.
+
 ### Enrichment
 ```bash
 bun run cli enrich [--limit=100]    # Newest 100 postings still missing keywords/embeddings
@@ -756,7 +768,7 @@ runbook (deploy, migrations, health, token rotation, rollback) is in
 | Lever | ATS API | Company slug | `LEVER_SLUGS` |
 | SmartRecruiters | ATS API | Company ID | `SMARTRECRUITERS_IDS` |
 | LinkedIn | Public guest API/HTML | None | Guest search + per-job description fetch |
-| Glints | Next.js HTML | None | Parses `__NEXT_DATA__`; Indonesia/SEA |
+| Glints | Next.js HTML | None | Parses `__NEXT_DATA__`; description from the detail page; Indonesia/SEA |
 | JobStreet | SEEK JSON API | None | `JOBSTREET_COUNTRIES` (id/my/sg/ph), location→site mapping |
 | Bayt | HTML (impersonate) | None | `BAYT_COUNTRIES`, `safari15_5` profile, location→country mapping |
 | Indeed | HTML (impersonate) | None | `INDEED_COUNTRIES`, `ff117` profile with fingerprint rotation, location→country host mapping |

@@ -25,11 +25,27 @@ export interface ConnectorMeta {
   rateLimit: { rps: number };
 }
 
+export interface DescribeTarget {
+  /** The stored posting URL — the page a human (and the autofill) opens. */
+  url: string;
+  /** The id this source uses for the posting. */
+  sourceJobId: string;
+}
+
 export interface Connector {
   readonly id: string;
   readonly meta: ConnectorMeta;
   /** Streaming so large sources don't have to be held entirely in memory. */
   fetchJobs(ctx: ConnectorContext, query: JobQuery): AsyncIterable<RawJob>;
+  /**
+   * Read one posting's description from the source itself.
+   *
+   * Optional on purpose: a source whose list payload already carries the text
+   * (greenhouse, lever) has nothing to add, and one that publishes no
+   * description anywhere (jobstreet) must not pretend it can. Callers skip the
+   * sources that do not implement it rather than guessing from the URL.
+   */
+  describe?(ctx: ConnectorContext, target: DescribeTarget): Promise<string | undefined>;
 }
 
 /**

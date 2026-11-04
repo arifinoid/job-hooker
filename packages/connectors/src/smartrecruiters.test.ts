@@ -139,3 +139,50 @@ describe("smartrecruiters connector", () => {
     expect(jobs).toHaveLength(2);
   });
 });
+
+describe("smartrecruiters describe", () => {
+  test("reads one posting's detail by the id in sourceJobId", async () => {
+    const requested: string[] = [];
+    const ctx: ConnectorContext = {
+      fetch: async (req) => {
+        requested.push(req.url);
+        return {
+          status: 200,
+          url: req.url,
+          body: detailBody({ jobDescription: { text: "<p>Do the work</p>" } }),
+          mode: "plain",
+          elapsedMs: 1,
+        };
+      },
+      log: () => {},
+      config: {},
+    };
+
+    const description = await smartrecruiters(["BoschGroup"]).describe!(ctx, {
+      url: "https://jobs.smartrecruiters.com/BoschGroup/744000158768601",
+      sourceJobId: "BoschGroup:744000158768601",
+    });
+
+    expect(description).toBe("Do the work");
+    expect(requested).toEqual([
+      "https://api.smartrecruiters.com/v1/companies/BoschGroup/postings/744000158768601",
+    ]);
+  });
+
+  test("gives up on a sourceJobId it cannot split", async () => {
+    const ctx: ConnectorContext = {
+      fetch: async () => {
+        throw new Error("must not be called");
+      },
+      log: () => {},
+      config: {},
+    };
+
+    const description = await smartrecruiters(["BoschGroup"]).describe!(ctx, {
+      url: "https://jobs.smartrecruiters.com/BoschGroup/744000158768601",
+      sourceJobId: "744000158768601",
+    });
+
+    expect(description).toBeUndefined();
+  });
+});

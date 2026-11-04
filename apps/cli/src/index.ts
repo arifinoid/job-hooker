@@ -147,6 +147,10 @@ const USAGE = `Job Hooker CLI
         --limit=<n>             Limit per connector
         --concurrency=<n>       Parallel connectors (default 3)
         --dry-run               Do not write to the DB
+  backfill --descriptions [options]  Re-read descriptions the source never sent
+        --source=<id>           Limit to one or more sources (comma-separated)
+        --limit=<n>             Postings to examine (default 500)
+        --dry-run               Fetch but do not write
   list [--limit=20]           Show the most recent postings
   enrich [--limit=100]        Extract job keywords → job_keyword
         --all                   Work through the whole backlog, batch by batch
@@ -352,6 +356,80 @@ async function cmdEnrich(flags: Flags): Promise<void> {
           ? "queue empty."
           : `${fmtNum(result.remaining)} still queued` +
             (max === undefined ? " (embeddings rate-limited?) — run again." : " — stopped at --max.")),
+    );
+  });
+}
+
+/**
+ * Re-read descriptions a source never sent at ingest time (glints until
+ * 2026-11-04, smartrecruiters before 2026-10-30). Only sources that implement
+ * `describe()` are walked; the rest are reported, not guessed at.
+ */
+async function cmdBackfill(flags: Flags): Promise<void> {
+  if (flags.descriptions !== true) {
+    console.error("backfill: pass --descriptions (that is the only backfill so far).");
+    process.exit(1);
+  }
+
+  const registry = registryFromEnv();
+  const describable = registry.filter((c) => c.describe);
+  const requested =
+    typeof flags.source === "string"
+      ? flags.source.split(",").map((s) => s.trim()).filter(Boolean)
+      : null;
+  const picked = requested ? describable.filter((c) => requested.includes(c.id)) : describable;
+
+  if (picked.length === 0) {
+    console.error(
+      "No active source can describe a posting" +
+        (requested ? ` (asked for ${requested.join(", ")}).` : "."),
+    );
+    process.exit(1);
+  }
+  const unsupported = requested?.filter((id) => !picked.some((c) => c.id === id)) ?? [];
+  if (unsupported.length > 0) {
+    console.log(`Skipping ${unsupported.join(", ")}: no describe() for those sources.`);
+  }
+
+  const limit = typeof flags.limit === "string" ? Number(flags.limit) : 500;
+  const dryRun = flags["dry-run"] === true;
+
+  await withDb(async (sql) => {
+    const { backfillDescriptions, connectorContext } = await import("@jh/pipeline");
+    const byId = new Map(picked.map((c) => [c.id, c]));
+    // One request per posting, so the source's own rps is the only brake there
+    // is: a board that asked for 1 rps must not get 50 requests in a second.
+    const lastCall = new Map<string, number>();
+
+    const result = await backfillDescriptions(sql, {
+      sources: [...byId.keys()],
+      limit,
+      dryRun,
+      describe: async (target) => {
+        const connector = byId.get(target.source);
+        if (!connector?.describe) return undefined;
+
+        const gap = 1000 / Math.max(connector.meta.rateLimit.rps, 0.1);
+        const wait = (lastCall.get(connector.id) ?? 0) + gap - Date.now();
+        if (wait > 0) await Bun.sleep(wait);
+        lastCall.set(connector.id, Date.now());
+
+        return connector.describe(connectorContext(connector), target);
+      },
+      onProgress: (p) => {
+        if (p.examined % 25 === 0) {
+          console.log(
+            `  ${fmtNum(p.examined)} examined, ${fmtNum(p.filled)} filled, ` +
+              `${fmtNum(p.missing)} without text, ${fmtNum(p.failed)} failed`,
+          );
+        }
+      },
+    });
+
+    console.log(
+      `${dryRun ? "[dry run] " : ""}${fmtNum(result.filled)} of ${fmtNum(result.examined)} postings ` +
+        `gained a description, ${fmtNum(result.missing)} had none to give, ` +
+        `${fmtNum(result.failed)} failed. ${fmtNum(result.remaining)} still empty.`,
     );
   });
 }
@@ -2092,6 +2170,7 @@ try {
     case "outcome": await cmdOutcome(flags, positional); break;
     case "ingest": await cmdIngest(flags); break;
     case "enrich": await cmdEnrich(flags); break;
+    case "backfill": await cmdBackfill(flags); break;
     case "list": await cmdList(flags); break;
     case "sources": await cmdSources(positional); break;
     case "blocked": await cmdBlocked(flags); break;

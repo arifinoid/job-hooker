@@ -41,7 +41,20 @@ export async function persistJob(sql: Sql, job: NormalizedJob): Promise<"inserte
 
     if (existing.length > 0) {
       jobId = existing[0]!.id as string;
-      await tx`UPDATE job SET last_seen_at = now(), is_active = true WHERE id = ${jobId}`;
+      // Content is filled, never overwritten: two boards can describe the same
+      // posting differently, but an empty description can only get better. Without
+      // this a row ingested before its connector learned to read descriptions
+      // stays empty forever, no matter how often it is seen again.
+      await tx`
+        UPDATE job SET
+          last_seen_at = now(),
+          is_active = true,
+          description_hash = CASE
+            WHEN description IS NULL OR length(btrim(description)) = 0 THEN ${job.descriptionHash}
+            ELSE description_hash
+          END,
+          description = COALESCE(NULLIF(btrim(description), ''), ${job.description ?? null})
+        WHERE id = ${jobId}`;
     } else {
       const companyId = job.company
         ? await upsertCompany(tx, job.company, job.companyNorm)
