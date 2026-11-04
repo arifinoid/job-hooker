@@ -112,6 +112,32 @@ const DEFAULT_SEARCH_LIMIT = 20;
 const MAX_SEARCH_LIMIT = 100;
 
 /**
+ * Best lexical score for this query within the same filter set.
+ *
+ * Cosine similarity lives on 0..1 while ts_rank_cd does not (a long description
+ * scores far lower than a short snippet for the same match), so the two are only
+ * comparable after dividing by the best lexical score for this query.
+ *
+ * `params` must hold exactly the values referenced by `whereClause`: Postgres
+ * rejects a statement carrying a placeholder it never uses ("could not
+ * determine data type of parameter $n"), so callers pass the array before any
+ * ranking-only value (the query vector, the ceiling itself) is appended.
+ */
+async function maxLexicalRank(
+  sql: Sql,
+  whereClause: string,
+  params: (string | number | boolean | string[])[],
+  ftsParam: string,
+): Promise<number> {
+  const [row] = await sql.unsafe(
+    `SELECT max(ts_rank_cd(j.search, plainto_tsquery('english', ${ftsParam}))) AS ceiling
+     FROM job j WHERE ${whereClause}`,
+    params,
+  );
+  return Number(row?.ceiling ?? 0);
+}
+
+/**
  * One page of search results, ordered by relevance.
  *
  * Keyset pagination: the position is (relevance, job id), so a page boundary
@@ -164,14 +190,35 @@ export async function searchJobsPage(
   }
 
   const queryEmbedding = await resolveQueryEmbedding(sql, query, options.queryEmbedding);
+
+  const rankExpr = ftsParam
+    ? `ts_rank_cd(j.search, plainto_tsquery('english', ${ftsParam}))`
+    : "0";
+
+  // ts_rank_cd and cosine similarity do not share a scale: a long job
+  // description scores ~0.02 lexically while cosine sits around 0.5. Adding them
+  // raw made the ordering measure "has an embedding" instead of relevance — a
+  // posting without a vector scored 0.006 against 0.3 for one with a vector, so
+  // every row that had not been enriched yet was invisible. Normalising the
+  // lexical side by the best match for this query puts both on 0..1, and the
+  // similarity term falls back to the lexical score instead of zero.
+  //
+  // The ceiling is measured before the query vector joins `params`, so its
+  // statement only carries placeholders its own WHERE clause references.
+  const rankCeiling = ftsParam
+    ? await maxLexicalRank(sql, conditions.join(" AND "), params, ftsParam)
+    : 0;
+
   const embeddingParam =
     queryEmbedding && queryEmbedding.length > 0
       ? addParam(`[${queryEmbedding.join(",")}]`)
       : null;
 
-  const rankExpr = ftsParam
-    ? `ts_rank_cd(j.search, plainto_tsquery('english', ${ftsParam}))`
-    : "0";
+  const rankNorm =
+    ftsParam && rankCeiling > 0
+      ? `(${rankExpr} / ${addParam(rankCeiling)})`
+      : rankExpr;
+
   const similarityExpr = embeddingParam
     ? `(1 - (e.vector <=> ${embeddingParam}::vector))`
     : "NULL::real";
@@ -179,9 +226,9 @@ export async function searchJobsPage(
   // by Postgres ("ORDER BY position 0 is not in select list"), so browsing
   // without a query needs an explicit NULL.
   const orderExpr = embeddingParam
-    ? `(0.3 * ${rankExpr} + 0.7 * COALESCE(${similarityExpr}, 0))`
+    ? `(0.3 * ${rankNorm} + 0.7 * COALESCE(${similarityExpr}, ${rankNorm}))`
     : ftsParam
-      ? rankExpr
+      ? rankNorm
       : "NULL::real";
 
   // A NULL relevance (browsing with no query and no embeddings) sorts as 0, so

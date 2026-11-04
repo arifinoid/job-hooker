@@ -43,8 +43,22 @@ export function keywordRows(
   }));
 }
 
-function embeddingText(title: string | null, description: string | null): string {
-  return `${title ?? ""}\n\n${description ?? ""}`.trim().slice(0, 12_000);
+/** Characters of description handed to the embedding model. */
+const EMBED_TEXT_CHARS = 2_000;
+
+/**
+ * Text handed to the embedding model: the whole title plus the opening of the
+ * description.
+ *
+ * The first paragraphs name the role and the stack; the rest is benefits, legal
+ * boilerplate and "about us" copy. Embedding up to 12,000 characters let that
+ * filler dominate the vector, so two different backend roles at the same
+ * company landed almost on top of each other — and it burned the provider's
+ * per-minute token budget. The title is kept intact: it is the strongest signal
+ * and it must never be cut by the description's budget.
+ */
+export function embeddingText(title: string | null, description: string | null): string {
+  return `${title ?? ""}\n\n${(description ?? "").slice(0, EMBED_TEXT_CHARS)}`.trim();
 }
 
 /**
