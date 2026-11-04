@@ -40,7 +40,9 @@ describe("searchJobs hybrid", () => {
       queryEmbedding: [0.1, 0.2, 0.3],
     });
 
-    const { query, params } = calls[0]!;
+    // The last call is the page itself; earlier ones measure the best lexical
+    // score so both signals share a scale.
+    const { query, params } = calls.at(-1)!;
     expect(query).toContain("LEFT JOIN job_embedding");
     expect(query).toContain("<=>");
     expect(query).toContain("AS similarity");
@@ -52,7 +54,7 @@ describe("searchJobs hybrid", () => {
     const { sql, calls } = fakeSql();
     await searchJobs(sql, { query: "typescript", limit: 5, queryEmbedding: null });
 
-    const { query, params } = calls[0]!;
+    const { query, params } = calls.at(-1)!;
     expect(query).not.toContain("job_embedding");
     expect(query).toContain("plainto_tsquery");
     expect(query).toContain("NULL::real AS similarity");
@@ -68,7 +70,7 @@ describe("searchJobs hybrid", () => {
       cursor: { score: 0.42, jobId: "5b30f21c-a123-43a5-b919-0ddf4b4fc1f8" },
     });
 
-    const { query, params } = calls[0]!;
+    const { query, params } = calls.at(-1)!;
     expect(query).toContain("::real");
     expect(query).toContain("::uuid");
     expect(query).toContain("ORDER BY COALESCE(");
@@ -80,7 +82,7 @@ describe("searchJobs hybrid", () => {
     const { sql, calls } = fakeSql();
     await searchJobs(sql, { query: "", remote: true, queryEmbedding: null });
 
-    const { query, params } = calls[0]!;
+    const { query, params } = calls.at(-1)!;
     expect(query).not.toContain("plainto_tsquery");
     expect(query).not.toContain("job_embedding");
     expect(params).toEqual([true, 21]);

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { normalizeJob } from "@jh/core";
 import { connectDb, persistJob, type Sql } from "@jh/db";
-import { drainEnrichment, keywordRows } from "./enrich.ts";
+import { drainEnrichment, embeddingText, keywordRows } from "./enrich.ts";
 
 describe("keywordRows", () => {
   it("extracts keywords from a job description", () => {
@@ -20,6 +20,31 @@ describe("keywordRows", () => {
   it("returns no rows for an empty description", () => {
     expect(keywordRows("Engineer", null)).toEqual([]);
     expect(keywordRows("Engineer", "   ")).toEqual([]);
+  });
+});
+
+describe("embeddingText", () => {
+  it("keeps the whole title and only the opening of the description", () => {
+    const title = "Senior Backend Engineer, Payments Platform";
+    const body = "x".repeat(5_000);
+    const text = embeddingText(title, body);
+
+    expect(text.startsWith(title)).toBe(true);
+    // 2,000 characters of description plus the title and the blank line.
+    expect(text.length).toBe(title.length + 2 + 2_000);
+  });
+
+  it("does not truncate the title to make room for the description", () => {
+    const title = "Staff".padEnd(300, " Engineer");
+    const text = embeddingText(title, "y".repeat(5_000));
+
+    expect(text.startsWith(title)).toBe(true);
+  });
+
+  it("copes with a missing title or description", () => {
+    expect(embeddingText(null, null)).toBe("");
+    expect(embeddingText("Engineer", null)).toBe("Engineer");
+    expect(embeddingText(null, "Build things")).toBe("Build things");
   });
 });
 
