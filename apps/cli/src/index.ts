@@ -72,60 +72,13 @@ import {
   toggleHosts,
   type HostRow,
 } from "./blocked.ts";
+import { intFlag, parseArgs, remoteOnly, searchQuery, type Flags } from "./flags.ts";
 
 /** JSONB params must go through `sql.json()` so they are not stored as a string. */
 type JsonValue = Parameters<Sql["json"]>[0];
 
-interface Flags {
-  [key: string]: string | boolean;
-}
-
-function parseArgs(argv: string[]): { command: string; flags: Flags; positional: string[] } {
-  const [command = "help", ...rest] = argv;
-  const flags: Flags = {};
-  const positional: string[] = [];
-  for (let i = 0; i < rest.length; i++) {
-    const token = rest[i]!;
-    if (!token.startsWith("--")) {
-      positional.push(token);
-      continue;
-    }
-    const body = token.slice(2);
-    // Support both `--key=value` and `--key value`; `--flag` = boolean true.
-    const eq = body.indexOf("=");
-    if (eq >= 0) {
-      flags[body.slice(0, eq)] = body.slice(eq + 1);
-      continue;
-    }
-    const next = rest[i + 1];
-    if (next && !next.startsWith("--")) {
-      flags[body] = next;
-      i++;
-    } else {
-      flags[body] = true;
-    }
-  }
-  return { command, flags, positional };
-}
-
 function fmtNum(n: number): string {
   return n.toLocaleString("en-US");
-}
-
-/** Read a numeric flag; undefined when the flag is absent, an error when it is not a number. */
-function intFlag(flags: Flags, key: string): number | undefined {
-  const raw = flags[key];
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string") {
-    console.error(`--${key} needs a number`);
-    process.exit(1);
-  }
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 1) {
-    console.error(`--${key} needs a positive number, got: ${raw}`);
-    process.exit(1);
-  }
-  return Math.floor(value);
 }
 
 async function withDb<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
@@ -281,7 +234,7 @@ async function cmdIngest(flags: Flags): Promise<void> {
   const dryRun = flags["dry-run"] === true;
   const keyword = typeof flags.keyword === "string" ? flags.keyword : undefined;
   const location = typeof flags.location === "string" ? flags.location : undefined;
-  const limit = typeof flags.limit === "string" ? Number(flags.limit) : undefined;
+  const limit = intFlag(flags, "limit");
   const concurrency = typeof flags.concurrency === "string" ? Number(flags.concurrency) : 3;
 
   // Dry-run still connects: the query fallback reads the saved search
@@ -318,7 +271,7 @@ async function cmdIngest(flags: Flags): Promise<void> {
 }
 
 async function cmdEnrich(flags: Flags): Promise<void> {
-  const limit = typeof flags.limit === "string" ? Number(flags.limit) : 100;
+  const limit = intFlag(flags, "limit") ?? 100;
   const max = typeof flags.max === "string" ? Number(flags.max) : undefined;
   await withDb(async (sql) => {
     const { drainEnrichment, enrichJobs } = await import("@jh/pipeline");
@@ -391,7 +344,7 @@ async function cmdBackfill(flags: Flags): Promise<void> {
     console.log(`Skipping ${unsupported.join(", ")}: no describe() for those sources.`);
   }
 
-  const limit = typeof flags.limit === "string" ? Number(flags.limit) : 500;
+  const limit = intFlag(flags, "limit") ?? 500;
   const dryRun = flags["dry-run"] === true;
 
   await withDb(async (sql) => {
@@ -891,14 +844,15 @@ async function cmdRender(flags: Flags, positional: string[]): Promise<void> {
 }
 
 async function cmdSearch(flags: Flags, positional: string[]): Promise<void> {
-  const query = positional[0] ?? (typeof flags.query === "string" ? flags.query : undefined);
+  const query = searchQuery(positional, flags);
   if (!query) {
     console.error("Specify a query: bun run cli search <query> [--limit=20] [--seniority=senior,lead] [--remote] [--location=Berlin]");
     process.exit(1);
   }
-  const limit = typeof flags.limit === "string" ? Number(flags.limit) : 20;
+  const limit = intFlag(flags, "limit") ?? 20;
   const seniority = typeof flags.seniority === "string" ? flags.seniority.split(",").map((s) => s.trim()) : undefined;
-  const remote = flags.remote === true;
+  // undefined means "no filter"; false would hide every remote posting.
+  const remote = remoteOnly(flags);
   const location = typeof flags.location === "string" ? flags.location : undefined;
 
   await withDb(async (sql) => {
@@ -927,9 +881,9 @@ async function cmdSearch(flags: Flags, positional: string[]): Promise<void> {
 }
 
 async function cmdShortlist(flags: Flags, positional: string[]): Promise<void> {
-  const query = positional[0] ?? (typeof flags.query === "string" ? flags.query : "");
-  const limit = typeof flags.limit === "string" ? Number(flags.limit) : 20;
-  const candidates = typeof flags.candidates === "string" ? Number(flags.candidates) : undefined;
+  const query = searchQuery(positional, flags) ?? "";
+  const limit = intFlag(flags, "limit") ?? 20;
+  const candidates = intFlag(flags, "candidates");
 
   await withDb(async (sql) => {
     const { ensureDefaultUser, getUserSettings } = await import("@jh/db");
@@ -1054,7 +1008,7 @@ async function cmdMatch(flags: Flags, positional: string[]): Promise<void> {
 
 async function cmdList(flags: Flags): Promise<void> {
   await withDb(async (sql) => {
-    const limit = typeof flags.limit === "string" ? Number(flags.limit) : 20;
+    const limit = intFlag(flags, "limit") ?? 20;
     const rows = await sql`
       SELECT j.title, c.name AS company, j.location, j.seniority, j.remote,
              j.posted_at, (SELECT string_agg(DISTINCT js.source, ',') FROM job_source js WHERE js.job_id = j.id) AS sources
@@ -1190,7 +1144,7 @@ async function cmdTrack(flags: Flags, positional: string[]): Promise<void> {
   if (sub === "list") {
     await withDb(async (sql) => {
       const status = typeof flags.status === "string" ? flags.status.split(",").map((s) => s.trim()) : undefined;
-      const limit = typeof flags.limit === "string" ? Number(flags.limit) : 20;
+      const limit = intFlag(flags, "limit") ?? 20;
       const { listApplications } = await import("@jh/tracking");
       const apps = await listApplications(sql, { status, limit });
       if (apps.length === 0) {
