@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseGlintsJobs } from "./glints.ts";
+import { parseGlintsDetail, parseGlintsJobs } from "./glints.ts";
 
 const JOB_ID = "11c486f5-9b19-4466-98ee-5dec8cfe59a3";
 
@@ -51,5 +51,42 @@ describe("parseGlintsJobs", () => {
 
   test("returns an empty list when NEXT_DATA is missing", () => {
     expect(parseGlintsJobs("<html></html>")).toEqual([]);
+  });
+});
+
+function detailHtml(descriptionJsonString: unknown): string {
+  const payload = {
+    props: {
+      pageProps: { initialData: { data: { descriptionJsonString } } },
+    },
+  };
+  return `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(payload)}</script>`;
+}
+
+describe("parseGlintsDetail", () => {
+  test("reads the Draft.js blocks and puts the list bullets back", () => {
+    const draft = JSON.stringify({
+      blocks: [
+        { text: "We build things.", type: "unstyled" },
+        { text: "", type: "unstyled" },
+        { text: "Kubernetes", type: "unordered-list-item" },
+        { text: "A degree", type: "ordered-list-item" },
+      ],
+    });
+
+    expect(parseGlintsDetail(detailHtml(draft))).toBe(
+      "We build things.\n\n- Kubernetes\n1. A degree",
+    );
+  });
+
+  test("returns undefined when the posting has no text", () => {
+    expect(parseGlintsDetail(detailHtml(JSON.stringify({ blocks: [] })))).toBeUndefined();
+    expect(parseGlintsDetail(detailHtml(""))).toBeUndefined();
+    expect(parseGlintsDetail("<html></html>")).toBeUndefined();
+  });
+
+  test("returns undefined on a payload it cannot parse", () => {
+    expect(parseGlintsDetail(detailHtml("not json"))).toBeUndefined();
+    expect(parseGlintsDetail(detailHtml(JSON.stringify({ blocks: null })))).toBeUndefined();
   });
 });

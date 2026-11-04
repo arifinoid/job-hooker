@@ -80,6 +80,16 @@ export function parseSmartRecruitersDetail(body: string): string | undefined {
   return parts.length > 0 ? parts.join("\n\n") : undefined;
 }
 
+async function smartRecruitersDescription(
+  ctx: ConnectorContext,
+  companyId: string,
+  postingId: string,
+): Promise<string | undefined> {
+  const url = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companyId)}/postings/${encodeURIComponent(postingId)}`;
+  const res = await ctx.fetch({ url, headers: { accept: "application/json" } });
+  return res.status === 200 ? parseSmartRecruitersDetail(res.body) : undefined;
+}
+
 function locationOf(p: SrPosting): string | undefined {
   const loc = p.location;
   if (!loc) return undefined;
@@ -121,10 +131,7 @@ export function smartrecruiters(companyIds: string[]): Connector {
           if (emitted >= limit) break;
           if (!p.name) continue;
 
-          const detailUrl = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(companyId)}/postings/${encodeURIComponent(p.id)}`;
-          const detail = await ctx.fetch({ url: detailUrl, headers: { accept: "application/json" } });
-          const description =
-            detail.status === 200 ? parseSmartRecruitersDetail(detail.body) : undefined;
+          const description = await smartRecruitersDescription(ctx, companyId, p.id);
           if (description) described++;
 
           emitted++;
@@ -147,6 +154,12 @@ export function smartrecruiters(companyIds: string[]): Connector {
 
         ctx.log(`smartrecruiters/${companyId}: ${emitted} job, ${described} with description`);
       }
+    },
+    // sourceJobId is "<company>:<posting>" because one connector serves many boards.
+    describe: async (ctx, target) => {
+      const [companyId, postingId] = target.sourceJobId.split(":");
+      if (!companyId || !postingId) return undefined;
+      return smartRecruitersDescription(ctx, companyId, postingId);
     },
   };
 }
