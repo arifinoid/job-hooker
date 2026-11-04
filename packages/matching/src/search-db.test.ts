@@ -227,3 +227,65 @@ dbDescribe("searchJobsPage ranking with partial embeddings", () => {
     expect(page.items[0]!.jobId).toBe(strongId);
   });
 });
+
+dbDescribe("searchJobsPage ranking with a long description", () => {
+  let sql: Sql;
+  let companyId: string;
+  let token: string;
+  let titleMatchId: string;
+  const jobIds: string[] = [];
+
+  /** A posting with the description the test needs, plus its link row. */
+  async function insert(title: string, description: string, url: string) {
+    const rows = await sql`
+      INSERT INTO job (company_id, title, title_norm, description, description_hash, dedupe_key, is_active)
+      VALUES (${companyId}, ${title}, ${title.toLowerCase()}, ${description},
+              ${crypto.randomUUID()}, ${crypto.randomUUID()}, true)
+      RETURNING id`;
+    const jobId = rows[0]!.id as string;
+    await sql`
+      INSERT INTO job_source (job_id, source, source_job_id, url)
+      VALUES (${jobId}, 'greenhouse', ${crypto.randomUUID()}, ${url})`;
+    jobIds.push(jobId);
+    return jobId;
+  }
+
+  beforeAll(async () => {
+    sql = await connectDb();
+    token = `zq${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
+    const companies = await sql`
+      INSERT INTO company (name, name_norm)
+      VALUES (${`Long ${token}`}, ${`long-${token}`})
+      RETURNING id`;
+    companyId = companies[0]!.id as string;
+
+    // The posting that names the role in its title carries a 12,000 character
+    // description, the way an ATS board publishes one. ts_rank_cd divides by
+    // document length, so on the body alone the short posting below wins.
+    const filler = "we build reliable distributed systems for our customers ";
+    titleMatchId = await insert(
+      `${token} Engineer`,
+      filler.repeat(Math.ceil(12_000 / filler.length)),
+      "https://boards.greenhouse.io/acme/jobs/77",
+    );
+
+    await insert(
+      "Platform Specialist",
+      `${token} in one short line.`,
+      "https://boards.greenhouse.io/acme/jobs/78",
+    );
+  });
+
+  afterAll(async () => {
+    for (const id of jobIds) await sql`DELETE FROM job WHERE id = ${id}`;
+    if (companyId) await sql`DELETE FROM company WHERE id = ${companyId}`;
+    if (sql) await sql.end({ timeout: 5 });
+  });
+
+  it("ranks the posting that names the role in its title above a shorter body match", async () => {
+    const page = await searchJobsPage(sql, { query: token, limit: 10, queryEmbedding: null });
+
+    expect(page.items).toHaveLength(2);
+    expect(page.items[0]!.jobId).toBe(titleMatchId);
+  });
+});
