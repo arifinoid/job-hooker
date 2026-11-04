@@ -207,6 +207,19 @@ Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
 `weworkremotely`, `hn-hiring`, `linkedin`, `glints`, `jobstreet`, `jobsch`, plus
 `bayt` and `indeed` when `CURL_IMPERSONATE_DIR` is available.
 
+### Enrichment
+```bash
+bun run cli enrich [--limit=100]    # Newest 100 postings still missing keywords/embeddings
+bun run cli enrich --all            # Work through the whole backlog, batch by batch
+bun run cli enrich --all --max=500  # Stop after roughly 500 jobs
+```
+
+Keywords are extracted locally (no LLM); embeddings are only written when
+`LLM_EMBED_ENABLED=1` and a key is set. `ingest` enriches the newest batch
+automatically, so `--all` is for the backlog a first crawl leaves behind: it
+pages by `(last_seen_at, id)`, which means a stopped run can be restarted
+without skipping postings or revisiting the same head of the queue.
+
 > `bayt` and `indeed` are Tier-2: they only work through TLS impersonation
 > (`curl-impersonate`), because Cloudflare blocks on the TLS fingerprint — a
 > plain HTTP request always gets a 403. Without `CURL_IMPERSONATE_DIR` they are
