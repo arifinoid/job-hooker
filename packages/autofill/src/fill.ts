@@ -14,6 +14,7 @@ import {
 import { planFill, summarizePlan, type FillPlan, type FormField } from "./plan.ts";
 import type { BankAnswer } from "./bank.ts";
 import { assertAllowedUrl } from "./safety.ts";
+import { findApplyControl } from "./apply-link.ts";
 import type { FieldValues } from "./values.ts";
 
 export interface FillOptions {
@@ -208,7 +209,21 @@ export async function openFilledForm(options: FillOptions): Promise<OpenedForm> 
     const currentUrl = page.url();
     assertAllowedUrl(currentUrl, options.allowedHosts);
 
-    const { fields, handles } = await collectFieldHandles(page);
+    // Some boards (Ashby) are SPAs that render their controls only after a
+    // client-side fetch, so a snapshot taken at `domcontentloaded` can be empty
+    // and miss the "Apply" control entirely. Wait until the page has produced
+    // either a form field or an apply control before reasoning about it
+    // (JH-098). The loop is bounded so a genuinely blank page still proceeds.
+    let { fields, handles } = await collectFieldHandles(page);
+    {
+      const deadline = Date.now() + 15_000;
+      while (Date.now() < deadline && fields.length === 0 && !(await findApplyControl(page))) {
+        await page.waitForTimeout(1_000);
+        const again = await collectFieldHandles(page);
+        fields = again.fields;
+        handles = again.handles;
+      }
+    }
     const plan = planFill(fields, {
       values: options.values,
       resumePath: options.resumePath,
