@@ -52,17 +52,31 @@ probe "jobstreet sg (api, plain)" "https://sg.jobstreet.com/api/jobsearch/v5/sea
 probe "jobstreet ph (api, plain)" "https://ph.jobstreet.com/api/jobsearch/v5/search?siteKey=PH-Main&sourcesystem=houston&keywords=engineer&page=1&pageSize=5"
 
 echo
+echo "=== Tier 1: jobs.ch (JSON-LD ItemList in the listing HTML, plain HTTP) ==="
+# robots.txt disallows /api/, so the listing page is the supported route.
+probe "jobs.ch listing (plain)" "https://www.jobs.ch/en/vacancies/?term=software%20engineer"
+jobs_ch_ld=$(curl -sS -m 20 -A Mozilla/5.0 "https://www.jobs.ch/en/vacancies/?term=engineer" | grep -c 'application/ld+json' || true)
+note "jobs.ch JSON-LD blocks" "found ${jobs_ch_ld:-0}"
+
+echo
 echo "=== Tier 2: requires TLS impersonation (Cloudflare) ==="
 probe "bayt (plain curl -> expect FAIL)" "https://www.bayt.com/en/uae/jobs/?text=software+engineer"
 probe "bayt (chrome124 -> expect OK)"    "https://www.bayt.com/en/uae/jobs/?text=software+engineer" "$CURL_IMP"
 probe "indeed (chrome124)"               "https://www.indeed.com/jobs?q=software+engineer" "$CURL_IMP"
 probe "naukrigulf (chrome124, JS shell)" "https://www.naukrigulf.com/jobs-in-uae" "$CURL_IMP"
+# expatriates.com: Cloudflare challenge on plain HTTP; the listing only carries
+# JSON-LD JobPosting entries with name+url, so the connector was parked (JH-091).
+probe "expatriates (plain -> expect FAIL)" "https://www.expatriates.com/classifieds/dubai/jobs/"
+probe "expatriates (chrome124 -> expect OK)" "https://www.expatriates.com/classifieds/dubai/jobs/" "$CURL_IMP"
 probe "linkedin guest (plain)"           "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=software%20engineer&start=0"
 
 echo
 echo "=== Tier 3: requires a key / paid proxy ==="
 probe "adzuna (needs key)" "https://api.adzuna.com/v1/api/jobs/gb/search/1?results_per_page=2"
 probe "glassdoor (chrome124)" "https://www.glassdoor.com/Job/software-engineer-jobs-SRCH_KO0,17.htm" "$CURL_IMP"
+# jobscout24.ch: Azure Front Door WAF answers 403 to every TLS fingerprint we
+# can produce, so it is not a connector candidate (JH-092).
+probe "jobscout24 (chrome124 -> expect FAIL)" "https://www.jobscout24.ch/en/jobs/?term=engineer" "$CURL_IMP"
 
 echo
 echo "TLS fingerprint check (bayt) — evidence for §6.2:"

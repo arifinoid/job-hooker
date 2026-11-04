@@ -4,7 +4,7 @@ Automated job search, CV tailoring, and application tracking for technical roles
 
 ## Overview
 
-Job Hooker aggregates job postings from multiple sources (Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Glints, Bayt, and public remote job boards), matches them against your CV using keyword coverage analysis, generates tailored CV variants (PDF/DOCX/TXT) with anti-fabrication verification, and tracks applications through a CRM pipeline.
+Job Hooker aggregates job postings from multiple sources (Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Glints, Bayt, jobs.ch, and public remote job boards), matches them against your CV using keyword coverage analysis, generates tailored CV variants (PDF/DOCX/TXT) with anti-fabrication verification, and tracks applications through a CRM pipeline.
 
 **Stack:** Bun + TypeScript monorepo, PostgreSQL + pgvector, Redis + BullMQ, Playwright (Chromium), Docker Compose.
 
@@ -204,8 +204,8 @@ bun run cli ingest --source=jobstreet --keyword="backend engineer" --location="K
 ```
 
 Default connectors: `remotive`, `remoteok`, `arbeitnow`, `himalayas`, `jobicy`,
-`weworkremotely`, `hn-hiring`, `linkedin`, `glints`, `jobstreet`, plus `bayt`
-and `indeed` when `CURL_IMPERSONATE_DIR` is available.
+`weworkremotely`, `hn-hiring`, `linkedin`, `glints`, `jobstreet`, `jobsch`, plus
+`bayt` and `indeed` when `CURL_IMPERSONATE_DIR` is available.
 
 > `bayt` and `indeed` are Tier-2: they only work through TLS impersonation
 > (`curl-impersonate`), because Cloudflare blocks on the TLS fingerprint — a
@@ -220,9 +220,20 @@ and `indeed` when `CURL_IMPERSONATE_DIR` is available.
 > is derived from `--location` when possible. Postings arrive without a
 > description, only the listing data and the job URL.
 >
+> `jobsch` reads the `ItemList` JSON-LD that jobs.ch embeds in its ordinary
+> listing page (`/en/vacancies/?term=…&page=N`), not `/api/`, which `robots.txt`
+> disallows. 20 postings per page; `--location` maps to `&location=`. The listing
+> description is one sentence, so each posting gets one extra request to its
+> detail page for the full JSON-LD description — a failed detail leaves the job
+> in place without a description.
+>
 > Naukri (Naukrigulf) is still not enabled: the listing page is a JavaScript
 > shell with no data in the HTML (verified 2026-10-28, even for Googlebot), so it
-> needs a real browser render.
+> needs a real browser render. Two more portals were probed on 2026-11-03 and are
+> deliberately absent: **jobscout24.ch** answers 403 to every TLS fingerprint
+> (Azure Front Door WAF, not a solvable challenge), and **expatriates.com** works
+> only through impersonation while its JSON-LD carries a headline and a URL and
+> nothing else — no company, date, or description to match against.
 
 ### Job Search (FTS + optional embeddings)
 ```bash
@@ -629,7 +640,7 @@ packages/
   core/          Domain types, normalization
   browser/       Shared Chromium launcher (Playwright)
   fetcher/       HTTP layer: plain | impersonate | browser
-  connectors/    14 connectors (Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Glints, Bayt, remote boards)
+  connectors/    17 connectors (Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Glints, JobStreet, Bayt, jobs.ch, remote boards)
   db/            postgres.js, migrations, repositories
   cv/            PDF/DOCX parsing, keyword extraction, linting
   tailor/        Fact selection, LLM rewrite, deterministic verifier
@@ -715,7 +726,7 @@ runbook (deploy, migrations, health, token rotation, rollback) is in
 
 ---
 
-## Supported Job Sources (15)
+## Supported Job Sources (17)
 
 | Source | Type | Auth | Notes |
 |--------|------|------|-------|
@@ -725,8 +736,10 @@ runbook (deploy, migrations, health, token rotation, rollback) is in
 | SmartRecruiters | ATS API | Company ID | `SMARTRECRUITERS_IDS` |
 | LinkedIn | Public guest API/HTML | None | Guest search + per-job description fetch |
 | Glints | Next.js HTML | None | Parses `__NEXT_DATA__`; Indonesia/SEA |
+| JobStreet | SEEK JSON API | None | `JOBSTREET_COUNTRIES` (id/my/sg/ph), location→site mapping |
 | Bayt | HTML (impersonate) | None | `BAYT_COUNTRIES`, `safari15_5` profile, location→country mapping |
 | Indeed | HTML (impersonate) | None | `INDEED_COUNTRIES`, `ff117` profile with fingerprint rotation, location→country host mapping |
+| jobs.ch | HTML + JSON-LD | None | 20 postings/page from the listing `ItemList`; `?page=` and `?location=`; description from the detail page JSON-LD; Switzerland |
 | RemoteOK | Aggregator | None | Public RSS |
 | Remotive | Aggregator | None | Public API |
 | Arbeitnow | Aggregator | None | Public API |
