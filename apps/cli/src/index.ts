@@ -1050,7 +1050,7 @@ async function cmdApply(flags: Flags, positional: string[]): Promise<void> {
     console.error("Or record many at once: bun run cli apply --top=10");
     process.exit(1);
   }
-  const variantId = typeof flags.variant === "string" ? flags.variant : undefined;
+  let variantId = typeof flags.variant === "string" ? flags.variant : undefined;
   const channel = typeof flags.channel === "string" ? flags.channel : undefined;
 
   await withDb(async (sql) => {
@@ -1062,6 +1062,14 @@ async function cmdApply(flags: Flags, positional: string[]): Promise<void> {
       console.error(`Posting not found: ${jobRef}`);
       process.exitCode = 1;
       return;
+    }
+    // The runbook is `tailor <job>` then `apply <job>` with no --variant. Attach
+    // the latest tailored cv_variant automatically so the record is not stored
+    // with cvVariantId = NULL (which silently dropped the tailored CV).
+    if (!variantId) {
+      const [latest] = await sql`
+        SELECT id FROM cv_variant WHERE job_id = ${job.id} ORDER BY created_at DESC LIMIT 1`;
+      if (latest) variantId = latest.id as string;
     }
     const { createApplication } = await import("@jh/tracking");
     const { ensureMatchForJob, setMatchFeedback } = await import("@jh/matching");

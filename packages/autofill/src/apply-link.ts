@@ -56,14 +56,20 @@ function normalise(text: string): string {
 }
 
 /** The first visible anchor or button whose whole text is an apply verb. */
-async function findApplyControl(page: Page): Promise<{ handle: ReturnType<Page["locator"]>; text: string } | null> {
-  const candidates = page.locator("a, button");
-  const total = Math.min(await candidates.count(), 300);
-  for (let index = 0; index < total; index++) {
-    const handle = candidates.nth(index);
-    if (!(await handle.isVisible().catch(() => false))) continue;
-    const text = normalise(await handle.innerText().catch(() => ""));
-    if (APPLY_TEXT.test(text)) return { handle, text };
+export async function findApplyControl(page: Page): Promise<{ handle: ReturnType<Page["locator"]>; text: string } | null> {
+  // Prefer <button> over <a>: on some boards (Ashby) the anchor with the same
+  // "Apply" text is a tab trigger that only switches views, while the button
+  // actually reveals the application form. Clicking the anchor first left the
+  // filler staring at a description page with zero fields (JH-098).
+  const groups = [page.locator("button"), page.locator("a")];
+  for (const group of groups) {
+    const total = Math.min(await group.count(), 300);
+    for (let index = 0; index < total; index++) {
+      const handle = group.nth(index);
+      if (!(await handle.isVisible().catch(() => false))) continue;
+      const text = normalise(await handle.innerText().catch(() => ""));
+      if (APPLY_TEXT.test(text)) return { handle, text };
+    }
   }
   return null;
 }
@@ -104,9 +110,11 @@ function observedUrls(page: Page, popupUrls: string[], startUrl: string): string
  * the browser ended up on.
  */
 export async function followApplyLink(options: ApplyLinkOptions): Promise<ApplyLinkResult> {
-  if (isAllowedUrl(options.url, options.allowedHosts)) {
-    return { url: options.url, control: null, reason: null };
-  }
+  // Note: allowlisted ATS pages are NOT short-circuited here. Some boards
+  // (Ashby) serve the job description at the posting URL and only reveal the
+  // application form after the "Apply" control is clicked — on the same page.
+  // Skipping the click would leave the filler staring at a description page
+  // with zero form fields (JH-098).
 
   const { browser } = await launchChromium({ args: options.args });
   try {
@@ -127,7 +135,9 @@ export async function followApplyLink(options: ApplyLinkOptions): Promise<ApplyL
     // open their own tab, so the first popup is not necessarily the form.
     const popups: Page[] = [];
     page.on("popup", (popup) => popups.push(popup));
-    await found.handle.click({ timeout: 10_000 }).catch(() => {});
+    // noWaitAfter: the click may trigger a client-side route change (Ashby), so
+    // waiting for the action to settle would throw and abort before polling.
+    await found.handle.click({ timeout: 10_000, noWaitAfter: true }).catch(() => {});
 
     // Poll instead of sleeping a fixed time: a form that loads in a modal is
     // there after ~1s, a slow one after several, and waiting the whole budget
@@ -143,6 +153,13 @@ export async function followApplyLink(options: ApplyLinkOptions): Promise<ApplyL
     } while (Date.now() < deadline);
 
     if (allowed) return { url: allowed, control: found.text, reason: null };
+
+    // The click revealed an inline form on the same page (Ashby does this: the
+    // posting URL is allowlisted and the form appears after the click). Return
+    // the current page so the filler can fill it in place.
+    if (isAllowedUrl(options.url, options.allowedHosts)) {
+      return { url: options.url, control: found.text, reason: null };
+    }
 
     // Only tabs and the page itself are worth reporting: ad iframes would bury
     // the real answer.

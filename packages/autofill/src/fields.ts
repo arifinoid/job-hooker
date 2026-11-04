@@ -46,7 +46,7 @@ export interface FieldPattern {
 export const FIELD_PATTERNS: FieldPattern[] = [
   { key: "firstName", patterns: [/first[\s_-]*name/i, /^given[\s_-]*name/i] },
   { key: "lastName", patterns: [/last[\s_-]*name/i, /^family[\s_-]*name/i, /^surname/i] },
-  { key: "fullName", patterns: [/full[\s_-]*name/i, /^your[\s_-]*name$/i, /^name$/i] },
+  { key: "fullName", patterns: [/full[\s_-]*name/i, /your[\s_-]*name/i, /\bname\b/i] },
   { key: "email", patterns: [/e[\s_-]*mail/i] },
   { key: "phone", patterns: [/phone/i, /mobile/i, /telephone/i, /^tel$/i] },
   { key: "linkedin", patterns: [/linked[\s_-]*in/i] },

@@ -446,10 +446,13 @@ export async function findVariantsForJobs(
 ): Promise<Map<string, string>> {
   const variants = new Map<string, string>();
   if (jobIds.length === 0) return variants;
+  // DISTINCT ON (job_id) with created_at DESC returns the most recent variant
+  // per job — that is the one `apply` should record. (Previously the plain
+  // ascending ORDER BY meant the oldest variant won, so a re-tailor was ignored.)
   const rows = await sql`
-    SELECT job_id, id FROM cv_variant
+    SELECT DISTINCT ON (job_id) job_id, id FROM cv_variant
     WHERE master_cv_id = ${masterCvId} AND job_id = ANY(${jobIds}::uuid[])
-    ORDER BY created_at`;
+    ORDER BY job_id, created_at DESC`;
   for (const row of rows) {
     variants.set(row.job_id as string, row.id as string);
   }

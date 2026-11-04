@@ -19,6 +19,7 @@ import type { Sql } from "@jh/db";
 import {
   bankAnswersFor,
   currentMasterCv,
+  decodePiiPayload,
   findApplyTargets,
   getUserSettings,
   saveApplyPreparation,
@@ -36,6 +37,8 @@ import {
   type FillOptions,
   type FillReport,
 } from "@jh/autofill";
+import type { MasterCv } from "@jh/core";
+import { renderPdf } from "@jh/renderer";
 import {
   createApplication,
   getApplication,
@@ -73,6 +76,13 @@ export interface PrepareTarget {
   values: FieldValues;
   /** Stored answers for the questions the field patterns do not know. */
   bank: BankAnswer[];
+  /**
+   * A rendered CV to attach to the form's resume input. Prefers the tailored
+   * variant recorded on the application, falling back to the master CV. When no
+   * rendering is available (or rendering failed) this stays undefined and the
+   * resume input is left alone (JH-098).
+   */
+  resumePath?: string;
 }
 
 export interface PrepareResult {
@@ -158,6 +168,41 @@ async function findJobUrl(sql: Sql, jobId: string): Promise<string | null> {
   }
 }
 
+/**
+ * Renders the CV to attach to the form's resume input.
+ *
+ * The variant recorded on the application is preferred (it is the tailored CV
+ * the user actually wants to send); when there is none the active master CV is
+ * used. Rendering needs a browser, so any failure degrades to "no attachment"
+ * rather than failing the whole preparation (JH-098).
+ */
+async function resolveResumePath(
+  sql: Sql,
+  opts: {
+    variantId: string | null;
+    master: { id: string; data: unknown } | null;
+    applicationId: string;
+    outputDir: string;
+  },
+): Promise<string | undefined> {
+  let cv: MasterCv | null = null;
+  if (opts.variantId) {
+    const rows = await sql`SELECT data FROM cv_variant WHERE id = ${opts.variantId} LIMIT 1`;
+    if (rows.length > 0) {
+      cv = (await decodePiiPayload(rows[0]!.data)) as MasterCv;
+    }
+  }
+  if (!cv && opts.master?.data) cv = opts.master.data as MasterCv;
+  if (!cv) return undefined;
+
+  const pdf = await renderPdf(cv);
+  const dir = join(opts.outputDir, "autofill", "resume");
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, `${opts.applicationId}.pdf`);
+  await Bun.write(file, pdf);
+  return file;
+}
+
 /** Loads the application, the CV and the answers, and builds the values. */
 export async function loadPrepareTarget(
   sql: Sql,
@@ -197,6 +242,18 @@ export async function loadPrepareTarget(
   const values = buildFieldValues(master?.data as never, answers);
   const bank = await bankAnswersFor(sql, input.userId);
 
+  // Render the CV to attach. Skipped on dry runs so no browser is launched just
+  // to report what would happen; degraded to undefined if rendering fails.
+  let resumePath: string | undefined;
+  if (!input.dryRun) {
+    resumePath = await resolveResumePath(sql, {
+      variantId: application?.cvVariantId ?? null,
+      master,
+      applicationId,
+      outputDir: input.outputDir ?? DEFAULT_OUTPUT_DIR,
+    }).catch(() => undefined);
+  }
+
   return {
     applicationId,
     jobId,
@@ -205,6 +262,7 @@ export async function loadPrepareTarget(
     url,
     values,
     bank,
+    resumePath,
   };
 }
 
@@ -262,6 +320,29 @@ function unfilledResult(
  * closed. The application status is NOT changed: the form was prepared, not
  * submitted, so calling it "applied" would be a lie.
  */
+/**
+ * Whether the posting URL still needs an "Apply" hop before it can be filled.
+ *
+ * True when the host is off the allowlist (the generic aggregator case,
+ * JH-093), and also for Ashby: its posting URL renders the job description and
+ * only reveals the application form after the Apply control is clicked, even
+ * though the host itself is an allowed ATS (JH-098). Boards whose posting URL is
+ * already the form (Greenhouse, Lever) return false, so no extra browser hop is
+ * launched for them.
+ */
+function needsApplyHop(url: string, allowedHosts: readonly string[]): boolean {
+  if (!isAllowedUrl(url, allowedHosts)) return true;
+  try {
+    const parsed = new URL(url);
+    if (/ashbyhq\.com$/i.test(parsed.hostname) && !/\/application($|\/)/i.test(parsed.pathname)) {
+      return true;
+    }
+  } catch {
+    // Unparseable URLs are rejected by the allowlist check below.
+  }
+  return false;
+}
+
 export async function prepareApplication(
   sql: Sql,
   input: PrepareInput,
@@ -272,13 +353,17 @@ export async function prepareApplication(
 
   const target = await loadTarget(sql, input);
 
-  // A posting usually links to the board that showed it, not to the form. When
-  // the host is not an ATS, follow its "Apply" control once and fill the form it
-  // lands on, provided that form is on the allowlist (JH-093).
+  // Resolve the real application form behind the posting URL. Most postings
+  // already link straight to the form, but some boards (Ashby) render the
+  // description at the posting URL and only reveal the form after the "Apply"
+  // control is clicked. followApplyLink is the only module allowed to click that
+  // control (JH-093/JH-098); it returns the allowlisted form URL. When it finds
+  // no form (the URL is already the form, e.g. a direct Greenhouse/Lever URL) we
+  // keep the URL we were given.
   let formUrl = target.url;
   let resolvedFrom: string | null = null;
 
-  if (!isAllowedUrl(formUrl, allowedHosts)) {
+  if (needsApplyHop(formUrl, allowedHosts)) {
     const followApply: (url: string, allowedHosts: readonly string[]) => Promise<ApplyLinkResult> =
       input.deps?.followApply ?? defaultFollowApply;
     let hop: ApplyLinkResult;
@@ -298,7 +383,24 @@ export async function prepareApplication(
       return result;
     }
 
-    if (!hop.url || !isAllowedUrl(hop.url, allowedHosts)) {
+    if (hop.url) {
+      // The hop resolved a form; it must be on the allowlist before we open it.
+      if (!isAllowedUrl(hop.url, allowedHosts)) {
+        const result = unfilledResult(target, {
+          status: "blocked",
+          formUrl: target.url,
+          reason:
+            hop.reason ??
+            `Refusing to open ${hop.url}: only ${allowedHosts.join(", ")} are allowed. ` +
+              "Open the form by hand and fill it yourself.",
+        });
+        await (input.deps?.saveReport ?? saveReportToDb)(sql, result);
+        return result;
+      }
+      resolvedFrom = target.url;
+      formUrl = hop.url;
+    } else if (!isAllowedUrl(target.url, allowedHosts)) {
+      // The hop found nothing and the original URL is itself off-limits.
       const result = unfilledResult(target, {
         status: "blocked",
         formUrl: target.url,
@@ -310,9 +412,7 @@ export async function prepareApplication(
       await (input.deps?.saveReport ?? saveReportToDb)(sql, result);
       return result;
     }
-
-    resolvedFrom = target.url;
-    formUrl = hop.url;
+    // hop.url is null but target.url is allowed: keep target.url as the form.
   }
 
   const screenshotPath = join(
@@ -332,6 +432,7 @@ export async function prepareApplication(
       dryRun: input.dryRun,
       bank: target.bank,
       company: target.company,
+      resumePath: target.resumePath,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
