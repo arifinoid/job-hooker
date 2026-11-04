@@ -131,7 +131,10 @@ export function smartrecruiters(companyIds: string[]): Connector {
           yield {
             source: "smartrecruiters",
             sourceJobId: `${companyId}:${p.id}`,
-            url: p.ref ?? `https://jobs.smartrecruiters.com/${companyId}/${p.id}`,
+            // `ref` is the API resource (api.smartrecruiters.com/v1/...), not a page a
+            // human or the autofill can open. Verified 2026-11-03: the public page is
+            // /<companyIdentifier>/<postingId> and returns 200 with the same title.
+            url: `https://jobs.smartrecruiters.com/${companyId}/${p.id}`,
             title: p.name,
             company: companyId,
             location: locationOf(p),

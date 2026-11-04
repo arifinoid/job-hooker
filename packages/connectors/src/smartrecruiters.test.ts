@@ -11,7 +11,8 @@ function posting(overrides: Record<string, unknown> = {}) {
     id: "744000158768601",
     name: "Senior Manager eBike Systems",
     releasedDate: "2026-10-30T14:51:56.368Z",
-    ref: "https://jobs.smartrecruiters.com/BoschGroup/744000158768601",
+    // The live API returns the API resource here, not the public page.
+    ref: "https://api.smartrecruiters.com/v1/companies/BoschGroup/postings/744000158768601",
     location: { city: "Braga", country: "pt", fullLocation: "Braga, , Portugal", remote: false },
     ...overrides,
   };
@@ -93,6 +94,9 @@ describe("smartrecruiters connector", () => {
       location: "Braga, , Portugal",
       description: "Do the work",
     });
+    // The stored URL must be the public posting page: `ref` is the API
+    // resource, which opens as JSON and cannot be filled (regression 2026-11-03).
+    expect(jobs[0]?.url).toBe("https://jobs.smartrecruiters.com/BoschGroup/744000158768601");
     // One list request + one detail request per posting.
     expect(requested).toHaveLength(3);
     expect(requested[1]).toContain("/postings/744000158768601");
