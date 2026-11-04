@@ -523,6 +523,14 @@ opened. Fields we cannot map are reported and left empty, sensitive fields
 (password, card number, SSN, OTP) are never filled, and every run stores a
 screenshot of the filled form for review.
 
+When a posting links to a board instead of a form (Indeed, Jobicy, a company
+careers page), the runner follows **one** hop: it opens the page, clicks the
+control whose whole text is an apply verb, and fills the form only if the
+browser lands on an allowlisted ATS — that is how a Stripe posting ends up at
+`job-boards.greenhouse.io/embed/job_app`. One click, one hop, never a submit;
+the report keeps the posting URL in `resolvedFrom`. Set `APPLY_FOLLOW_HOP=0` to
+turn the hop off (environments without a browser).
+
 ### Apply Runner (Bulk + Review Gate)
 
 Two separate steps, on purpose:

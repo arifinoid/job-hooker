@@ -59,6 +59,11 @@ export function testEnv(base: NodeJS.ProcessEnv, scratchUrl: string): NodeJS.Pro
     // requests per minute) turned ordinary test traffic into 429s, which hid
     // the response a test was actually checking.
     RATE_LIMIT_MAX: base.RATE_LIMIT_MAX ?? "100000",
+    // Preparing a form on an aggregator URL opens a browser to follow its
+    // "Apply" control (JH-093). The API route tests do not need that hop, and a
+    // launch attempt here slows the whole suite down enough to time out other
+    // files' hooks. The hop has its own browser tests.
+    APPLY_FOLLOW_HOP: base.APPLY_FOLLOW_HOP ?? "0",
   };
 }
 
