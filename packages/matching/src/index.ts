@@ -138,6 +138,24 @@ async function maxLexicalRank(
 }
 
 /**
+ * Share of the query's lexemes that appear in the title, on 0..1.
+ *
+ * `ts_rank_cd` normalises by document length, so a posting whose title is
+ * exactly the query still scores ~0.37 once its description runs to 10,000
+ * characters. ATS boards write long descriptions, and they were the rows that
+ * vanished from the first page: greenhouse has 530 lexical matches for
+ * "backend engineer" but 1 in the top 50. The title is a short document, so how
+ * much of the query it covers does not depend on how long the description is.
+ */
+function titleCoverageExpr(queryParam: string): string {
+  const titleLexemes = "tsvector_to_array(to_tsvector('english', coalesce(j.title, '')))";
+  const queryLexemes = `tsvector_to_array(to_tsvector('english', ${queryParam}))`;
+  return `(cardinality(ARRAY(SELECT unnest(${titleLexemes})
+                                  INTERSECT SELECT unnest(${queryLexemes})))::real
+           / greatest(array_length(${queryLexemes}, 1), 1))`;
+}
+
+/**
  * One page of search results, ordered by relevance.
  *
  * Keyset pagination: the position is (relevance, job id), so a page boundary
@@ -219,6 +237,16 @@ export async function searchJobsPage(
       ? `(${rankExpr} / ${addParam(rankCeiling)})`
       : rankExpr;
 
+  // Half the lexical relevance is how well the whole document matches, half is
+  // how much of the query the title covers. Without the second half the
+  // ordering follows description length: measured over five queries, the ATS
+  // boards (greenhouse + ashby, 64% of the corpus) held 15.8 of the top 50;
+  // with it they hold 26.0, and rows without an embedding 22.4 of 50 — the same
+  // share they have in the corpus, instead of 6.4.
+  const lexicalExpr = ftsParam
+    ? `(0.5 * ${rankNorm} + 0.5 * ${titleCoverageExpr(ftsParam)})`
+    : rankExpr;
+
   const similarityExpr = embeddingParam
     ? `(1 - (e.vector <=> ${embeddingParam}::vector))`
     : "NULL::real";
@@ -226,9 +254,9 @@ export async function searchJobsPage(
   // by Postgres ("ORDER BY position 0 is not in select list"), so browsing
   // without a query needs an explicit NULL.
   const orderExpr = embeddingParam
-    ? `(0.3 * ${rankNorm} + 0.7 * COALESCE(${similarityExpr}, ${rankNorm}))`
+    ? `(0.3 * ${lexicalExpr} + 0.7 * COALESCE(${similarityExpr}, ${lexicalExpr}))`
     : ftsParam
-      ? rankNorm
+      ? lexicalExpr
       : "NULL::real";
 
   // A NULL relevance (browsing with no query and no embeddings) sorts as 0, so
