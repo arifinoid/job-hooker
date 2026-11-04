@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- The Apply control opens an in-page modal that loads the form in an iframe. -->
+<html lang="en">
+<head><title>Platform Engineer</title></head>
+<body>
+  <h1>Platform Engineer</h1>
+  <button id="apply">Apply</button>
+  <div id="modal"></div>
+  <script>
+    document.getElementById("apply").addEventListener("click", () => {
+      const frame = document.createElement("iframe");
+      frame.src = "__FORM__";
+      document.getElementById("modal").appendChild(frame);
+    });
+  </script>
+</body>
+</html>

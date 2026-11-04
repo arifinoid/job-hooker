@@ -28,7 +28,9 @@ import {
   ALLOWED_HOSTS,
   buildFieldValues,
   fillApplicationForm,
+  followApplyLink,
   isAllowedUrl,
+  type ApplyLinkResult,
   type BankAnswer,
   type FieldValues,
   type FillOptions,
@@ -81,6 +83,11 @@ export interface PrepareResult {
   company: string | null;
   /** The URL that was (or would have been) opened. */
   formUrl: string | null;
+  /**
+   * The posting URL when the form was found by following its "Apply" control
+   * (JH-093), otherwise null.
+   */
+  resolvedFrom: string | null;
   /** One-line summary of the fill plan. */
   summary: string;
   /** Texts of the fields that were written. */
@@ -123,6 +130,8 @@ export interface PrepareDeps {
   loadTarget?: (sql: Sql, input: PrepareInput) => Promise<PrepareTarget>;
   /** Stores the report. */
   saveReport?: (sql: Sql, result: PrepareResult) => Promise<void>;
+  /** Follows one "Apply" hop when the posting URL is not an ATS. */
+  followApply?: (url: string, allowedHosts: readonly string[]) => Promise<ApplyLinkResult>;
 }
 
 /** The URL of the first source that saw a posting. */
@@ -205,6 +214,48 @@ export function isBrowserMissing(message: string): boolean {
 }
 
 /**
+ * The real hop, with an escape hatch for environments that must not start a
+ * browser (the test suite sets APPLY_FOLLOW_HOP=0).
+ */
+function defaultFollowApply(
+  url: string,
+  allowedHosts: readonly string[],
+): Promise<ApplyLinkResult> {
+  if (process.env.APPLY_FOLLOW_HOP === "0") {
+    return Promise.resolve({
+      url: null,
+      control: null,
+      reason: "Following the apply link is disabled in this environment (APPLY_FOLLOW_HOP=0).",
+    });
+  }
+  return followApplyLink({ url, allowedHosts });
+}
+
+/** A result for a form that was never filled. */
+function unfilledResult(
+  target: PrepareTarget,
+  options: { status: PrepareStatus; formUrl: string; reason: string },
+): PrepareResult {
+  return {
+    status: options.status,
+    applicationId: target.applicationId,
+    jobId: target.jobId,
+    title: target.title,
+    company: target.company,
+    formUrl: options.formUrl,
+    resolvedFrom: null,
+    summary: "Nothing was filled",
+    filled: [],
+    skipped: [],
+    unknown: [],
+    submitControls: [],
+    screenshotPath: null,
+    stoppedAtReview: true,
+    reason: options.reason,
+  };
+}
+
+/**
  * Fills the ATS form of one application and stops at the review page.
  *
  * The report is stored so the review page can show it after the browser is
@@ -221,27 +272,47 @@ export async function prepareApplication(
 
   const target = await loadTarget(sql, input);
 
-  if (!isAllowedUrl(target.url, allowedHosts)) {
-    const result: PrepareResult = {
-      status: "blocked",
-      applicationId: target.applicationId,
-      jobId: target.jobId,
-      title: target.title,
-      company: target.company,
-      formUrl: target.url,
-      summary: "Nothing was filled",
-      filled: [],
-      skipped: [],
-      unknown: [],
-      submitControls: [],
-      screenshotPath: null,
-      stoppedAtReview: true,
-      reason:
-        `Refusing to open ${target.url}: only ${allowedHosts.join(", ")} are allowed. ` +
-        "Open the form by hand and fill it yourself.",
-    };
-    await (input.deps?.saveReport ?? saveReportToDb)(sql, result);
-    return result;
+  // A posting usually links to the board that showed it, not to the form. When
+  // the host is not an ATS, follow its "Apply" control once and fill the form it
+  // lands on, provided that form is on the allowlist (JH-093).
+  let formUrl = target.url;
+  let resolvedFrom: string | null = null;
+
+  if (!isAllowedUrl(formUrl, allowedHosts)) {
+    const followApply: (url: string, allowedHosts: readonly string[]) => Promise<ApplyLinkResult> =
+      input.deps?.followApply ?? defaultFollowApply;
+    let hop: ApplyLinkResult;
+    try {
+      hop = await followApply(target.url, allowedHosts);
+    } catch (err) {
+      // The hop could not run (no browser, a launch failure, a network error).
+      // Nothing was opened, so the honest outcome is the same as a blocked
+      // host: this form has to be opened by hand. The reason keeps the detail.
+      const message = err instanceof Error ? err.message : String(err);
+      const result = unfilledResult(target, {
+        status: "blocked",
+        formUrl: target.url,
+        reason: `Could not find the form behind ${target.url}: ${message}`,
+      });
+      await (input.deps?.saveReport ?? saveReportToDb)(sql, result);
+      return result;
+    }
+
+    if (!hop.url || !isAllowedUrl(hop.url, allowedHosts)) {
+      const result = unfilledResult(target, {
+        status: "blocked",
+        formUrl: target.url,
+        reason:
+          hop.reason ??
+          `Refusing to open ${target.url}: only ${allowedHosts.join(", ")} are allowed. ` +
+            "Open the form by hand and fill it yourself.",
+      });
+      await (input.deps?.saveReport ?? saveReportToDb)(sql, result);
+      return result;
+    }
+
+    resolvedFrom = target.url;
+    formUrl = hop.url;
   }
 
   const screenshotPath = join(
@@ -254,7 +325,7 @@ export async function prepareApplication(
   let report: FillReport;
   try {
     report = await filler({
-      url: target.url,
+      url: formUrl,
       values: target.values,
       screenshotPath,
       allowedHosts,
@@ -270,7 +341,8 @@ export async function prepareApplication(
       jobId: target.jobId,
       title: target.title,
       company: target.company,
-      formUrl: target.url,
+      formUrl,
+      resolvedFrom,
       summary: "Nothing was filled",
       filled: [],
       skipped: [],
@@ -291,6 +363,7 @@ export async function prepareApplication(
     title: target.title,
     company: target.company,
     formUrl: report.url,
+    resolvedFrom,
     summary: report.summary,
     filled: report.filled,
     skipped: report.skipped,

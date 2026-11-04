@@ -8,10 +8,14 @@
  * So the scan now has two halves:
  *
  *  - no file may contain a submit-capable call, except `submit-form.ts`
- *    (which presses the button) and `dropdown.ts` (which clicks an option);
+ *    (which presses the button), `dropdown.ts` (which clicks an option) and
+ *    `apply-link.ts` (which clicks the posting's "Apply" control once, to find
+ *    the real form behind an aggregator page — JH-093);
  *  - `submit-form.ts` must keep its two gates (explicit consent, submit
  *    allowlist), and nobody else may import it;
- *  - `dropdown.ts` may only click options of an open listbox, never a button.
+ *  - `dropdown.ts` may only click options of an open listbox, never a button;
+ *  - `apply-link.ts` may only click a control whose whole text is an apply verb,
+ *    and only returns a URL that passes the ATS allowlist.
  *
  * The browser smoke test (`packages/browser/src/smoke.ts`) is deliberately not
  * part of the scan: it drives a local test page, not an ATS form.
@@ -31,6 +35,9 @@ const SUBMIT_RUNNER = join(import.meta.dir, "../../autofill/src/submit-form.ts")
 
 /** The only file allowed to click, and it may only click an option. */
 const DROPDOWN_PICKER = join(import.meta.dir, "../../autofill/src/dropdown.ts");
+
+/** The only file allowed to click a button or link, and only an apply control. */
+const APPLY_LINK = join(import.meta.dir, "../../autofill/src/apply-link.ts");
 
 const FORBIDDEN: { name: string; pattern: RegExp }[] = [
   { name: "element click", pattern: /\.click\s*\(/ },
@@ -77,7 +84,7 @@ describe("the submit rule", () => {
 
     for (const dir of SCANNED_PACKAGES) {
       for (const file of collectFiles(dir)) {
-        if (file === SUBMIT_RUNNER || file === DROPDOWN_PICKER) continue;
+        if (file === SUBMIT_RUNNER || file === DROPDOWN_PICKER || file === APPLY_LINK) continue;
         const source = readFileSync(file, "utf8");
         source.split("\n").forEach((line, index) => {
           for (const rule of FORBIDDEN) {
@@ -121,6 +128,23 @@ describe("the submit rule", () => {
     ).toBe(true);
     // The list it clicks into has to be an option list, not any element.
     expect(source).toContain('[role="option"]');
+  }, 30_000);
+
+  it("only clicks an apply control, once, and only returns an allowlisted URL", () => {
+    const source = readFileSync(APPLY_LINK, "utf8");
+    const clicks = source
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /\.click\s*\(/.test(line));
+
+    // One click, on the control the anchored apply-verb matcher picked.
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]).toContain("found.handle.click(");
+    expect(source).toContain("APPLY_TEXT");
+    // The destination is checked against the allowlist before it is returned,
+    // so the caller can never be handed a host it is not allowed to open.
+    expect(source).toContain("isAllowedUrl(url, options.allowedHosts)");
+    expect(source).toContain("isAllowedUrl(options.url, options.allowedHosts)");
   }, 30_000);
 
   it("is used by the apply submit module and nowhere else", () => {

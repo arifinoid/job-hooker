@@ -84,6 +84,11 @@ describe("prepareApplication", () => {
           called = true;
           return fakeReport();
         },
+        followApply: async () => ({
+          url: null,
+          control: "Apply now",
+          reason: '"Apply now" led to evil.example, which is not an ATS we can fill.',
+        }),
         saveReport: async () => {},
       },
     });
@@ -92,6 +97,75 @@ describe("prepareApplication", () => {
     expect(result.status).toBe("blocked");
     expect(result.reason).toContain("evil.example");
     expect(result.stoppedAtReview).toBe(true);
+  });
+
+  it("follows one apply hop to the form behind an aggregator page", async () => {
+    const opened: string[] = [];
+    const result = await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      deps: {
+        loadTarget: async () => target({ url: "https://jobicy.com/jobs/158481-atlassian-platform-architect-2" }),
+        followApply: async (url) => {
+          expect(url).toBe("https://jobicy.com/jobs/158481-atlassian-platform-architect-2");
+          return { url: "https://job-boards.greenhouse.io/acme/jobs/1", control: "Apply now", reason: null };
+        },
+        filler: async (options) => {
+          opened.push(options.url);
+          return fakeReport({ url: options.url });
+        },
+        saveReport: async () => {},
+      },
+    });
+
+    expect(result.status).toBe("prepared");
+    expect(opened).toEqual(["https://job-boards.greenhouse.io/acme/jobs/1"]);
+    expect(result.formUrl).toBe("https://job-boards.greenhouse.io/acme/jobs/1");
+    // The posting the user came from stays visible in the report.
+    expect(result.resolvedFrom).toBe("https://jobicy.com/jobs/158481-atlassian-platform-architect-2");
+  });
+
+  it("refuses a hop that lands outside the allowlist", async () => {
+    let called = false;
+    const result = await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      deps: {
+        loadTarget: async () => target({ url: "https://jobicy.com/jobs/1" }),
+        followApply: async () => ({
+          url: "https://tracker.example/apply",
+          control: "Apply",
+          reason: null,
+        }),
+        filler: async () => {
+          called = true;
+          return fakeReport();
+        },
+        saveReport: async () => {},
+      },
+    });
+
+    expect(called).toBe(false);
+    expect(result.status).toBe("blocked");
+    expect(result.resolvedFrom).toBeNull();
+  });
+
+  it("reports a hop that could not run instead of filling something else", async () => {
+    const result = await prepareApplication(noDb, {
+      userId: "user-1",
+      applicationId: "app-1",
+      deps: {
+        loadTarget: async () => target({ url: "https://jobicy.com/jobs/1" }),
+        followApply: async () => {
+          throw new Error("Chromium is not installed. Set CHROME_PATH, install Playwright browsers.");
+        },
+        saveReport: async () => {},
+      },
+    });
+
+    expect(result.status).toBe("blocked");
+    expect(result.formUrl).toBe("https://jobicy.com/jobs/1");
+    expect(result.reason).toContain("Could not find the form");
   });
 
   it("reports a missing browser instead of pretending the form was filled", async () => {
