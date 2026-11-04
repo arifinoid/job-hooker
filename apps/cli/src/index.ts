@@ -149,6 +149,8 @@ const USAGE = `Job Hooker CLI
         --dry-run               Do not write to the DB
   list [--limit=20]           Show the most recent postings
   enrich [--limit=100]        Extract job keywords → job_keyword
+        --all                   Work through the whole backlog, batch by batch
+        --max=<n>               Stop --all after roughly <n> jobs
   cv parse <file>             Parse CV → master CV + atomic facts (PDF/DOCX/JSON)
   cv edit [options]           Edit the active CV → save as a new version
         --json=<file>           Full or partial patch in JSON
@@ -313,14 +315,43 @@ async function cmdIngest(flags: Flags): Promise<void> {
 
 async function cmdEnrich(flags: Flags): Promise<void> {
   const limit = typeof flags.limit === "string" ? Number(flags.limit) : 100;
+  const max = typeof flags.max === "string" ? Number(flags.max) : undefined;
   await withDb(async (sql) => {
-    const { enrichJobs } = await import("@jh/pipeline");
-    const result = await enrichJobs(sql, { limit });
+    const { drainEnrichment, enrichJobs } = await import("@jh/pipeline");
+
+    if (flags.all !== true) {
+      const result = await enrichJobs(sql, { limit });
+      console.log(
+        `${fmtNum(result.jobsProcessed)} jobs processed, ` +
+          `${fmtNum(result.keywordsWritten)} keywords written, ` +
+          `${fmtNum(result.embeddingsWritten)} embeddings written, ` +
+          `${fmtNum(result.jobsSkipped)} skipped.`,
+      );
+      return;
+    }
+
+    const startedAt = Date.now();
+    const result = await drainEnrichment(sql, {
+      batchSize: limit,
+      maxJobs: max,
+      onBatch: (batch) =>
+        console.log(
+          `batch ${batch.batch}: ${fmtNum(batch.jobsProcessed)} jobs, ` +
+            `${fmtNum(batch.keywordsWritten)} keywords, ` +
+            `${fmtNum(batch.embeddingsWritten)} embeddings, ` +
+            `${fmtNum(batch.jobsSkipped)} skipped`,
+        ),
+    });
+    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     console.log(
-      `${fmtNum(result.jobsProcessed)} jobs processed, ` +
-        `${fmtNum(result.keywordsWritten)} keywords written, ` +
-        `${fmtNum(result.embeddingsWritten)} embeddings written, ` +
-        `${fmtNum(result.jobsSkipped)} skipped.`,
+      `\nTOTAL: ${fmtNum(result.jobsProcessed)} jobs, ` +
+        `${fmtNum(result.keywordsWritten)} keywords, ` +
+        `${fmtNum(result.embeddingsWritten)} embeddings, ` +
+        `${fmtNum(result.jobsSkipped)} skipped in ${fmtNum(result.batches)} batches (${seconds}s) — ` +
+        (result.remaining === 0
+          ? "queue empty."
+          : `${fmtNum(result.remaining)} still queued` +
+            (max === undefined ? " (embeddings rate-limited?) — run again." : " — stopped at --max.")),
     );
   });
 }
