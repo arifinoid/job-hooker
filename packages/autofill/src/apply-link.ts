@@ -74,6 +74,20 @@ export async function findApplyControl(page: Page): Promise<{ handle: ReturnType
   return null;
 }
 
+/**
+ * True for an Ashby posting page that still needs the "Apply" click to reveal
+ * the form. Ashby's /application URLs are already the form and are
+ * short-circuited like any other allowlisted page.
+ */
+function isAshbyPostingNeedingHop(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return /ashbyhq\.com$/i.test(parsed.hostname) && !/\/application($|\/)/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** True when two URLs point at the same document (the hash does not count). */
 function samePage(a: string, b: string): boolean {
   try {
@@ -110,11 +124,16 @@ function observedUrls(page: Page, popupUrls: string[], startUrl: string): string
  * the browser ended up on.
  */
 export async function followApplyLink(options: ApplyLinkOptions): Promise<ApplyLinkResult> {
-  // Note: allowlisted ATS pages are NOT short-circuited here. Some boards
-  // (Ashby) serve the job description at the posting URL and only reveal the
-  // application form after the "Apply" control is clicked — on the same page.
-  // Skipping the click would leave the filler staring at a description page
-  // with zero form fields (JH-098).
+  // An already-allowlisted URL is the application form itself (e.g. a Greenhouse
+  // job-board page): return it without opening a browser. The one exception is
+  // an Ashby posting page, which serves the job description at the posting URL
+  // and only reveals the application form after the "Apply" control is clicked
+  // on the same page. Short-circuiting it would hand the filler a description
+  // page with zero fields (JH-098), so Ashby postings fall through to the
+  // click path below.
+  if (isAllowedUrl(options.url, options.allowedHosts) && !isAshbyPostingNeedingHop(options.url)) {
+    return { url: options.url, control: null, reason: null };
+  }
 
   const { browser } = await launchChromium({ args: options.args });
   try {
