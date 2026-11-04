@@ -15,6 +15,7 @@ import { hnHiring } from "./hn-hiring.ts";
 import { linkedin } from "./linkedin.ts";
 import { glints } from "./glints.ts";
 import { jobstreet } from "./jobstreet.ts";
+import { jobsch } from "./jobsch.ts";
 
 export interface RegistryOptions {
   greenhouseTokens?: string[];
@@ -41,6 +42,7 @@ export function buildRegistry(options: RegistryOptions = {}): Connector[] {
 
   // JobStreet defaults to the Indonesian site; JOBSTREET_COUNTRIES widens it.
   list.push(jobstreet(options.jobstreetCountries?.length ? options.jobstreetCountries : ["id"]));
+  list.push(jobsch());
 
   // --- Token-based sources: only when a token is available ---
   if (options.greenhouseTokens?.length) list.push(greenhouse(options.greenhouseTokens));
@@ -82,6 +84,7 @@ export {
 } from "./indeed.ts";
 export { parseLinkedInJobs, extractLinkedInDescription } from "./linkedin.ts";
 export { parseGlintsJobs } from "./glints.ts";
+export { parseJobsChListing, parseJobsChDetail, jobsChSearchUrl } from "./jobsch.ts";
 export {
   parseJobStreetSearch,
   jobStreetCountryForLocation,
