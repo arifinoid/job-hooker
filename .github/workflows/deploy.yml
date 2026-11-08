@@ -29,7 +29,7 @@ jobs:
       VPS_HOST: ${{ secrets.VPS_HOST }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # On workflow_run, github.sha is the default branch head, not the
           # commit CI verified; deploy exactly what was tested.
@@ -71,6 +71,14 @@ jobs:
             --exclude 'deploy' \
             --exclude 'docker' \
             ./ "root@$VPS_HOST:/srv/jobhooker/releases/${{ github.sha }}/"
+
+      # The backup script lives outside the release tree: pruning old releases
+      # must never delete it. The systemd timer on the host calls this path.
+      - name: Install backup script
+        run: |
+          ssh "root@$VPS_HOST" 'mkdir -p /root/bin'
+          scp -q deploy/vps/backup.sh "root@$VPS_HOST:/root/bin/jobhooker-backup"
+          ssh "root@$VPS_HOST" 'chmod 700 /root/bin/jobhooker-backup'
 
       # The symlink flip is atomic. Migrations run through a systemd oneshot
       # (jobhooker-migrate) so it uses the same env file as the API. If
