@@ -4,9 +4,9 @@
 # Usage: bash deploy/vps/backup.sh [output-dir]
 # Default output: /var/backups/job-hooker/<UTC timestamp>/
 #
-# scripts/backup.sh dumps the local Postgres container; this deployment has no
-# database container, so the dump runs in a throwaway postgres image against
-# DATABASE_URL from deploy/vps/.env.vps.
+# No Docker: this uses the host's pg_dump (NixOS `postgresql_18`), reading
+# DATABASE_URL from /etc/jobhooker.env (or deploy/vps/.env.vps on a dev box).
+# pg_dump must be >= the Neon server major version, hence 18.
 #
 # The archive holds personal data (CV, answers, applications). Keep it where the
 # data policy allows it and never in the repository. A copy of the PII key is
@@ -17,12 +17,23 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 
-ENV_FILE="${ENV_FILE:-$HERE/.env.vps}"
-# Must be >= the Neon server major version: pg_dump refuses a newer server.
-# This project runs Postgres 18, so 18-alpine is the floor.
-PG_IMAGE="${PG_IMAGE:-postgres:18-alpine}"
+# The VPS keeps the deployed env outside the release tree; a fresh checkout
+# falls back to the repo-local file.
+if [ -z "${ENV_FILE:-}" ]; then
+  if [ -r /etc/jobhooker.env ]; then
+    ENV_FILE=/etc/jobhooker.env
+  else
+    ENV_FILE="$HERE/.env.vps"
+  fi
+fi
 RETAIN_DAYS="${RETAIN_DAYS:-14}"
-PII_KEY_FILE="${PII_KEY_FILE:-$ROOT/var/pii-key}"
+if [ -z "${PII_KEY_FILE:-}" ]; then
+  if [ -r /var/lib/jobhooker/var/pii-key ]; then
+    PII_KEY_FILE=/var/lib/jobhooker/var/pii-key
+  else
+    PII_KEY_FILE="$ROOT/var/pii-key"
+  fi
+fi
 BASE_DIR="${1:-/var/backups/job-hooker}"
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -54,20 +65,15 @@ cleanup_failed() {
 trap cleanup_failed EXIT
 
 echo "dumping Neon into $OUT_DIR ..."
-docker run --rm -i \
-  -e PGURL="$DATABASE_URL" \
-  -v "$OUT_DIR:/out" \
-  "$PG_IMAGE" sh -s <<'INNER'
-set -e
-pg_dump "$PGURL" --format=custom --compress=9 --no-owner --no-privileges > /out/db.dump
+pg_dump "$DATABASE_URL" --format=custom --compress=9 --no-owner --no-privileges \
+  > "$OUT_DIR/db.dump"
 # Reading the table of contents proves the archive is not truncated.
-pg_restore --list /out/db.dump > /out/toc.txt
-psql "$PGURL" -t -A -F ',' -c "
+pg_restore --list "$OUT_DIR/db.dump" > "$OUT_DIR/toc.txt"
+psql "$DATABASE_URL" -t -A -F ',' -c "
   SELECT 'jobs', count(*) FROM job
   UNION ALL SELECT 'applications', count(*) FROM application
   UNION ALL SELECT 'cv_variants', count(*) FROM cv_variant
-  UNION ALL SELECT 'migrations', count(*) FROM schema_migration;" > /out/rows.csv
-INNER
+  UNION ALL SELECT 'migrations', count(*) FROM schema_migration;" > "$OUT_DIR/rows.csv"
 
 if [ ! -s "$OUT_DIR/toc.txt" ]; then
   echo "the dump is empty or unreadable; removing it" >&2
@@ -89,7 +95,7 @@ fi
 {
   echo "created_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "database_host: $(printf '%s' "$DATABASE_URL" | cut -d@ -f2 | cut -d/ -f1)"
-  echo "postgres_image: $PG_IMAGE"
+  echo "postgres_version: $(pg_dump --version)"
   echo "pii_key: $key_state"
   echo "dump_sha256: $(cat "$OUT_DIR/db.dump.sha256")"
   echo "rows:"

@@ -1,0 +1,114 @@
+name: Deploy
+
+# Deploy only runs after the CI workflow on main succeeded, so a red build
+# never reaches the VPS. Manual runs are for re-deploying the current main.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # On workflow_run, github.sha is the default branch head, not the
+          # commit CI verified; deploy exactly what was tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The SPA is static; the host nginx serves apps/web/dist directly, so no
+      # web container and no extra proxy hop.
+      - name: Build web
+        run: bun run --cwd apps/web build
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      # Every commit lands in its own release directory. node_modules is
+      # uploaded as installed here: the runner and the VPS are both
+      # x86_64-linux, so no install step (or toolchain) is needed on the host.
+      - name: Upload release
+        run: |
+          rsync -az --delete \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude 'var' \
+            --exclude 'test-results' \
+            --exclude 'coverage' \
+            --exclude '.env' \
+            --exclude '.env.*' \
+            --exclude 'deploy' \
+            --exclude 'docker' \
+            ./ "root@$VPS_HOST:/srv/jobhooker/releases/${{ github.sha }}/"
+
+      # The symlink flip is atomic. Migrations run through a systemd oneshot
+      # (jobhooker-migrate) so it uses the same env file as the API. If
+      # anything fails from here on, the previous release is restored and the
+      # job exits red.
+      - name: Activate release
+        run: |
+          ssh "root@$VPS_HOST" "SHA=${{ github.sha }} bash -s" <<'REMOTE'
+          set -Eeuo pipefail
+
+          release="/srv/jobhooker/releases/$SHA"
+          prev="$(readlink -f /srv/jobhooker/current || true)"
+
+          rollback() {
+            if [ -n "$prev" ] && [ "$prev" != "$release" ]; then
+              echo "rolling back to $prev"
+              ln -sfn "$prev" /srv/jobhooker/current.new
+              mv -Tf /srv/jobhooker/current.new /srv/jobhooker/current
+              systemctl restart jobhooker || true
+            fi
+          }
+          trap rollback ERR
+
+          ln -sfn "$release" /srv/jobhooker/current.new
+          mv -Tf /srv/jobhooker/current.new /srv/jobhooker/current
+
+          # PII key and render artifacts live outside the release tree.
+          rm -rf "$release/var"
+          ln -sfn /var/lib/jobhooker/var "$release/var"
+
+          systemctl start jobhooker-migrate
+          systemctl restart jobhooker
+
+          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused \
+            http://127.0.0.1:3000/api/health >/dev/null
+
+          trap - ERR
+
+          # Keep the three newest releases; current is always the newest.
+          ls -1dt /srv/jobhooker/releases/*/ | tail -n +4 | xargs -r rm -rf
+          REMOTE
